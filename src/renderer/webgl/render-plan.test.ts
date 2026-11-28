@@ -90,6 +90,12 @@ describe('appearanceDirt', () => {
         }
     });
 
+    test('constant width rebuilds the index buffer only with inside outlines', () => {
+        const inner = { ...APPEARANCE, innerOutline: true };
+        expect(appearanceDirt(inner, { ...inner, constantWidth: true }))
+            .toEqual({ vertices: false, indices: true, transforms: false, halos: false, frame: true });
+    });
+
     test('outline preset and inner outline rebuild the index buffer and the halos', () => {
         for (const change of [{ outline: 'none' as const }, { innerOutline: true }]) {
             expect(appearanceDirt(APPEARANCE, { ...APPEARANCE, ...change }))
