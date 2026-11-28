@@ -1,0 +1,129 @@
+import { describe, expect, test } from 'vitest';
+import type { Point } from '../../model/types.js';
+import { MIN_SCALE } from '../../interaction/viewport-transform.js';
+import { CLIP_MAX_EXTENT, CLIP_MAX_POINTS, cornerClip, outsideCorner } from './corner-clip.js';
+import { insideEvenOdd } from './piece-mesh.js';
+import { OUTLINE_HALF_WIDTH, type StrokeCorner } from './stroke-mesh.js';
+import { cornerAlong, dir, straightCorner } from '../../test-helpers/stroke-corners.js';
+
+const P: Point = { x: 0, y: 0 };
+const rad = (degrees: number): number => (degrees * Math.PI) / 180;
+
+function denseCorner(own: number, neighbor: number, spacing: number, count: number): StrokeCorner {
+    const n = dir(neighbor);
+    return cornerAlong(own, neighbor, Array.from({ length: count }, (_, i) => ({ x: n.x * spacing * i, y: n.y * spacing * i })));
+}
+
+describe('cornerClip', () => {
+    test('CLIP_MAX_EXTENT covers the widest drawn extent', () => {
+        expect(CLIP_MAX_EXTENT).toBeGreaterThanOrEqual((OUTLINE_HALF_WIDTH + 0.5) / MIN_SCALE);
+    });
+
+    test('no record without a corner, at a right angle, or when the edges coincide', () => {
+        expect(cornerClip(P, [1, 0], undefined, 1.5)).toBeNull();
+        expect(cornerClip(P, [1, 0], straightCorner(0, 90), 1.5)).toBeNull();
+        expect(cornerClip(P, [1, 0], straightCorner(0, 0), 1.5)).toBeNull();
+    });
+
+    test('a 40° corner on a straight 40-unit neighbor gives a two-point record', () => {
+        const corner = straightCorner(0, 40);
+        const clip = cornerClip(P, [1, 0], corner, 1.5)!;
+        const s = Math.sin(rad(40));
+        const c = Math.cos(rad(40));
+        const expected = [
+            0, 0, 1 / s, 2,
+            c, s, 1, corner.neighborInteriorSide,
+            0, 0, 1, 0,
+            40 * c, 40 * s, 0, 0,
+        ];
+        expect(clip.record).toHaveLength(expected.length);
+        expected.forEach((value, i) => expect(clip.record[i]).toBeCloseTo(value, 4));
+        expect(clip.reach).toBeCloseTo(1.5 / s + 1.5);
+    });
+
+    test('points stop after the first one beyond reach + extent', () => {
+        expect(cornerClip(P, [1, 0], denseCorner(0, 20, 0.5, 200), 1.5)!.record[3]).toBe(16);
+    });
+
+    test('points are capped at CLIP_MAX_POINTS', () => {
+        expect(cornerClip(P, [1, 0], denseCorner(0, 20, 0.5, 200), CLIP_MAX_EXTENT)!.record[3]).toBe(CLIP_MAX_POINTS);
+    });
+});
+
+describe('outsideCorner', () => {
+    // The own edge runs from (30, 0) to the tip at the origin; the piece lies between it and the
+    // neighbor, which leaves the tip at 20°.
+    const OWN: Point[] = [{ x: 30, y: 0 }, { x: 4, y: 0 }, { x: 2, y: 0.3 }, P];
+
+    // An arc of radius 8 leaving the tip at 20°, turning through `turn` degrees (positive turns
+    // away from the own edge), then 40 units straight on along its last tangent.
+    function curvedNeighbor(turn: number): Point[] {
+        const radius = 8;
+        const side = Math.sign(turn);
+        const center = { x: -side * radius * Math.sin(rad(20)), y: side * radius * Math.cos(rad(20)) };
+        const points: Point[] = [];
+        for (let a = 0; a <= Math.abs(turn); a += 2) {
+            const heading = rad(20 + side * a);
+            points.push({ x: center.x + side * radius * Math.sin(heading), y: center.y - side * radius * Math.cos(heading) });
+        }
+        const last = points[points.length - 1];
+        const tangent = dir(20 + turn);
+        points.push({ x: last.x + 40 * tangent.x, y: last.y + 40 * tangent.y });
+        return points;
+    }
+
+    const straightNeighbor = (): Point[] => [P, { x: 60 * dir(20).x, y: 60 * dir(20).y }];
+
+    function distanceToPath(path: Point[], x: number, y: number): number {
+        let best = Infinity;
+        for (let i = 0; i + 1 < path.length; i++) {
+            const a = path[i];
+            const b = path[i + 1];
+            const dx = b.x - a.x;
+            const dy = b.y - a.y;
+            const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy)));
+            best = Math.min(best, Math.hypot(x - (a.x + t * dx), y - (a.y + t * dy)));
+        }
+        return best;
+    }
+
+    const NEIGHBORS: Record<string, () => Point[]> = {
+        'straight neighbor': straightNeighbor,
+        'neighbor curving away': () => curvedNeighbor(60),
+        'neighbor curving into a thin spike': () => curvedNeighbor(-20),
+    };
+
+    test.each(Object.keys(NEIGHBORS).flatMap((kind) => [0.25, 1.5, 6, 30].map((extent) => [kind, extent] as const)))(
+        'matches the piece for the %s at extent %f', (kind, extent) => {
+        const neighborPath = NEIGHBORS[kind]();
+        const corner = cornerAlong(0, 20, neighborPath);
+        const clip = cornerClip(P, [1, 0], corner, CLIP_MAX_EXTENT)!;
+        const far = neighborPath[neighborPath.length - 1];
+        const piece = [...OWN, ...neighborPath.slice(1), { x: far.x + 200, y: far.y + 200 }, { x: 230, y: 0 }];
+        const reach = extent / Math.sin(rad(20)) + extent;
+        let inside = 0;
+        let outside = 0;
+        for (let i = 0; i + 1 < OWN.length; i++) {
+            const a = OWN[i];
+            const b = OWN[i + 1];
+            const length = Math.hypot(b.x - a.x, b.y - a.y);
+            const m = { x: (b.y - a.y) / length, y: -(b.x - a.x) / length };
+            const steps = Math.min(2000, Math.ceil(length / (0.1 * extent)));
+            const depths = [0.05, 0.2, 0.4, 0.1 * extent, 0.25 * extent, 0.5 * extent, 0.75 * extent, 0.9 * extent].filter((d) => d < extent);
+            for (let s = 0; s <= steps; s++) {
+                for (const depth of depths) {
+                    const x = a.x + ((b.x - a.x) * s) / steps + m.x * depth;
+                    const y = a.y + ((b.y - a.y) * s) / steps + m.y * depth;
+                    if (Math.hypot(x, y) > reach) continue;
+                    if (distanceToPath(neighborPath, x, y) < 0.02) continue;
+                    const isInside = insideEvenOdd([piece], x, y);
+                    if (isInside) inside++;
+                    else outside++;
+                    expect(outsideCorner(clip.record, 0, x, y, extent), `${x.toFixed(3)},${y.toFixed(3)}`).toBe(!isInside);
+                }
+            }
+        }
+        expect(inside).toBeGreaterThanOrEqual(20);
+        expect(outside).toBeGreaterThanOrEqual(20);
+    });
+});

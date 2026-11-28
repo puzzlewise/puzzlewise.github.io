@@ -130,20 +130,22 @@ function regionsBeyond(
     return regions;
 }
 
+export interface SharpCorner {
+    invSin: number;
+    nx: number;
+    ny: number;
+    behind: boolean;
+}
+
 /**
  * `[fx, fy]` is the unit direction of the stroke's own segment leaving the corner p. The
  * corner counts as sharp when its chords or its first segments meet under 89°, as some
  * tips are sharp only within a stroke width of the point; a straight corner of angle θ
  * has its band leave the piece only within extent / sin θ of it.
  */
-export function cornerCut(
-    p: Point,
-    [fx, fy]: [number, number],
-    corner: StrokeCorner | undefined,
-    extent: number,
-): Cut | null {
+export function sharpCorner(p: Point, [fx, fy]: [number, number], corner: StrokeCorner | undefined): SharpCorner | null {
     if (!corner) return null;
-    const { own, neighbor, neighborPath, neighborInteriorSide } = corner;
+    const { own, neighbor, neighborPath } = corner;
     const cosChord = own.x * neighbor.x + own.y * neighbor.y;
     if (1 - cosChord < CLIP_EPSILON) return null;
     const first = neighborPath.find((q) => Math.hypot(q.x - p.x, q.y - p.y) > FIRST_POINT_EPSILON);
@@ -152,14 +154,31 @@ export function cornerCut(
     const cosFirst = (fx * (first.x - p.x) + fy * (first.y - p.y)) / firstLength;
     const cos = Math.max(cosChord, cosFirst);
     if (cos <= TIP_MIN_COS) return null;
-    const reach = extent / Math.max(Math.sqrt(1 - Math.min(1, cos * cos)), MIN_SIN) + extent;
-    const regions = regionsBeyond(neighborPath, neighborInteriorSide, neighbor, reach + extent, extent);
     const nx = (first.x - p.x) / firstLength;
     const ny = (first.y - p.y) / firstLength;
     // Behind the corner along the neighbor's first segment lies outside the corner's wedge
     // when every direction leaving the corner points ahead of that segment.
     const ahead = (x: number, y: number): boolean => x * nx + y * ny > 0;
-    if (cosChord > 0 && ahead(fx, fy) && ahead(own.x, own.y) && ahead(neighbor.x, neighbor.y)) {
+    return {
+        invSin: 1 / Math.max(Math.sqrt(1 - Math.min(1, cos * cos)), MIN_SIN),
+        nx,
+        ny,
+        behind: cosChord > 0 && ahead(fx, fy) && ahead(own.x, own.y) && ahead(neighbor.x, neighbor.y),
+    };
+}
+
+export function cornerCut(
+    p: Point,
+    first: [number, number],
+    corner: StrokeCorner | undefined,
+    extent: number,
+): Cut | null {
+    const sharp = sharpCorner(p, first, corner);
+    if (!sharp || !corner) return null;
+    const reach = extent * sharp.invSin + extent;
+    const regions = regionsBeyond(corner.neighborPath, corner.neighborInteriorSide, corner.neighbor, reach + extent, extent);
+    const { nx, ny } = sharp;
+    if (sharp.behind) {
         const depth = 2 * extent;
         regions.push([
             halfPlane(extent, p.x, p.y, -nx, -ny),
