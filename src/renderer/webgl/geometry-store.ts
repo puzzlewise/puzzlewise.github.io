@@ -31,7 +31,16 @@ export interface StrokeParts {
     startInnerTail: Uint32Array;
     endInnerTail: Uint32Array;
     bothInnerTails: Uint32Array;
+    /** The band without the fragment-clip tails, which replace it with constant-width inner outlines. */
+    clipBody: Uint32Array;
+    startClipTail: Uint32Array;
+    endClipTail: Uint32Array;
+    bothClipTails: Uint32Array;
 }
+
+type ClipTailKey = 'startClipTail' | 'endClipTail' | 'bothClipTails';
+
+const NO_INDICES = new Uint32Array(0);
 
 /** Corners in the reference piece's frame (world units) and their atlas UVs. */
 export interface HaloQuad {
@@ -71,6 +80,8 @@ export class GeometryStore {
     private readonly mateless = new Set<number>();
     private readonly copies = new Map<StrokeCopyKind, Map<number, Uint32Array>>();
     private readonly haloIndexCache: Uint32Array[] = [];
+    private clipData = new Float32Array(0);
+    private clipTexels = 0;
 
     constructor(pieces: readonly Piece[], slotOf: (pieceId: number) => number | undefined, haloCapacity = 0) {
         this.haloCapacity = haloCapacity;
@@ -87,6 +98,11 @@ export class GeometryStore {
                 if (edge.mateEdgeId === -1) this.mateless.add(edge.id);
             }
         }
+    }
+
+    /** Corner records, 4 floats per texel; a clip tail's tags are texel offsets into it. */
+    clipRecords(): { data: Float32Array; texels: number } {
+        return { data: this.clipData, texels: this.clipTexels };
     }
 
     vertices(): Float32Array {
@@ -166,12 +182,15 @@ export class GeometryStore {
             const base = this.reserve(stroke.sides.length);
             for (let i = 0; i < stroke.sides.length; i++) this.writeStrokeVertex(base + i, info, stroke, i, KIND_STROKE);
             this.strokeRanges.set(edgeId, { base, count: stroke.sides.length });
-            this.parts.set(edgeId, splitStroke(stroke, offsetIndices(stroke.indices, base), base));
+            this.parts.set(edgeId, { ...splitStroke(stroke, offsetIndices(stroke.indices, base), base), ...this.clipTails(info, stroke) });
             this.fringes.set(edgeId, this.addFringe(info, stroke));
         }
         for (const [edgeId, corners] of findCorners(mesh.edgeOutlines)) this.corners.set(edgeId, corners);
         this.stroked.add(mesh.pieceId);
-        if (this.stroked.size === this.pieces.size) this.data = this.data.slice(0, this.count * MAIN_VERTEX_FLOATS);
+        if (this.stroked.size === this.pieces.size) {
+            this.data = this.data.slice(0, this.count * MAIN_VERTEX_FLOATS);
+            this.clipData = this.clipData.slice(0, this.clipTexels * 4);
+        }
     }
 
     strokeCopy(kind: StrokeCopyKind, edgeId: number): Uint32Array | undefined {
@@ -195,6 +214,45 @@ export class GeometryStore {
         }
         this.copies.set(kind, copies);
         return edges.length > 0;
+    }
+
+    private clipTails(info: PieceInfo, stroke: StrokeMesh): Pick<StrokeParts, ClipTailKey> {
+        const start = stroke.startClip ? this.addClipRecord(stroke.startClip) : -1;
+        const end = stroke.endClip ? this.addClipRecord(stroke.endClip) : -1;
+        const tagged = (startTag: number, endTag: number): Uint32Array =>
+            startTag < 0 && endTag < 0 ? NO_INDICES : this.taggedCopy(info, stroke, startTag, endTag);
+        return {
+            startClipTail: tagged(start, -1),
+            endClipTail: tagged(-1, end),
+            bothClipTails: start >= 0 && end >= 0 ? tagged(start, end) : NO_INDICES,
+        };
+    }
+
+    private addClipRecord(record: Float32Array): number {
+        const texel = this.clipTexels;
+        const needed = texel * 4 + record.length;
+        if (needed > this.clipData.length) {
+            const grown = new Float32Array(Math.max(needed, this.clipData.length * 2, 4096));
+            grown.set(this.clipData.subarray(0, texel * 4));
+            this.clipData = grown;
+        }
+        this.clipData.set(record, texel * 4);
+        this.clipTexels += record.length / 4;
+        return texel;
+    }
+
+    private taggedCopy(info: PieceInfo, stroke: StrokeMesh, startTag: number, endTag: number): Uint32Array {
+        const triangles = stroke.clipTailTriangles;
+        const copies = new Map<number, number>();
+        for (const source of triangles) if (!copies.has(source)) copies.set(source, copies.size);
+        const base = this.reserve(copies.size);
+        for (const [source, target] of copies) {
+            this.writeStrokeVertex(base + target, info, stroke, source, KIND_STROKE);
+            const o = (base + target) * MAIN_VERTEX_FLOATS + A.imagePosition.offset;
+            this.data[o] = startTag;
+            this.data[o + 1] = endTag;
+        }
+        return Uint32Array.from(triangles, (source) => base + copies.get(source)!);
     }
 
     // The fringe only draws outside the edge, so triangles with no exterior
@@ -241,8 +299,9 @@ export class GeometryStore {
         d[o + A.normal.offset] = nx;
         d[o + A.normal.offset + 1] = ny;
         d[o + A.side.offset] = side;
-        d[o + A.imagePosition.offset] = x - info.imageOffset.x;
-        d[o + A.imagePosition.offset + 1] = y - info.imageOffset.y;
+        // Stroke fragments never read the image position, so the slot carries their clip tags.
+        d[o + A.imagePosition.offset] = kind === KIND_STROKE ? -1 : x - info.imageOffset.x;
+        d[o + A.imagePosition.offset + 1] = kind === KIND_STROKE ? -1 : y - info.imageOffset.y;
         d[o + A.slot.offset] = info.slot;
         d[o + A.kind.offset] = kind;
     }
@@ -266,20 +325,23 @@ function offsetIndices(indices: ArrayLike<number>, base: number): Uint32Array {
     return out;
 }
 
-function splitStroke(stroke: StrokeMesh, indices: Uint32Array, base: number): StrokeParts {
-    const { startCap, endCap, tail } = stroke;
+function bandWithout(stroke: StrokeMesh, indices: Uint32Array, ranges: readonly IndexRange[]): Uint32Array {
     const within = (i: number, range: IndexRange): boolean => i >= range.offset && i < range.offset + range.count;
+    return indices.filter((_, i) => ![stroke.startCap, stroke.endCap, ...ranges].some((range) => within(i, range)));
+}
+
+function splitStroke(stroke: StrokeMesh, indices: Uint32Array, base: number): Omit<StrokeParts, ClipTailKey> {
     const slice = (range: IndexRange): Uint32Array => indices.slice(range.offset, range.offset + range.count);
-    const band = indices.filter((_, i) => !within(i, startCap) && !within(i, endCap));
+    const band = bandWithout(stroke, indices, []);
     return {
         band,
-        startCap: slice(startCap),
-        endCap: slice(endCap),
-        body: tail.length === 0 ? band : indices.filter((_, i) =>
-            !within(i, startCap) && !within(i, endCap) && !tail.some((range) => within(i, range))),
+        startCap: slice(stroke.startCap),
+        endCap: slice(stroke.endCap),
+        body: stroke.tail.length === 0 ? band : bandWithout(stroke, indices, stroke.tail),
         startInnerTail: offsetIndices(stroke.startInnerTail, base),
         endInnerTail: offsetIndices(stroke.endInnerTail, base),
         bothInnerTails: offsetIndices(stroke.bothInnerTails, base),
+        clipBody: stroke.clipTail.length === 0 ? band : bandWithout(stroke, indices, stroke.clipTail),
     };
 }
 

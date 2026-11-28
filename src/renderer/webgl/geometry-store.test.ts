@@ -15,6 +15,7 @@ import {
     MAIN_VERTEX_FLOATS,
 } from './shaders.js';
 import { buildStrokeMesh, type StrokeMesh } from './stroke-mesh.js';
+import { straightCorner } from '../../test-helpers/stroke-corners.js';
 
 function vertexCount(store: GeometryStore): number {
     return store.vertices().length / MAIN_VERTEX_FLOATS;
@@ -128,7 +129,7 @@ describe('GeometryStore', () => {
             position: [0, 0],
             normal: [0, 1],
             side: [-1],
-            imagePosition: [100, 0],
+            imagePosition: [-1, -1],
             slot: [1],
             kind: [KIND_STROKE],
         });
@@ -269,6 +270,82 @@ describe('GeometryStore', () => {
 
         expect(store.cornersOf(3)).toEqual({ prev: 2, next: 0, startConvex: true, endConvex: true });
         expect(store.cornersOf(4)).toEqual({ prev: 7, next: 5, startConvex: false, endConvex: false });
+    });
+});
+
+describe('GeometryStore fragment-clip tails', () => {
+    const bothSharp = (): StrokeMesh => buildStrokeMesh([{ x: 0, y: 0 }, { x: 6, y: 0 }], false, 1,
+        { start: straightCorner(0, 40), end: straightCorner(180, 140, { x: 6, y: 0 }) });
+    const tags = (store: GeometryStore, indices: ArrayLike<number>): number[][] =>
+        [...new Set(Array.from(indices, (i) => vertex(store, i).imagePosition.join(',')))].map((t) => t.split(',').map(Number));
+
+    test('fringe vertices keep the image position', () => {
+        const { pieces } = twoPieces();
+        const store = new GeometryStore(pieces, (id) => id);
+        store.addStrokes({ pieceId: 1, edgeOutlines: [] }, new Map([[5, STROKE]]));
+
+        for (const i of store.fringeIndices(5)!) {
+            const { position, imagePosition } = vertex(store, i);
+            expect(imagePosition).toEqual([position[0] + 100, position[1]]);
+        }
+    });
+
+    test('a stroke with no sharp end gets no records and draws its band as the clip body', () => {
+        const { pieces } = twoPieces();
+        const store = new GeometryStore(pieces, (id) => id);
+        store.addStrokes({ pieceId: 1, edgeOutlines: [] }, new Map([[5, STROKE]]));
+
+        const parts = store.strokeParts(5)!;
+        expect(store.clipRecords().texels).toBe(0);
+        expect(Array.from(parts.clipBody)).toEqual(Array.from(parts.band));
+        expect([parts.startClipTail.length, parts.endClipTail.length, parts.bothClipTails.length]).toEqual([0, 0, 0]);
+    });
+
+    test('both sharp ends: tagged copies reference both records', () => {
+        const { pieces } = twoPieces();
+        const store = new GeometryStore(pieces, (id) => id);
+        const mesh = bothSharp();
+        const strokeBase = vertexCount(store);
+        store.addStrokes({ pieceId: 1, edgeOutlines: [] }, new Map([[5, mesh]]));
+
+        const start = 0;
+        const end = mesh.startClip!.length / 4;
+        const parts = store.strokeParts(5)!;
+        expect(store.clipRecords().texels).toBe(end + mesh.endClip!.length / 4);
+        expect(Array.from(store.clipRecords().data.subarray(0, end * 4))).toEqual(Array.from(mesh.startClip!));
+        expect(tags(store, parts.startClipTail)).toEqual([[start, -1]]);
+        expect(tags(store, parts.endClipTail)).toEqual([[-1, end]]);
+        expect(tags(store, parts.bothClipTails)).toEqual([[start, end]]);
+        expect(parts.clipBody.length + parts.bothClipTails.length).toBe(parts.band.length);
+        for (const tail of [parts.startClipTail, parts.endClipTail, parts.bothClipTails]) {
+            expect(tail.length).toBe(mesh.clipTailTriangles.length);
+            tail.forEach((copy, k) => {
+                const source = vertex(store, strokeBase + mesh.clipTailTriangles[k]);
+                const tagged = vertex(store, copy);
+                expect([tagged.position, tagged.normal, tagged.side, tagged.kind])
+                    .toEqual([source.position, source.normal, source.side, [KIND_STROKE]]);
+            });
+        }
+    });
+
+    test('the corner records are trimmed to their used length once every piece has strokes', () => {
+        const { pieces } = twoPieces();
+        const store = new GeometryStore(pieces, (id) => id);
+        store.addStrokes({ pieceId: 0, edgeOutlines: [] }, new Map([[1, bothSharp()]]));
+        expect(store.clipRecords().data.length).toBeGreaterThan(store.clipRecords().texels * 4);
+
+        store.addStrokes({ pieceId: 1, edgeOutlines: [] }, new Map([[5, STROKE]]));
+        expect(store.clipRecords().data.length).toBe(store.clipRecords().texels * 4);
+    });
+
+    test('a later stroke\'s tags start after the earlier stroke\'s records', () => {
+        const { pieces } = twoPieces();
+        const store = new GeometryStore(pieces, (id) => id);
+        const first = bothSharp();
+        store.addStrokes({ pieceId: 1, edgeOutlines: [] }, new Map([[5, first], [6, bothSharp()]]));
+
+        const firstTexels = (first.startClip!.length + first.endClip!.length) / 4;
+        expect(tags(store, store.strokeParts(6)!.startClipTail)).toEqual([[firstTexels, -1]]);
     });
 });
 
