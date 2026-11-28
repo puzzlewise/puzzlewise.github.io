@@ -1,6 +1,9 @@
 import type { Point } from '../../model/types.js';
+import { CLIP_MAX_EXTENT, cornerClip } from './corner-clip.js';
 import {
     cornerCut,
+    fragmentTails,
+    type FragmentTails,
     innerTails,
     type JointFan,
     NO_TAILS,
@@ -42,7 +45,15 @@ export interface StrokeMesh {
     startInnerTail: Uint32Array;
     endInnerTail: Uint32Array;
     bothInnerTails: Uint32Array;
+    /** Ranges of `indices` that the fragment-clip tails replace; their triangles are drawn whole. */
+    clipTail: readonly IndexRange[];
+    clipTailTriangles: Uint32Array;
+    /** Corner records (see `corner-clip.ts`); null unless that end is a sharp convex corner. */
+    startClip: Float32Array | null;
+    endClip: Float32Array | null;
 }
+
+const NO_FRAGMENT_TAILS: FragmentTails = { tail: [], triangles: [] };
 
 /** Unit directions away from a corner, along this edge and along its neighbor. */
 export interface CornerDirections {
@@ -140,7 +151,14 @@ export class MeshBuilder {
         return { offset, count: this.indices.length - offset };
     }
 
-    build(startCap = NO_CAP, endCap = NO_CAP, tails = NO_TAILS): StrokeMesh {
+    build(
+        startCap = NO_CAP,
+        endCap = NO_CAP,
+        tails = NO_TAILS,
+        clipTails = NO_FRAGMENT_TAILS,
+        startClip: Float32Array | null = null,
+        endClip: Float32Array | null = null,
+    ): StrokeMesh {
         return {
             centers: new Float32Array(this.centers),
             normals: new Float32Array(this.normals),
@@ -152,6 +170,10 @@ export class MeshBuilder {
             startInnerTail: new Uint32Array(tails.start),
             endInnerTail: new Uint32Array(tails.end),
             bothInnerTails: new Uint32Array(tails.both),
+            clipTail: clipTails.tail,
+            clipTailTriangles: new Uint32Array(clipTails.triangles),
+            startClip,
+            endClip,
         };
     }
 }
@@ -290,7 +312,11 @@ export function buildStrokeMesh(
     const strip: Strip = { builder, points, exteriors, segmentPairs, segmentRanges, fans };
     const startCut = cornerCut(points[0], dirs[0], neighbors.start, OUTLINE_HALF_WIDTH);
     const endCut = cornerCut(points[count - 1], [-endX, -endY], neighbors.end, OUTLINE_HALF_WIDTH);
-    return builder.build(startCap, endCap, innerTails(strip, startCut, endCut, OUTLINE_HALF_WIDTH));
+    const tails = innerTails(strip, startCut, endCut, OUTLINE_HALF_WIDTH);
+    const startClip = cornerClip(points[0], dirs[0], neighbors.start, CLIP_MAX_EXTENT);
+    const endClip = cornerClip(points[count - 1], [-endX, -endY], neighbors.end, CLIP_MAX_EXTENT);
+    const clipTails = fragmentTails(strip, startClip, endClip);
+    return builder.build(startCap, endCap, tails, clipTails, startClip?.record ?? null, endClip?.record ?? null);
 }
 
 // A cap is a half-turn fan pointing along the outward tangent (tx, ty);

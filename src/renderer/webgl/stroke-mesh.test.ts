@@ -1,6 +1,7 @@
 import { describe, test, expect } from 'vitest';
-import { buildStrokeMesh, type IndexRange, simplifyPolyline, type StrokeCorner, type StrokeMesh } from './stroke-mesh.js';
+import { buildStrokeMesh, type IndexRange, simplifyPolyline, type StrokeMesh } from './stroke-mesh.js';
 import type { Point } from '../../model/types.js';
+import { dir, straightCorner } from '../../test-helpers/stroke-corners.js';
 
 const SIMPLIFY = 0.0125;
 
@@ -236,21 +237,6 @@ describe('buildStrokeMesh', () => {
 describe('buildStrokeMesh inner tails', () => {
     const HALF_WIDTH = 1.5;
     const EPS = 1e-6;
-    const dir = (degrees: number): Point => ({
-        x: Math.cos((degrees * Math.PI) / 180),
-        y: Math.sin((degrees * Math.PI) / 180),
-    });
-    // A straight neighbor edge leaving `at`; the piece lies between it and the stroke's own edge.
-    function corner(own: number, neighbor: number, at: Point = { x: 0, y: 0 }): StrokeCorner {
-        const o = dir(own);
-        const n = dir(neighbor);
-        return {
-            own: o,
-            neighbor: n,
-            neighborPath: [at, { x: at.x + 40 * n.x, y: at.y + 40 * n.y }],
-            neighborInteriorSide: n.x * o.y - n.y * o.x >= 0 ? 1 : -1,
-        };
-    }
 
     // The piece boundary along a straight neighbor edge leaving p at `degrees`; positive inside.
     interface Boundary { p: Point; hx: number; hy: number }
@@ -358,7 +344,7 @@ describe('buildStrokeMesh inner tails', () => {
     test.each([26, 40, 75])('a %i° convex end clips its interior half where it leaves the piece', (angle) => {
         const p = { x: 0, y: 0 };
         const polyline = [{ x: 30, y: 0 }, p];
-        const mesh = buildStrokeMesh(polyline, false, -1, { end: corner(0, angle) });
+        const mesh = buildStrokeMesh(polyline, false, -1, { end: straightCorner(0, angle) });
         const piece = boundary(p, angle, { x: 30, y: 0.1 });
 
         expectClippedWithinBand(mesh, mesh.endInnerTail, [piece]);
@@ -369,7 +355,7 @@ describe('buildStrokeMesh inner tails', () => {
 
     test('clip points stay on the neighbor edge at extents other than the reference one', () => {
         const p = { x: 0, y: 0 };
-        const mesh = buildStrokeMesh([{ x: 30, y: 0 }, p], false, -1, { end: corner(0, 40) });
+        const mesh = buildStrokeMesh([{ x: 30, y: 0 }, p], false, -1, { end: straightCorner(0, 40) });
         const piece = boundary(p, 40, { x: 30, y: 0.1 });
         const position = (i: number, halfWidth: number): [number, number] => [
             mesh.centers[2 * i] + mesh.normals[2 * i] * mesh.sides[i] * halfWidth,
@@ -400,7 +386,7 @@ describe('buildStrokeMesh inner tails', () => {
         const last = outward[outward.length - 1];
         outward.push({ x: last.x + 10, y: last.y });
         const polyline = outward.reverse();
-        const mesh = buildStrokeMesh(polyline, false, -1, { end: corner(0, 60) });
+        const mesh = buildStrokeMesh(polyline, false, -1, { end: straightCorner(0, 60) });
         const piece = boundary(p, 60, { x: 30, y: 0 });
 
         expectClippedWithinBand(mesh, mesh.endInnerTail, [piece]);
@@ -412,7 +398,7 @@ describe('buildStrokeMesh inner tails', () => {
             { x: 0, y: 0 }, { x: 10, y: 0 }, { x: 20, y: 0 },
             { x: 20, y: 30 }, { x: 24, y: 30 }, { x: 24, y: 0 }, { x: 40, y: 0 },
         ];
-        const mesh = buildStrokeMesh(polyline, false, 1, { start: corner(0, 40) });
+        const mesh = buildStrokeMesh(polyline, false, 1, { start: straightCorner(0, 40) });
         const position = (i: number): number => mesh.centers[2 * i + 1] + mesh.normals[2 * i + 1] * mesh.sides[i] * HALF_WIDTH;
 
         expect(mesh.startInnerTail.length).toBeGreaterThan(0);
@@ -427,7 +413,7 @@ describe('buildStrokeMesh inner tails', () => {
     test('along a sliver narrower than the stroke, the cut stays within reach of the corner', () => {
         const polyline = [{ x: 0, y: 0 }, ...Array.from({ length: 8 }, (_, k) => ({ x: 5 + 5 * k, y: -1 }))];
         const own = Math.atan2(-1, 5) * (180 / Math.PI);
-        const mesh = buildStrokeMesh(polyline, false, 1, { start: corner(own, 0) });
+        const mesh = buildStrokeMesh(polyline, false, 1, { start: straightCorner(own, 0) });
         const x = (i: number): number => mesh.centers[2 * i] + mesh.normals[2 * i] * mesh.sides[i] * HALF_WIDTH;
 
         expect(mesh.startInnerTail.length).toBeGreaterThan(0);
@@ -440,10 +426,10 @@ describe('buildStrokeMesh inner tails', () => {
     });
 
     test.each([
-        ['a 90° corner', corner(0, 90)],
-        ['an 89.5° corner, as square ones may measure', corner(0, 89.5)],
-        ['an obtuse corner', corner(0, 120)],
-        ['a 0° corner, folded back onto the edge', corner(0, 0)],
+        ['a 90° corner', straightCorner(0, 90)],
+        ['an 89.5° corner, as square ones may measure', straightCorner(0, 89.5)],
+        ['an obtuse corner', straightCorner(0, 120)],
+        ['a 0° corner, folded back onto the edge', straightCorner(0, 0)],
     ])('%s gets no tail and no extra vertices', (_, neighbors) => {
         const polyline = [{ x: 30, y: 0 }, { x: 0, y: 0 }];
         const plain = buildStrokeMesh(polyline, false, -1);
@@ -459,7 +445,7 @@ describe('buildStrokeMesh inner tails', () => {
         const start = { x: 0, y: 0 };
         const end = { x: 30, y: 0 };
         const polyline = [start, end];
-        const mesh = buildStrokeMesh(polyline, false, 1, { start: corner(0, 40), end: corner(180, 140, end) });
+        const mesh = buildStrokeMesh(polyline, false, 1, { start: straightCorner(0, 40), end: straightCorner(180, 140, end) });
         const inside = { x: 15, y: 1 };
         const startSide = boundary(start, 40, inside);
         const endSide = boundary(end, 140, inside);
@@ -471,5 +457,51 @@ describe('buildStrokeMesh inner tails', () => {
         expectInsideHalfCovered(mesh, polyline, 1, mesh.endInnerTail, [endSide]);
         expectInsideHalfCovered(mesh, polyline, 1, mesh.bothInnerTails, [startSide, endSide]);
         expect(body(mesh)).toEqual([]);
+    });
+});
+
+describe('buildStrokeMesh fragment-clip tails', () => {
+    const sortedTriangles = (indices: ArrayLike<number>): string[] => {
+        const out: string[] = [];
+        for (let i = 0; i < indices.length; i += 3) out.push([indices[i], indices[i + 1], indices[i + 2]].sort((a, b) => a - b).join(','));
+        return out.sort();
+    };
+    const band = (mesh: StrokeMesh): number[] => {
+        const caps = [mesh.startCap, mesh.endCap];
+        return Array.from(mesh.indices).filter((_, i) => !caps.some((r) => i >= r.offset && i < r.offset + r.count));
+    };
+    const line = (length: number, step: number): Point[] =>
+        Array.from({ length: length / step + 1 }, (_, i) => ({ x: length - i * step, y: 0 }));
+
+    test('a 40° end on a 30-unit edge: the whole band is the clip tail', () => {
+        const mesh = buildStrokeMesh([{ x: 30, y: 0 }, { x: 0, y: 0 }], false, -1, { end: straightCorner(0, 40) });
+        expect(mesh.startClip).toBeNull();
+        expect(mesh.endClip).not.toBeNull();
+        expect(sortedTriangles(mesh.clipTailTriangles)).toEqual(sortedTriangles(band(mesh)));
+    });
+
+    test('only segments whose corner-side point lies within reach join the clip tail', () => {
+        const mesh = buildStrokeMesh(line(300, 10), false, -1, { end: straightCorner(0, 20) });
+        expect(mesh.clipTail).toHaveLength(16);
+    });
+
+    test('no sharp end, no neighbors, or a closed stroke: no records and no clip tail', () => {
+        const square = [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }, { x: 0, y: 10 }];
+        for (const mesh of [
+            buildStrokeMesh([{ x: 30, y: 0 }, { x: 0, y: 0 }], false, -1, { end: straightCorner(0, 90) }),
+            buildStrokeMesh([{ x: 30, y: 0 }, { x: 0, y: 0 }], false, -1),
+            buildStrokeMesh(square, true, 1),
+        ]) {
+            expect([mesh.startClip, mesh.endClip, mesh.clipTail.length, mesh.clipTailTriangles.length])
+                .toEqual([null, null, 0, 0]);
+        }
+    });
+
+    test('both ends sharp: both records, and the clip tail covers the short edge', () => {
+        const mesh = buildStrokeMesh([{ x: 0, y: 0 }, { x: 6, y: 0 }], false, 1,
+            { start: straightCorner(0, 40), end: straightCorner(180, 140, { x: 6, y: 0 }) });
+        expect(mesh.startClip).not.toBeNull();
+        expect(mesh.endClip).not.toBeNull();
+        expect(sortedTriangles(mesh.clipTailTriangles)).toEqual(sortedTriangles(band(mesh)));
     });
 });
