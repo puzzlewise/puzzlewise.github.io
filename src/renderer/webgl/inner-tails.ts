@@ -359,6 +359,39 @@ function tailItems(strip: Strip, startLength: number, endLength: number): TailIt
     return items;
 }
 
+export interface FragmentTails {
+    tail: IndexRange[];
+    triangles: number[];
+}
+
+// A clipped end keeps its band whole wherever it could leave the piece at the largest extent;
+// the fragment shader cuts it at the extent actually drawn.
+export function fragmentTails(strip: Strip, startClip: { reach: number } | null, endClip: { reach: number } | null): FragmentTails {
+    const startLength = withinReach(strip, startClip, true);
+    const endLength = withinReach(strip, endClip, false);
+    if (startLength === 0 && endLength === 0) return { tail: [], triangles: [] };
+    const tail: IndexRange[] = [];
+    const triangles: number[] = [];
+    for (const { range } of tailItems(strip, startLength, endLength)) {
+        tail.push(range);
+        triangles.push(...strip.builder.trianglesIn(range));
+    }
+    return { tail, triangles };
+}
+
+function withinReach(strip: Strip, clip: { reach: number } | null, fromStart: boolean): number {
+    if (!clip) return 0;
+    const segmentCount = strip.segmentPairs.length;
+    const corner = strip.points[fromStart ? 0 : segmentCount];
+    let length = 0;
+    while (length < segmentCount) {
+        const near = strip.points[fromStart ? length : segmentCount - length];
+        if (Math.hypot(near.x - corner.x, near.y - corner.y) > clip.reach) break;
+        length++;
+    }
+    return length;
+}
+
 // Ends whose tails share segments are cut together, so each combination of cut ends
 // gets its own replacement for the whole tail.
 export function innerTails(strip: Strip, startCut: Cut | null, endCut: Cut | null, extent: number): InnerTails {

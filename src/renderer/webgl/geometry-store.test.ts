@@ -48,6 +48,10 @@ const STROKE: StrokeMesh = {
     startInnerTail: new Uint32Array(),
     endInnerTail: new Uint32Array(),
     bothInnerTails: new Uint32Array(),
+    clipTail: [],
+    clipTailTriangles: new Uint32Array(),
+    startClip: null,
+    endClip: null,
 };
 
 function twoPieces() {
