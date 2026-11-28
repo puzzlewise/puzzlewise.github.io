@@ -30,6 +30,7 @@ import { hitTest } from './hit-test.js';
 import { PhotoLoader } from './photo-loader.js';
 import { watchDevicePixelRatio } from './pixel-ratio.js';
 import { sliceUv, textureSizeFor } from './photo-mapping.js';
+import { CLIP_TEXTURE_WIDTH } from './corner-clip.js';
 import { buildPieceFill, buildPieceStrokes, emptyPieceMesh, FLATTEN_TOLERANCE, type PieceMesh } from './piece-mesh.js';
 import {
     appearanceDirt,
@@ -46,6 +47,7 @@ import {
 } from './render-plan.js';
 import { Scene, TRANSFORM_STRIDE } from './scene.js';
 import {
+    CLIP_TEXTURE_UNIT,
     HALO_TEXTURE_UNIT,
     MAIN_ATTRIBUTES,
     MAIN_FS,
@@ -115,6 +117,7 @@ interface GlResources {
     emptyHaloTexture: WebGLTexture;
     transformTexture: WebGLTexture | null;
     transformRows: number;
+    clipTexture: WebGLTexture | null;
     indexCount: number;
     haloPrograms: HaloPrograms | null;
     halos: HaloAtlas | null;
@@ -471,6 +474,7 @@ export class WebGlRenderer implements Renderer {
         gl.uniform1i(uniforms.transforms, TRANSFORM_TEXTURE_UNIT);
         gl.uniform1i(uniforms.photo, PHOTO_TEXTURE_UNIT);
         gl.uniform1i(uniforms.halo, HALO_TEXTURE_UNIT);
+        gl.uniform1i(uniforms.clips, CLIP_TEXTURE_UNIT);
         if (gl.isContextLost()) return false;
 
         this.res = {
@@ -483,6 +487,7 @@ export class WebGlRenderer implements Renderer {
             emptyHaloTexture,
             transformTexture: null,
             transformRows: 0,
+            clipTexture: null,
             indexCount: 0,
             haloPrograms: null,
             halos: null,
@@ -525,6 +530,7 @@ export class WebGlRenderer implements Renderer {
         gl.deleteTexture(res.photoTexture);
         gl.deleteTexture(res.emptyHaloTexture);
         if (res.transformTexture) gl.deleteTexture(res.transformTexture);
+        if (res.clipTexture) gl.deleteTexture(res.clipTexture);
         res.halos?.dispose();
         if (res.haloPrograms) deleteHaloPrograms(gl, res.haloPrograms);
     }
@@ -571,6 +577,7 @@ export class WebGlRenderer implements Renderer {
         if (dirty.vertices) {
             gl.bindBuffer(gl.ARRAY_BUFFER, res.vertexBuffer);
             gl.bufferData(gl.ARRAY_BUFFER, game.store.vertices(), gl.STATIC_DRAW);
+            this.uploadClipRecords(gl, res, game.store.clipRecords());
         }
         if (dirty.transforms) this.uploadTransforms(gl, res, game.scene.pieceTransforms());
         if (game.strokesReady) this.updateHalos(gl, res, game, inFrame);
@@ -731,6 +738,20 @@ export class WebGlRenderer implements Renderer {
         }
     }
 
+    private uploadClipRecords(gl: WebGL2RenderingContext, res: GlResources, clips: { data: Float32Array; texels: number }): void {
+        const rows = Math.max(1, Math.ceil(clips.texels / CLIP_TEXTURE_WIDTH));
+        const texels = new Float32Array(rows * CLIP_TEXTURE_WIDTH * 4);
+        texels.set(clips.data.subarray(0, clips.texels * 4));
+        if (res.clipTexture) gl.deleteTexture(res.clipTexture);
+        res.clipTexture = gl.createTexture();
+        gl.activeTexture(gl.TEXTURE0 + CLIP_TEXTURE_UNIT);
+        gl.bindTexture(gl.TEXTURE_2D, res.clipTexture);
+        gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, CLIP_TEXTURE_WIDTH, rows);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, CLIP_TEXTURE_WIDTH, rows, gl.RGBA, gl.FLOAT, texels);
+    }
+
     private uploadPhoto(gl: WebGL2RenderingContext, res: GlResources): void {
         this.photoDirty = false;
         gl.activeTexture(gl.TEXTURE0 + PHOTO_TEXTURE_UNIT);
@@ -779,6 +800,8 @@ export class WebGlRenderer implements Renderer {
         gl.bindTexture(gl.TEXTURE_2D, res.photoTexture);
         gl.activeTexture(gl.TEXTURE0 + HALO_TEXTURE_UNIT);
         gl.bindTexture(gl.TEXTURE_2D_ARRAY, res.halos?.texture ?? res.emptyHaloTexture);
+        gl.activeTexture(gl.TEXTURE0 + CLIP_TEXTURE_UNIT);
+        gl.bindTexture(gl.TEXTURE_2D, res.clipTexture);
         gl.uniform1f(u.scale, this.viewport.scale);
         gl.uniform2f(u.offset, this.viewport.offsetX, this.viewport.offsetY);
         gl.uniform2f(u.viewportSize, this.cssSize.width, this.cssSize.height);

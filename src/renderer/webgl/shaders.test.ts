@@ -1,4 +1,6 @@
 import { describe, expect, test } from 'vitest';
+import { CLIP_MAX_POINTS, CLIP_SEGMENT_EPSILON, CLIP_TEXTURE_WIDTH } from './corner-clip.js';
+import { CLIP_DEPTH_EXTENTS, CLIP_LIMIT_EXTENTS } from './inner-tails.js';
 import * as shaders from './shaders.js';
 
 describe('shaders', () => {
@@ -10,5 +12,34 @@ describe('shaders', () => {
         for (const [name, source] of sources) {
             expect(source, name).not.toMatch(/\bflat\b/);
         }
+    });
+
+    test('the clip loop and texel addressing use the corner-clip constants', () => {
+        expect(shaders.MAIN_FS).toContain(`j < ${CLIP_MAX_POINTS}`);
+        expect(shaders.MAIN_FS).toContain(`% ${CLIP_TEXTURE_WIDTH}`);
+        expect(shaders.MAIN_FS).toContain('uniform highp sampler2D u_clips');
+    });
+
+    test('glslFloat writes every value as a float literal that reads back exactly', () => {
+        for (const value of [2, 1.75, 0.1, 1e-6, 40, 123456.5]) {
+            const literal = shaders.glslFloat(value);
+            expect(literal).toMatch(/^\d+\.\d+(e-?\d+)?$|^\d+(\.\d+)?e-?\d+$/);
+            expect(Number(literal)).toBe(value);
+        }
+    });
+
+    test('the clip regions use the depth and segment epsilon of the CPU twin', () => {
+        const literal = (pattern: RegExp) => Number(shaders.MAIN_FS.match(pattern)?.[1]);
+        expect(literal(/float depth = ([^ ]+) \* extent;/)).toBe(CLIP_DEPTH_EXTENTS);
+        expect(literal(/if \(len > ([^)]+)\)/)).toBe(CLIP_SEGMENT_EPSILON);
+        expect(literal(/float limit = extent \* header\.z \+ ([^ ]+) \* extent;/)).toBe(CLIP_LIMIT_EXTENTS);
+    });
+
+    test('the vertex and fragment shaders take the stroke extent from one function', () => {
+        const definition = (source: string) => source.match(/float strokeExtent\(\) \{[^}]*\}/)?.[0];
+        expect(definition(shaders.MAIN_VS)).toBeDefined();
+        expect(definition(shaders.MAIN_FS)).toBe(definition(shaders.MAIN_VS));
+        expect(shaders.MAIN_VS).toContain('extent = strokeExtent();');
+        expect(shaders.MAIN_FS).toContain('float extent = strokeExtent();');
     });
 });

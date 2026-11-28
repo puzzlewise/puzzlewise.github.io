@@ -523,7 +523,6 @@ describe('inner outline at sharp tips, judged against the piece', () => {
     });
 
     test('a sharp concave notch gets no inner tail', () => {
-        const p = { x: 0, y: 0 };
         const left = { x: -10, y: 30 };
         const right = { x: 10, y: 30 };
         const piece = polylinePiece([
