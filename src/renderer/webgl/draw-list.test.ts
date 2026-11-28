@@ -8,6 +8,7 @@ import { GeometryStore } from './geometry-store.js';
 import { buildPieceFill, buildPieceStrokes, insideEvenOdd } from './piece-mesh.js';
 import { Scene } from './scene.js';
 import { KIND_DEBUG_STROKE, KIND_MATELESS, KIND_STROKE, MAIN_ATTRIBUTES, MAIN_VERTEX_FLOATS } from './shaders.js';
+import { outsideCorner } from './corner-clip.js';
 import { OUTLINE_HALF_WIDTH } from './stroke-mesh.js';
 
 const APPEARANCE: RendererAppearance = {
@@ -22,7 +23,7 @@ const APPEARANCE: RendererAppearance = {
     matelessEdges: false,
 };
 
-const NO_DEBUG = { debugStrokes: false, mateless: false };
+const NO_DEBUG = { debugStrokes: false, mateless: false, clippedTips: false };
 const OUTLINE: DrawPasses = { strokesUnder: true, fringe: true, strokesOver: false, ...NO_DEBUG };
 const INNER: DrawPasses = { strokesUnder: false, fringe: true, strokesOver: true, ...NO_DEBUG };
 const FILLS_ONLY: DrawPasses = { strokesUnder: false, fringe: false, strokesOver: false, ...NO_DEBUG };
@@ -103,6 +104,12 @@ describe('drawPasses', () => {
         expect(drawPasses({ ...APPEARANCE, innerOutline: true }, true)).toEqual(INNER);
     });
 
+    test('constant width with inside outlines clips tips in the shader', () => {
+        expect(drawPasses({ ...APPEARANCE, innerOutline: true, constantWidth: true }, true))
+            .toEqual({ ...INNER, clippedTips: true });
+        expect(drawPasses({ ...APPEARANCE, constantWidth: true }, true)).toEqual(OUTLINE);
+    });
+
     test('none and shadow draw no strokes', () => {
         const none = { strokesUnder: false, fringe: true, strokesOver: false, ...NO_DEBUG };
         expect(drawPasses({ ...APPEARANCE, outline: 'none' }, true)).toEqual(none);
@@ -117,7 +124,7 @@ describe('drawPasses', () => {
     test('the debug toggles add their stroke passes', () => {
         expect(drawPasses({ ...APPEARANCE, debugPieces: true }, true)).toEqual({ ...OUTLINE, debugStrokes: true });
         expect(drawPasses({ ...APPEARANCE, outline: 'none', matelessEdges: true }, true))
-            .toEqual({ strokesUnder: false, fringe: true, strokesOver: false, debugStrokes: false, mateless: true });
+            .toEqual({ strokesUnder: false, fringe: true, strokesOver: false, debugStrokes: false, mateless: true, clippedTips: false });
     });
 });
 
@@ -388,48 +395,54 @@ describe('inner outline at sharp tips, judged against the piece', () => {
         return best;
     }
 
-    // Within `radius` of the tip at the origin: every point inside the piece and within the
-    // stroke width of its edge is drawn, and nothing is drawn outside it.
-    function expectTipDrawnWithinPiece(piece: Piece, radius: number): void {
+    // Within `radius` of the tip at the origin: every point inside the piece and within
+    // `extent` of its edge is drawn, and nothing is drawn outside it. With clipped tips a
+    // point under a tagged triangle also has to pass the fragment shader's corner test.
+    function expectTipDrawnWithinPiece(piece: Piece, radius: number, extent = OUTLINE_HALF_WIDTH, clippedTips = false): void {
         const { scene, store } = setup([group(10, [[0, 0]])], true, [piece]);
-        const indices = assembleIndices(scene, store, { ...FILLS_ONLY, strokesOver: true });
+        const indices = assembleIndices(scene, store, { ...FILLS_ONLY, strokesOver: true, clippedTips });
         const data = store.vertices();
+        const records = store.clipRecords().data;
         const F = MAIN_VERTEX_FLOATS;
         const A = MAIN_ATTRIBUTES;
         const vertex = (i: number): [number, number, number] => {
             const side = data[i * F + A.side.offset];
             return [
-                data[i * F + A.position.offset] + data[i * F + A.normal.offset] * side * OUTLINE_HALF_WIDTH,
-                data[i * F + A.position.offset + 1] + data[i * F + A.normal.offset + 1] * side * OUTLINE_HALF_WIDTH,
+                data[i * F + A.position.offset] + data[i * F + A.normal.offset] * side * extent,
+                data[i * F + A.position.offset + 1] + data[i * F + A.normal.offset + 1] * side * extent,
                 side,
             ];
         };
-        const triangles: number[][] = [];
+        const triangles: { corners: number[]; tags: number[] }[] = [];
         for (let t = 0; t < indices.length; t += 3) {
             if (data[indices[t] * F + A.kind.offset] !== KIND_STROKE) continue;
-            const tri = [...vertex(indices[t]), ...vertex(indices[t + 1]), ...vertex(indices[t + 2])];
-            if (Math.min(Math.hypot(tri[0], tri[1]), Math.hypot(tri[3], tri[4]), Math.hypot(tri[6], tri[7])) < radius + 50) {
-                triangles.push(tri);
-            }
+            const corners = [...vertex(indices[t]), ...vertex(indices[t + 1]), ...vertex(indices[t + 2])];
+            const near = Math.min(Math.hypot(corners[0], corners[1]), Math.hypot(corners[3], corners[4]), Math.hypot(corners[6], corners[7]));
+            if (near >= radius + 50) continue;
+            const tags = [data[indices[t] * F + A.imagePosition.offset], data[indices[t] * F + A.imagePosition.offset + 1]];
+            triangles.push({ corners, tags: tags.filter((tag) => tag >= 0) });
         }
-        const covered = (x: number, y: number): boolean => triangles.some(([ax, ay, as, bx, by, bs, cx, cy, cs]) => {
+        const covered = (x: number, y: number): boolean => triangles.some(({ corners: [ax, ay, as, bx, by, bs, cx, cy, cs], tags }) => {
             const det = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
             if (Math.abs(det) < 1e-12) return false;
             const l1 = ((by - cy) * (x - cx) + (cx - bx) * (y - cy)) / det;
             const l2 = ((cy - ay) * (x - cx) + (ax - cx) * (y - cy)) / det;
             const l3 = 1 - l1 - l2;
-            return l1 >= -1e-9 && l2 >= -1e-9 && l3 >= -1e-9 && l1 * as + l2 * bs + l3 * cs <= 1e-6;
+            if (l1 < -1e-9 || l2 < -1e-9 || l3 < -1e-9 || l1 * as + l2 * bs + l3 * cs > 1e-6) return false;
+            return !tags.some((tag) => outsideCorner(records, tag, x, y, extent));
         });
         const { loops } = buildPieceFill(piece, 0.05);
+        const margin = 0.05 * Math.max(1, extent);
+        const step = Math.max(0.1, extent / 15);
         let inside = 0;
         let outside = 0;
-        for (let x = -radius; x <= radius; x += 0.1) {
-            for (let y = -radius; y <= radius; y += 0.1) {
+        for (let x = -radius; x <= radius; x += step) {
+            for (let y = -radius; y <= radius; y += step) {
                 if (Math.hypot(x, y) > radius) continue;
                 const d = distanceToLoops(loops, x, y);
-                if (d < 0.05) continue;
+                if (d < margin) continue;
                 if (insideEvenOdd(loops, x, y)) {
-                    if (d > OUTLINE_HALF_WIDTH - 0.05) continue;
+                    if (d > extent - margin) continue;
                     inside++;
                     expect(covered(x, y), `inside at ${x.toFixed(2)},${y.toFixed(2)}`).toBe(true);
                 } else {
@@ -442,43 +455,71 @@ describe('inner outline at sharp tips, judged against the piece', () => {
         expect(outside).toBeGreaterThan(100);
     }
 
-    test('an edge that starts with a short hook keeps its outline along its run', () => {
-        const p = { x: 0, y: 0 };
-        const hook = along(p, 106, 0.25);
-        const run = along(hook, 129, 40);
-        const neighbor = along(p, 146, 40);
-        expectTipDrawnWithinPiece(polylinePiece([[neighbor, p], [p, hook, run], [run, neighbor]]), 14);
-    });
-
-    test('an edge whose neighbor starts with a short stretch along it keeps its outline', () => {
-        const p = { x: 0, y: 0 };
-        const kink = along(p, 0.8, 0.09);
-        const neighbor = along(kink, 45, 40);
-        const run = along(p, 0, 40);
-        expectTipDrawnWithinPiece(polylinePiece([[run, p], [p, kink, neighbor], [neighbor, run]]), 14);
-    });
-
-    test.each([20, 40, 75])('a straight %i° tip is drawn up to the point and no further', (angle) => {
-        const p = { x: 0, y: 0 };
+    const p = { x: 0, y: 0 };
+    const straightTip = (angle: number): Piece => {
         const a = along(p, 0, 40);
         const b = along(p, angle, 40);
-        expectTipDrawnWithinPiece(polylinePiece([[a, p], [p, b], [b, a]]), 14);
+        return polylinePiece([[a, p], [p, b], [b, a]]);
+    };
+    const steppedTip = (stepAngle: number, neighborAngle: number): Piece => {
+        const step = along(p, stepAngle, 0.05);
+        const neighbor = along(step, neighborAngle, 40);
+        const run = along(p, 0, 40);
+        return polylinePiece([[run, p], [p, step, neighbor], [neighbor, run]]);
+    };
+    const TIP_PIECES: Record<string, { piece: () => Piece; radius: number }> = {
+        'an edge that starts with a short hook keeps its outline along its run': {
+            radius: 14,
+            piece: () => {
+                const hook = along(p, 106, 0.25);
+                const run = along(hook, 129, 40);
+                const neighbor = along(p, 146, 40);
+                return polylinePiece([[neighbor, p], [p, hook, run], [run, neighbor]]);
+            },
+        },
+        'an edge whose neighbor starts with a short stretch along it keeps its outline': {
+            radius: 14,
+            piece: () => {
+                const kink = along(p, 0.8, 0.09);
+                const neighbor = along(kink, 45, 40);
+                const run = along(p, 0, 40);
+                return polylinePiece([[run, p], [p, kink, neighbor], [neighbor, run]]);
+            },
+        },
+        'a straight 20° tip is drawn up to the point and no further': { radius: 14, piece: () => straightTip(20) },
+        'a straight 40° tip is drawn up to the point and no further': { radius: 14, piece: () => straightTip(40) },
+        'a straight 75° tip is drawn up to the point and no further': { radius: 14, piece: () => straightTip(75) },
+        'a tip whose neighbor starts with a tiny step outward still draws its point': { radius: 14, piece: () => steppedTip(-20, 30) },
+        'a tip whose neighbor starts with a tiny step nearly sideways keeps its outline': { radius: 14, piece: () => steppedTip(-80, 75) },
+        'a cusp between two arcs is drawn up to the point and no further': {
+            radius: 12,
+            piece: () => {
+                const lower = arc(p, 0, 30, -1, 25);
+                const upper = arc(p, 4, 30, 1, 25);
+                const a = lower[lower.length - 1];
+                const b = upper[upper.length - 1];
+                return polylinePiece([[...lower].reverse(), upper, [b, a]]);
+            },
+        },
+        'a short edge with two sharp ends is drawn within the piece': {
+            radius: 14,
+            piece: () => {
+                const b = along(p, 0, 20);
+                const apex = along(p, 40, 10 / Math.cos((40 * Math.PI) / 180));
+                return polylinePiece([[p, b], [b, apex], [apex, p]]);
+            },
+        },
+    };
+
+    test.each(Object.keys(TIP_PIECES))('%s', (name) => {
+        const { piece, radius } = TIP_PIECES[name];
+        expectTipDrawnWithinPiece(piece(), radius);
     });
 
-    test('a tip whose neighbor starts with a tiny step outward still draws its point', () => {
-        const p = { x: 0, y: 0 };
-        const step = along(p, -20, 0.05);
-        const neighbor = along(step, 30, 40);
-        const run = along(p, 0, 40);
-        expectTipDrawnWithinPiece(polylinePiece([[run, p], [p, step, neighbor], [neighbor, run]]), 14);
-    });
-
-    test('a tip whose neighbor starts with a tiny step nearly sideways keeps its outline', () => {
-        const p = { x: 0, y: 0 };
-        const step = along(p, -80, 0.05);
-        const neighbor = along(step, 75, 40);
-        const run = along(p, 0, 40);
-        expectTipDrawnWithinPiece(polylinePiece([[run, p], [p, step, neighbor], [neighbor, run]]), 14);
+    test.each(Object.keys(TIP_PIECES).flatMap((name) => [0.25, 1.5, 6].map((extent) => [name, extent] as const)))(
+        'with fragment-clipped tips, %s (extent %f)', (name, extent) => {
+        const { piece, radius } = TIP_PIECES[name];
+        expectTipDrawnWithinPiece(piece(), Math.max(radius, 4 * extent), extent, true);
     });
 
     test('a sharp concave notch gets no inner tail', () => {
@@ -496,12 +537,4 @@ describe('inner outline at sharp tips, judged against the piece', () => {
         expect(store.strokeParts(1)!.startInnerTail).toHaveLength(0);
     });
 
-    test('a cusp between two arcs is drawn up to the point and no further', () => {
-        const p = { x: 0, y: 0 };
-        const lower = arc(p, 0, 30, -1, 25);
-        const upper = arc(p, 4, 30, 1, 25);
-        const a = lower[lower.length - 1];
-        const b = upper[upper.length - 1];
-        expectTipDrawnWithinPiece(polylinePiece([[...lower].reverse(), upper, [b, a]]), 12);
-    });
 });

@@ -8,6 +8,8 @@ export interface DrawPasses {
     strokesOver: boolean;
     debugStrokes: boolean;
     mateless: boolean;
+    /** Inner tails are drawn whole and cut by the fragment shader at the drawn extent (#758). */
+    clippedTips: boolean;
 }
 
 export interface DrawOrder {
@@ -19,7 +21,7 @@ export interface DrawOrder {
 /** The fringe is the only edge antialiasing without an outline; strokes and fringe share the stroke vertices. */
 export function drawPasses(
     appearance: Pick<RendererAppearance, 'outline' | 'innerOutline'>
-        & Partial<Pick<RendererAppearance, 'debugPieces' | 'matelessEdges'>>,
+        & Partial<Pick<RendererAppearance, 'debugPieces' | 'matelessEdges' | 'constantWidth'>>,
     strokesReady: boolean,
 ): DrawPasses {
     const outline = strokesReady && appearance.outline === 'outline';
@@ -29,6 +31,7 @@ export function drawPasses(
         strokesOver: outline && appearance.innerOutline,
         debugStrokes: strokesReady && (appearance.debugPieces ?? false),
         mateless: strokesReady && (appearance.matelessEdges ?? false),
+        clippedTips: outline && appearance.innerOutline && (appearance.constantWidth ?? false),
     };
 }
 
@@ -104,11 +107,13 @@ export function assembleIndices(
         const keepCap = (convex = false, neighbor = -1): boolean => !convex || !order.isOuterEdge(neighbor);
         const keepStart = keepCap(corners?.startConvex, corners?.prev);
         const keepEnd = keepCap(corners?.endConvex, corners?.next);
-        const clipStart = !keepStart && parts.startInnerTail.length > 0;
-        const clipEnd = !keepEnd && parts.endInnerTail.length > 0;
+        const [body, startTail, endTail, bothTails] = passes.clippedTips
+            ? [parts.clipBody, parts.startClipTail, parts.endClipTail, parts.bothClipTails]
+            : [parts.body, parts.startInnerTail, parts.endInnerTail, parts.bothInnerTails];
+        const clipStart = !keepStart && startTail.length > 0;
+        const clipEnd = !keepEnd && endTail.length > 0;
         if (clipStart || clipEnd) {
-            const tail = !clipEnd ? parts.startInnerTail : !clipStart ? parts.endInnerTail : parts.bothInnerTails;
-            result.push(parts.body, tail);
+            result.push(body, !clipEnd ? startTail : !clipStart ? endTail : bothTails);
         } else {
             result.push(parts.band);
         }
