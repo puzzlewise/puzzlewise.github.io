@@ -263,17 +263,18 @@ export function buildPieceStrokes(mesh: PieceMesh): Map<number, StrokeMesh> {
     const outlines = mesh.edgeOutlines;
     const neighbors = loopNeighbors(outlines);
     const corners = mesh.fillOmitted ? undefined : outlines.map((_, k) => endCorner(outlines, k, neighbors.next[k]));
+    const simplified = outlines.map(({ polyline }) => simplifyPolyline(polyline, mesh.tolerance * STROKE_SIMPLIFY_FRACTION));
     const strokes = new Map<number, StrokeMesh>();
-    outlines.forEach(({ edgeId, polyline, interiorSide }, k) => {
-        const simplified = simplifyPolyline(polyline, mesh.tolerance * STROKE_SIMPLIFY_FRACTION);
-        const cut = corners ? cornerNeighbors(outlines, corners, neighbors.prev[k], k, neighbors.next[k]) : {};
-        strokes.set(edgeId, buildStrokeMesh(simplified, false, interiorSide, cut));
+    outlines.forEach(({ edgeId, interiorSide }, k) => {
+        const cut = corners ? cornerNeighbors(outlines, simplified, corners, neighbors.prev[k], k, neighbors.next[k]) : {};
+        strokes.set(edgeId, buildStrokeMesh(simplified[k], false, interiorSide, cut));
     });
     return strokes;
 }
 
 function cornerNeighbors(
     outlines: readonly EdgeOutline[],
+    simplified: readonly Point[][],
     corners: readonly (Corner | undefined)[],
     prev: number,
     k: number,
@@ -286,12 +287,14 @@ function cornerNeighbors(
             own: start.neighbor,
             neighbor: start.own,
             neighborPath: [...outlines[prev].polyline].reverse(),
+            neighborClipPath: [...simplified[prev]].reverse(),
             neighborInteriorSide: -outlines[prev].interiorSide as 1 | -1,
         } : undefined,
         end: end?.convex ? {
             own: end.own,
             neighbor: end.neighbor,
             neighborPath: outlines[next].polyline,
+            neighborClipPath: simplified[next],
             neighborInteriorSide: outlines[next].interiorSide,
         } : undefined,
     };

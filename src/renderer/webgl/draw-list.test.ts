@@ -522,6 +522,19 @@ describe('inner outline at sharp tips, judged against the piece', () => {
         expectTipDrawnWithinPiece(piece(), Math.max(radius, 4 * extent), extent, true);
     });
 
+    // Cut outlines are flattened every 0.1 units or so, far denser than the arcs above.
+    test.each([6, 20])('with fragment-clipped tips, a cusp between two densely flattened arcs (extent %f)', (extent) => {
+        const subdivide = (points: Point[], parts: number): Point[] => [points[0], ...points.slice(1).flatMap((b, i) => {
+            const a = points[i];
+            return Array.from({ length: parts }, (_, k) => ({ x: a.x + ((b.x - a.x) * (k + 1)) / parts, y: a.y + ((b.y - a.y) * (k + 1)) / parts }));
+        })];
+        const lower = subdivide(arc(p, 0, 30, -1, 45), 5);
+        const upper = subdivide(arc(p, 4, 30, 1, 45), 5);
+        const a = lower[lower.length - 1];
+        const b = upper[upper.length - 1];
+        expectTipDrawnWithinPiece(polylinePiece([[...lower].reverse(), upper, [b, a]]), 4 * extent, extent, true);
+    });
+
     test('a sharp concave notch gets no inner tail', () => {
         const left = { x: -10, y: 30 };
         const right = { x: 10, y: 30 };

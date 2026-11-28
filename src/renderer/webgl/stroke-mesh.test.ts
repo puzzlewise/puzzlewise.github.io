@@ -1,5 +1,5 @@
 import { describe, test, expect } from 'vitest';
-import { buildStrokeMesh, type IndexRange, simplifyPolyline, type StrokeMesh } from './stroke-mesh.js';
+import { buildStrokeMesh, type IndexRange, simplifyPolyline, type StrokeCorner, type StrokeMesh } from './stroke-mesh.js';
 import type { Point } from '../../model/types.js';
 import { dir, straightCorner } from '../../test-helpers/stroke-corners.js';
 
@@ -461,6 +461,12 @@ describe('buildStrokeMesh inner tails', () => {
 });
 
 describe('buildStrokeMesh fragment-clip tails', () => {
+    test('a corner must say which path its clip record follows', () => {
+        // @ts-expect-error neighborClipPath is required
+        const corner: StrokeCorner = { own: { x: 1, y: 0 }, neighbor: { x: 0, y: 1 }, neighborPath: [], neighborInteriorSide: 1 };
+        expect(corner.neighborPath).toEqual([]);
+    });
+
     const sortedTriangles = (indices: ArrayLike<number>): string[] => {
         const out: string[] = [];
         for (let i = 0; i < indices.length; i += 3) out.push([indices[i], indices[i + 1], indices[i + 2]].sort((a, b) => a - b).join(','));

@@ -64,6 +64,11 @@ export interface CornerDirections {
 export interface StrokeCorner extends CornerDirections {
     /** The neighboring edge from the corner outward. */
     neighborPath: readonly Point[];
+    /**
+     * The same edge as its stroke is drawn, simplified; corner records use it so that dense
+     * flattened outlines fit their point cap.
+     */
+    neighborClipPath: readonly Point[];
     /** The piece's side of `neighborPath`'s direction of travel, as `interiorSide` is. */
     neighborInteriorSide: 1 | -1;
 }

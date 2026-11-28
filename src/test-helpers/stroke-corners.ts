@@ -9,7 +9,7 @@ export const dir = (degrees: number): Point => ({
 export function cornerAlong(own: number, neighbor: number, neighborPath: Point[]): StrokeCorner {
     const o = dir(own);
     const n = dir(neighbor);
-    return { own: o, neighbor: n, neighborPath, neighborInteriorSide: n.x * o.y - n.y * o.x >= 0 ? 1 : -1 };
+    return { own: o, neighbor: n, neighborPath, neighborClipPath: neighborPath, neighborInteriorSide: n.x * o.y - n.y * o.x >= 0 ? 1 : -1 };
 }
 
 // A straight neighbor edge leaving `at`; the piece lies between it and the stroke's own edge.

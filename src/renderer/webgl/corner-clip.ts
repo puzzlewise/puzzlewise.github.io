@@ -30,9 +30,10 @@ export function cornerClip(
     if (!sharp || !corner) return null;
     const reach = cornerReach(maxExtent, sharp.invSin);
     const limit = clipLimit(maxExtent, sharp.invSin);
-    const start = corner.neighborPath[0];
+    const path = corner.neighborClipPath;
+    const start = path[0];
     const points: Point[] = [];
-    for (const q of corner.neighborPath) {
+    for (const q of path) {
         points.push(q);
         if (points.length >= CLIP_MAX_POINTS || Math.hypot(q.x - start.x, q.y - start.y) > limit) break;
     }
