@@ -3,7 +3,7 @@ import { CLIP_DEPTH_EXTENTS, clipLimit, cornerReach, sharpCorner } from './inner
 import type { StrokeCorner } from './stroke-mesh.js';
 
 export const CLIP_HEADER_TEXELS = 2;
-export const CLIP_MAX_POINTS = 64;
+export const CLIP_MAX_POINTS = 128;
 export const CLIP_TEXTURE_WIDTH = 1024;
 /** World units; at least the widest extent the shader draws, (1.5 + 0.5 / DPR) / MIN_SCALE at DPR ≥ 1. */
 export const CLIP_MAX_EXTENT = 40;

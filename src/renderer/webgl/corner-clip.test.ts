@@ -1,9 +1,11 @@
-import { describe, expect, test } from 'vitest';
+import { beforeAll, describe, expect, test } from 'vitest';
 import type { Point } from '../../model/types.js';
 import { MIN_SCALE } from '../../interaction/viewport-transform.js';
 import { CLIP_MAX_EXTENT, CLIP_MAX_POINTS, cornerClip, outsideCorner } from './corner-clip.js';
 import { clipLimit, cornerReach } from './inner-tails.js';
-import { insideEvenOdd } from './piece-mesh.js';
+import { runGeneration } from '../../game/generation-core.js';
+import { preloadTracedTabGenerator } from '../../puzzle/topology/traced-tab-loader.js';
+import { buildPieceFill, buildPieceStrokes, FLATTEN_TOLERANCE, insideEvenOdd } from './piece-mesh.js';
 import { OUTLINE_HALF_WIDTH, type StrokeCorner } from './stroke-mesh.js';
 import { cornerAlong, dir, straightCorner } from '../../test-helpers/stroke-corners.js';
 
@@ -132,4 +134,29 @@ describe('outsideCorner', () => {
         expect(inside).toBeGreaterThanOrEqual(20);
         expect(outside).toBeGreaterThanOrEqual(20);
     });
+});
+
+describe('corner records of generated puzzles', () => {
+    beforeAll(() => preloadTracedTabGenerator());
+
+    test.each(['triangles', 'wavy', 'fractal'] as const)('fit the point cap on a 14 × 12 %s puzzle', (cutStyle) => {
+        const { pieces } = runGeneration({
+            cutStyle,
+            gridSize: { cols: 14, rows: 12 },
+            imageSize: { width: 1080, height: 722 },
+            seed: 1,
+            tabDebug: false,
+        });
+        let records = 0;
+        for (const piece of pieces) {
+            for (const stroke of buildPieceStrokes(buildPieceFill(piece, FLATTEN_TOLERANCE)).values()) {
+                for (const record of [stroke.startClip, stroke.endClip]) {
+                    if (!record) continue;
+                    records++;
+                    expect(record[3]).toBeLessThan(CLIP_MAX_POINTS);
+                }
+            }
+        }
+        expect(records).toBeGreaterThan(100);
+    }, 60000);
 });
