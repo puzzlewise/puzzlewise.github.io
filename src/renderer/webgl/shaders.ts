@@ -1,3 +1,5 @@
+import { CLIP_HEADER_TEXELS, CLIP_MAX_POINTS, CLIP_SEGMENT_EPSILON, CLIP_TEXTURE_WIDTH } from './corner-clip.js';
+import { CLIP_DEPTH_EXTENTS, CLIP_LIMIT_EXTENTS } from './inner-tails.js';
 import { TRANSFORM_COS, TRANSFORM_SIN, TRANSFORM_STRIDE, TRANSFORM_TX, TRANSFORM_TY } from './scene.js';
 
 export const KIND_FILL = 0;
@@ -53,6 +55,7 @@ export const MAIN_UNIFORMS = {
     innerOnly: 'u_innerOnly',
     debugPieces: 'u_debugPieces',
     halo: 'u_halo',
+    clips: 'u_clips',
 } as const;
 
 export const TRANSFORM_TEXTURE_UNIT = 0;
@@ -61,11 +64,17 @@ export const HALO_TEXTURE_UNIT = 2;
 export const SILHOUETTE_TEXTURE_UNIT = 3;
 export const HALO_IMAGE_TEXTURE_UNIT = 4;
 export const BLUR_TEXTURE_UNIT = 5;
+export const CLIP_TEXTURE_UNIT = 6;
 
 // RGBA32F isn't filterable in core WebGL2: the texture needs NEAREST filters and no
 // mipmaps, or it is incomplete and texelFetch reads zeros.
 export const TRANSFORM_TEXTURE_WIDTH = 1024;
 export const TRANSFORM_TEXELS_PER_SLOT = TRANSFORM_STRIDE / 4;
+
+export function glslFloat(value: number): string {
+    const text = String(value);
+    return /[.e]/.test(text) ? text : `${text}.0`;
+}
 
 const component = (offset: number) => 'xyzw'[offset];
 const a = MAIN_ATTRIBUTES;
@@ -78,6 +87,14 @@ vec4 transformAt(int slot) {
 }
 vec2 rotation(vec4 t) { return vec2(t.${component(TRANSFORM_COS)}, t.${component(TRANSFORM_SIN)}); }
 vec2 translation(vec4 t) { return vec2(t.${component(TRANSFORM_TX)}, t.${component(TRANSFORM_TY)}); }
+`;
+
+// The fragment shader's tip clip is only right at the extent the vertex shader drew.
+const strokeExtent = `
+float strokeExtent() {
+    float halfWidth = ${u.constantWidth} ? ${u.halfWidth} / ${u.scale} : ${u.halfWidth};
+    return halfWidth + 0.5 / (${u.scale} * ${u.pixelRatio});
+}
 `;
 
 // No `flat` varyings: Safari 17's ANGLE Metal reads past the index buffer for them (WebKit 9b79ea8747, bug 289524).
@@ -101,17 +118,17 @@ uniform float ${u.halfWidth};
 uniform bool ${u.constantWidth};
 
 out vec2 v_imagePosition;
+out vec2 v_clip;
 out float v_distance;
 out float v_kind;
 out float v_layer;
-${transformAt(u.transforms)}
+${transformAt(u.transforms)}${strokeExtent}
 void main() {
     int kind = int(${a.kind.name} + 0.5);
     float worldPerPixel = 1.0 / (${u.scale} * ${u.pixelRatio});
     float extent = 0.0;
     if (kind == ${KIND_STROKE}) {
-        float halfWidth = ${u.constantWidth} ? ${u.halfWidth} / ${u.scale} : ${u.halfWidth};
-        extent = halfWidth + 0.5 * worldPerPixel;
+        extent = strokeExtent();
     } else if (kind == ${KIND_FRINGE}) {
         extent = worldPerPixel;
     } else if (kind == ${KIND_MATELESS}) {
@@ -128,7 +145,13 @@ void main() {
 
     vec2 clip = (world * ${u.scale} + ${u.offset}) / ${u.viewportSize} * 2.0 - 1.0;
     gl_Position = vec4(clip.x, -clip.y, 0.0, 1.0);
-    v_imagePosition = ${a.imagePosition.name} + offset;
+    if (kind == ${KIND_STROKE}) {
+        v_imagePosition = local;
+        v_clip = ${a.imagePosition.name};
+    } else {
+        v_imagePosition = ${a.imagePosition.name} + offset;
+        v_clip = vec2(-1.0);
+    }
     v_distance = ${a.side.name} * extent / worldPerPixel;
     v_kind = float(kind);
     v_layer = ${a.normal.name}.x;
@@ -153,8 +176,10 @@ uniform float ${u.halfWidth};
 uniform bool ${u.constantWidth};
 uniform bool ${u.innerOnly};
 uniform bool ${u.debugPieces};
+uniform highp sampler2D ${u.clips};
 
 in vec2 v_imagePosition;
+in vec2 v_clip;
 in float v_distance;
 in float v_kind;
 in float v_layer;
@@ -169,6 +194,58 @@ vec4 photo(vec2 imagePosition) {
 
 vec4 pieceColor(vec2 imagePosition) {
     return ${u.debugPieces} ? vec4(1.0) : photo(imagePosition) * ${u.pieceOpacity};
+}
+
+${strokeExtent}
+vec4 clipTexel(int texel) {
+    return texelFetch(${u.clips}, ivec2(texel % ${CLIP_TEXTURE_WIDTH}, texel / ${CLIP_TEXTURE_WIDTH}), 0);
+}
+
+// Port of outsideCorner in corner-clip.ts; keep the two in step.
+bool outsideCorner(int record, vec2 x, float extent) {
+    vec4 header = clipTexel(record);
+    vec4 neighbor = clipTexel(record + 1);
+    vec2 p = header.xy;
+    int count = int(header.w + 0.5);
+    float depth = ${glslFloat(CLIP_DEPTH_EXTENTS)} * extent;
+    float limit = extent * header.z + ${glslFloat(CLIP_LIMIT_EXTENTS)} * extent;
+    float interiorSide = neighbor.w;
+    if (neighbor.z > 0.5) {
+        vec2 q = x - p;
+        float along = dot(q, neighbor.xy);
+        float across = dot(q, vec2(-neighbor.y, neighbor.x));
+        if (along <= 0.0 && along >= -depth && abs(across) <= depth) return true;
+    }
+    vec4 a = clipTexel(record + ${CLIP_HEADER_TEXELS});
+    vec2 previousD = vec2(0.0);
+    vec2 previousM = vec2(0.0);
+    bool hasPrevious = false;
+    for (int j = 1; j < ${CLIP_MAX_POINTS}; j++) {
+        if (j >= count || distance(a.xy, p) > limit) break;
+        vec4 b = clipTexel(record + ${CLIP_HEADER_TEXELS} + j);
+        vec2 segment = b.xy - a.xy;
+        float len = length(segment);
+        if (len > ${glslFloat(CLIP_SEGMENT_EPSILON)}) {
+            if (a.z < 0.5) {
+                hasPrevious = false;
+            } else {
+                vec2 d = segment / len;
+                vec2 m = interiorSide * vec2(-d.y, d.x);
+                vec2 q = x - a.xy;
+                float along = dot(q, d);
+                float inward = dot(q, m);
+                if (inward <= 0.0 && inward >= -depth && along >= 0.0 && along <= len) return true;
+                if (hasPrevious && (previousD.x * d.y - previousD.y * d.x) * interiorSide > 0.0
+                    && dot(q, previousD) >= 0.0 && along <= 0.0
+                    && dot(q, previousM) >= -depth && inward >= -depth) return true;
+                previousD = d;
+                previousM = m;
+                hasPrevious = true;
+            }
+        }
+        a = b;
+    }
+    return false;
 }
 
 float centeredCoverage(float halfWidthWorld) {
@@ -186,6 +263,11 @@ void main() {
         fragColor = pieceColor(v_imagePosition);
     } else if (kind == ${KIND_STROKE}) {
         if (${u.innerOnly} && v_distance > 0.0) discard;
+        if (v_clip.x > -0.5 || v_clip.y > -0.5) {
+            float extent = strokeExtent();
+            if (v_clip.x > -0.5 && outsideCorner(int(v_clip.x + 0.5), v_imagePosition, extent)) discard;
+            if (v_clip.y > -0.5 && outsideCorner(int(v_clip.y + 0.5), v_imagePosition, extent)) discard;
+        }
         float halfWidth = (${u.constantWidth} ? ${u.halfWidth} : ${u.halfWidth} * ${u.scale}) * ${u.pixelRatio};
         float far = ${u.innerOnly} ? v_distance + 0.5 : min(v_distance + 0.5, halfWidth);
         float coverage = clamp(far - max(v_distance - 0.5, -halfWidth), 0.0, 1.0);

@@ -11,6 +11,19 @@ export interface InnerTails {
 export const NO_TAILS: InnerTails = { tail: [], start: [], end: [], both: [] };
 
 const CLIP_EPSILON = 1e-9;
+/** Extents beyond the neighbor's outline that a clip region reaches. */
+export const CLIP_DEPTH_EXTENTS = 2;
+export const CLIP_LIMIT_EXTENTS = 2;
+
+/** How far along the neighbor, from the corner, a band `extent` wide can still leave the piece. */
+export function clipLimit(extent: number, invSin: number): number {
+    return extent * invSin + CLIP_LIMIT_EXTENTS * extent;
+}
+
+export function cornerReach(extent: number, invSin: number): number {
+    return clipLimit(extent, invSin) - extent;
+}
+
 const AREA_EPSILON = 1e-9;
 const FIRST_POINT_EPSILON = 1e-6;
 // Square corners measure up to about half a degree acute; below 89° the band's square
@@ -95,7 +108,7 @@ function regionsBeyond(
     extent: number,
 ): HalfPlane[][] {
     const regions: HalfPlane[][] = [];
-    const depth = 2 * extent;
+    const depth = CLIP_DEPTH_EXTENTS * extent;
     let previous: { dx: number; dy: number; mx: number; my: number } | undefined;
     for (let j = 0; j + 1 < path.length; j++) {
         const a = path[j];
@@ -175,11 +188,11 @@ export function cornerCut(
 ): Cut | null {
     const sharp = sharpCorner(p, first, corner);
     if (!sharp || !corner) return null;
-    const reach = extent * sharp.invSin + extent;
-    const regions = regionsBeyond(corner.neighborPath, corner.neighborInteriorSide, corner.neighbor, reach + extent, extent);
+    const reach = cornerReach(extent, sharp.invSin);
+    const regions = regionsBeyond(corner.neighborPath, corner.neighborInteriorSide, corner.neighbor, clipLimit(extent, sharp.invSin), extent);
     const { nx, ny } = sharp;
     if (sharp.behind) {
-        const depth = 2 * extent;
+        const depth = CLIP_DEPTH_EXTENTS * extent;
         regions.push([
             halfPlane(extent, p.x, p.y, -nx, -ny),
             halfPlane(extent, p.x - depth * nx, p.y - depth * ny, nx, ny),
@@ -379,14 +392,14 @@ export function fragmentTails(strip: Strip, startClip: { reach: number } | null,
     return { tail, triangles };
 }
 
-function withinReach(strip: Strip, clip: { reach: number } | null, fromStart: boolean): number {
-    if (!clip) return 0;
+function withinReach(strip: Strip, corner: { reach: number } | null, fromStart: boolean): number {
+    if (!corner) return 0;
     const segmentCount = strip.segmentPairs.length;
-    const corner = strip.points[fromStart ? 0 : segmentCount];
+    const tip = strip.points[fromStart ? 0 : segmentCount];
     let length = 0;
     while (length < segmentCount) {
         const near = strip.points[fromStart ? length : segmentCount - length];
-        if (Math.hypot(near.x - corner.x, near.y - corner.y) > clip.reach) break;
+        if (Math.hypot(near.x - tip.x, near.y - tip.y) > corner.reach) break;
         length++;
     }
     return length;

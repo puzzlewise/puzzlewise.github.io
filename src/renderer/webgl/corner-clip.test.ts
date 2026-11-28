@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import type { Point } from '../../model/types.js';
 import { MIN_SCALE } from '../../interaction/viewport-transform.js';
 import { CLIP_MAX_EXTENT, CLIP_MAX_POINTS, cornerClip, outsideCorner } from './corner-clip.js';
+import { clipLimit, cornerReach } from './inner-tails.js';
 import { insideEvenOdd } from './piece-mesh.js';
 import { OUTLINE_HALF_WIDTH, type StrokeCorner } from './stroke-mesh.js';
 import { cornerAlong, dir, straightCorner } from '../../test-helpers/stroke-corners.js';
@@ -15,6 +16,11 @@ function denseCorner(own: number, neighbor: number, spacing: number, count: numb
 }
 
 describe('cornerClip', () => {
+    test('the tail reach is extent / sin θ plus one extent, and the search limit one extent more', () => {
+        expect(cornerReach(2, 3)).toBe(8);
+        expect(clipLimit(2, 3)).toBe(10);
+    });
+
     test('CLIP_MAX_EXTENT covers the widest drawn extent', () => {
         expect(CLIP_MAX_EXTENT).toBeGreaterThanOrEqual((OUTLINE_HALF_WIDTH + 0.5) / MIN_SCALE);
     });

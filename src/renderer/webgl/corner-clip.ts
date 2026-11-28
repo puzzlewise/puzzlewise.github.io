@@ -1,5 +1,5 @@
 import type { Point } from '../../model/types.js';
-import { sharpCorner } from './inner-tails.js';
+import { CLIP_DEPTH_EXTENTS, clipLimit, cornerReach, sharpCorner } from './inner-tails.js';
 import type { StrokeCorner } from './stroke-mesh.js';
 
 export const CLIP_HEADER_TEXELS = 2;
@@ -8,7 +8,7 @@ export const CLIP_TEXTURE_WIDTH = 1024;
 /** World units; at least the widest extent the shader draws, (1.5 + 0.5 / DPR) / MIN_SCALE at DPR ≥ 1. */
 export const CLIP_MAX_EXTENT = 40;
 
-const SEGMENT_EPSILON = 1e-6;
+export const CLIP_SEGMENT_EPSILON = 1e-6;
 
 export interface CornerClip {
     /**
@@ -28,8 +28,8 @@ export function cornerClip(
 ): CornerClip | null {
     const sharp = sharpCorner(p, first, corner);
     if (!sharp || !corner) return null;
-    const reach = maxExtent * sharp.invSin + maxExtent;
-    const limit = reach + maxExtent;
+    const reach = cornerReach(maxExtent, sharp.invSin);
+    const limit = clipLimit(maxExtent, sharp.invSin);
     const start = corner.neighborPath[0];
     const points: Point[] = [];
     for (const q of corner.neighborPath) {
@@ -56,8 +56,8 @@ export function outsideCorner(data: Float32Array, record: number, x: number, y: 
     const px = at(0, 0);
     const py = at(0, 1);
     const count = Math.round(at(0, 3));
-    const depth = 2 * extent;
-    const limit = extent * at(0, 2) + 2 * extent;
+    const depth = CLIP_DEPTH_EXTENTS * extent;
+    const limit = clipLimit(extent, at(0, 2));
     const interiorSide = at(1, 3);
     if (at(1, 2) > 0.5) {
         const nx = at(1, 0);
@@ -74,7 +74,7 @@ export function outsideCorner(data: Float32Array, record: number, x: number, y: 
         const bx = at(CLIP_HEADER_TEXELS + j + 1, 0);
         const by = at(CLIP_HEADER_TEXELS + j + 1, 1);
         const length = Math.hypot(bx - ax, by - ay);
-        if (length <= SEGMENT_EPSILON) continue;
+        if (length <= CLIP_SEGMENT_EPSILON) continue;
         if (at(CLIP_HEADER_TEXELS + j, 2) < 0.5) {
             previous = null;
             continue;

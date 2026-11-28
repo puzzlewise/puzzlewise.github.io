@@ -11,7 +11,7 @@ import { combOutline, makeGameState, makeOutlinePiece, makeRectPiece } from '../
 import { CONTEXT_RESTORE_TIMEOUT_MS } from './context-loss.js';
 import { ShaderBuildError } from './gl-context.js';
 import { ATLAS_LAYER_SIZE, ATLAS_LEVELS, AtlasTooLargeError, ShelfPacker } from './halo-atlas-plan.js';
-import { KIND_DEBUG_STROKE, KIND_HALO, KIND_MATELESS, MAIN_ATTRIBUTES, MAIN_VERTEX_FLOATS, SILHOUETTE_FS } from './shaders.js';
+import { CLIP_TEXTURE_UNIT, KIND_DEBUG_STROKE, KIND_HALO, KIND_MATELESS, MAIN_ATTRIBUTES, MAIN_VERTEX_FLOATS, SILHOUETTE_FS } from './shaders.js';
 import { WebGlRenderer, type WebGlRendererOptions } from './webgl-renderer.js';
 import { insideEvenOdd, outlineGroups, type PieceMesh } from './piece-mesh.js';
 import { runGeneration } from '../../game/generation-core.js';
@@ -130,6 +130,43 @@ describe('WebGlRenderer', () => {
 
         expect(drawFrames()).toEqual([1, 2]);
         expect(host.pendingFrames()).toBe(0);
+    });
+
+    describe('corner records', () => {
+        type Call = { name: string; args: unknown[] };
+        // The fake's GL enums are all 0, so activeTexture(TEXTURE0 + unit) records the unit itself.
+        const clipTextures = (calls: Call[]): unknown[] => calls.flatMap((call, i) => {
+            if (call.name !== 'texStorage2D') return [];
+            const unit = calls.slice(0, i).findLast((c) => c.name === 'activeTexture')?.args[0];
+            const bound = calls.slice(0, i).findLast((c) => c.name === 'bindTexture')?.args[1];
+            return unit === CLIP_TEXTURE_UNIT && call.args[3] === 1024 ? [bound] : [];
+        });
+
+        test('are uploaded with the vertices and bound on their unit for drawing', () => {
+            const { host, fake, renderer } = setup();
+            renderer.renderState(twoPieceGame());
+            host.runFrame();
+
+            const uploaded = clipTextures(fake.calls);
+            expect(uploaded).toHaveLength(1);
+            const draw = fake.calls.findLastIndex((c) => c.name === 'drawElements');
+            const before = fake.calls.slice(0, draw);
+            const unitAt = before.findLastIndex((c) => c.name === 'activeTexture' && c.args[0] === CLIP_TEXTURE_UNIT);
+            expect(unitAt).toBeGreaterThan(-1);
+            expect(before.slice(unitAt).find((c) => c.name === 'bindTexture')?.args[1]).toBe(uploaded[0]);
+        });
+
+        test('are uploaded again into a restored context', () => {
+            const { host, fake, renderer, canvas } = setup();
+            renderer.renderState(twoPieceGame());
+            host.runFrame();
+
+            canvas.dispatchEvent(new Event('webglcontextlost', { cancelable: true }));
+            canvas.dispatchEvent(new Event('webglcontextrestored'));
+            host.runFrame();
+
+            expect(clipTextures(fake.calls)).toHaveLength(2);
+        });
     });
 
     test('a shader failure on restore is reported once, and no give-up follows', () => {
