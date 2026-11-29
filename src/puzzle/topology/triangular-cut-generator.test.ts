@@ -210,8 +210,7 @@ describe('triangularCutGenerator', () => {
         const elapsedMs = Date.now() - start;
         expect(pieces.length).toBeGreaterThan(0);
         for (const piece of pieces) {
-            expect(piece.shape.startsWith('M')).toBe(true);
-            expect(piece.shape.endsWith('Z')).toBe(true);
+            expect(piece.edges.length).toBeGreaterThan(0);
         }
         // ~5s locally (measured worst across heights 8–64px). This wall-clock is a
         // COARSE backstop against an unbounded-blowup regression; the deterministic

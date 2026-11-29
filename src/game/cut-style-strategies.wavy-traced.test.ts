@@ -11,6 +11,8 @@ import { generateComposablePuzzle } from '../puzzle/composable-generator.js';
 import { getCutStyleStrategy } from './cut-style-strategies.js';
 import { registerTabGenerator } from '../puzzle/topology/generator-registry.js';
 import { tracedTabGenerator } from '../puzzle/topology/traced-tab-generator.js';
+import { buildShape } from '../test-helpers/build-shape.js';
+import type { Edge } from '../model/types.js';
 
 // Swap the lazy-load stub for the real traced generator so traced generation
 // runs synchronously in tests (otherwise the stub throws "not loaded").
@@ -47,7 +49,7 @@ describe('wavy strategy tab generator selection', () => {
         const tracedA = s.generatePieces(grid, size, 999, { wavyConfig: { traceSetVersion: 1 } });
         const tracedB = s.generatePieces(grid, size, 999, { wavyConfig: { traceSetVersion: 1 } });
         const classic = s.generatePieces(grid, size, 999, {});
-        const shapes = (p: { pieces: { shape: string }[] }) => p.pieces.map((x) => x.shape);
+        const shapes = (p: { pieces: { edges: Edge[] }[] }) => p.pieces.map((x) => buildShape(x.edges));
         expect(shapes(tracedB)).toEqual(shapes(tracedA));   // reproducible
         expect(shapes(tracedA)).not.toEqual(shapes(classic)); // traced actually ran
     });

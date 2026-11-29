@@ -20,7 +20,6 @@ export { buildPiecesById };
 export interface MakePieceOpts {
     id?: number;
     edges?: Edge[];
-    shape?: string;
     imageOffset?: Point;
     bounds?: PieceBounds;
 }
@@ -30,7 +29,6 @@ export function makePiece(opts: MakePieceOpts = {}): Piece {
     return {
         id: opts.id ?? 0,
         edges,
-        shape: opts.shape ?? '',
         imageOffset: opts.imageOffset ?? { x: 0, y: 0 },
         // Infinite for the default empty-edge piece (matches the old on-demand
         // walk); tests reading bounds pass real edges or an override.
@@ -102,7 +100,6 @@ export function makeRectPiece(opts: MakeRectPieceOpts = {}): Piece {
     return {
         id,
         edges,
-        shape: `M0,0 L${width},0 L${width},${height} L0,${height} Z`,
         // `|| 0` normalizes `-0` to `0` so values survive JSON round-trips in
         // serialization tests.
         imageOffset: opts.imageOffset ?? {
@@ -133,13 +130,11 @@ export function makeOutlinePiece(id: number, outline: readonly Point[], edgeCoun
             end: outline[to % outline.length],
         });
     }
-    const shape = `M ${outline[0].x} ${outline[0].y} ${outline.slice(1).map((p) => `L ${p.x} ${p.y}`).join(' ')} Z`;
     const xs = outline.map((p) => p.x);
     const ys = outline.map((p) => p.y);
     return {
         id,
         edges,
-        shape,
         imageOffset: { x: 0, y: 0 },
         bounds: { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) },
     };

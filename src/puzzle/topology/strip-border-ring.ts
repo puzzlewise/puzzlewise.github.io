@@ -1,7 +1,7 @@
 /**
  * On the sine generator's oversized borderless grid, every piece with a border
- * edge (`matePieceId === -1`) is exactly the 1-deep outer ring. Survivors' baked
- * `shape` and edge `path` are left untouched, so an exposed edge keeps the
+ * edge (`matePieceId === -1`) is exactly the 1-deep outer ring. Survivors' edge
+ * paths are left untouched, so an exposed edge keeps the
  * inward tab it shared with a removed ring piece — the whole point of borderless.
  * Consumes no randomness, so it runs after the generator without perturbing the
  * seeded PRNG stream.

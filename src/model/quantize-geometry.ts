@@ -12,7 +12,7 @@
 import type { GeneratedEdge, GeneratedPiece, Point } from './types.js';
 
 /**
- * Two independent limits agree on 2: `fmt` (`model/build-shape.ts`) already
+ * Two independent limits agree on 2: `fmt` (`model/path-format.ts`) already
  * truncates rendered paths to `toFixed(2)`, so finer precision can't reach the
  * screen; and the ≤0.005 px rounding error here is far below the strictest
  * merge tolerance (`ui/merge-tolerance.ts`).

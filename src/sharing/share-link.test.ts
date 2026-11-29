@@ -22,6 +22,7 @@ import { generateComposablePuzzle } from '../puzzle/composable-generator.js';
 import { CASES } from '../test-helpers/generated-fill-cases.js';
 import { SINE_AMPLITUDE_MAX, SINE_FREQUENCY_MAX } from '../ui/new-game-dialog.js';
 import { PUZZLE_SIZE_OPTIONS } from '../game/puzzle-sizes.js';
+import { buildShape } from '../test-helpers/build-shape.js';
 
 describe('share-link codec — minimal round-trip', () => {
     it('round-trips a minimal starting payload (no attribution, no progress)', () => {
@@ -1255,8 +1256,8 @@ describe('disableTabs default agreement (#285)', () => {
             // The canonical default is tabs-enabled → tabGeneratorId 'classic'.
             { ...args.shared, tabGeneratorId: 'classic' },
         );
-        expect(fromUndefined.pieces.map((p) => p.shape))
-            .toEqual(fromExplicit.pieces.map((p) => p.shape));
+        expect(fromUndefined.pieces.map((p) => buildShape(p.edges)))
+            .toEqual(fromExplicit.pieces.map((p) => buildShape(p.edges)));
     });
 
     it('compose treats undefined disableTabs identically to the canonical default', () => {
@@ -1297,8 +1298,8 @@ describe('disableTabs default agreement (#285)', () => {
             pieceDefs, classicTabTemplate, seededRandom(42),
             { disableTabs: false },
         );
-        expect(fromUndefined.map((p) => p.shape))
-            .toEqual(fromExplicit.map((p) => p.shape));
+        expect(fromUndefined.map((p) => buildShape(p.edges)))
+            .toEqual(fromExplicit.map((p) => buildShape(p.edges)));
     });
 });
 

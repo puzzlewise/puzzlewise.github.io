@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { generateProceduralPuzzle } from './procedural-generator.js';
+import { buildShape } from '../test-helpers/build-shape.js';
 
 describe('generateProceduralPuzzle', () => {
     const cols = 8;
@@ -92,13 +93,6 @@ describe('generateProceduralPuzzle', () => {
         }
     });
 
-    it('produces valid SVG path shapes', () => {
-        for (const piece of pieces) {
-            expect(piece.shape).toMatch(/^M /);
-            expect(piece.shape).toMatch(/ Z$/);
-        }
-    });
-
     it('produces non-empty edge paths', () => {
         for (const piece of pieces) {
             for (const edge of piece.edges) {
@@ -168,7 +162,7 @@ describe('reproducibility', () => {
         const interiorPiece1 = pieces1.find((p) => p.id === 9)!; // row 1, col 1
         const interiorPiece2 = pieces2.find((p) => p.id === 9)!;
 
-        expect(interiorPiece1.shape).not.toBe(interiorPiece2.shape);
+        expect(buildShape(interiorPiece1.edges)).not.toBe(buildShape(interiorPiece2.edges));
     });
 });
 
@@ -245,7 +239,7 @@ describe('legacy geometry contract', () => {
      */
     it('produces byte-identical shapes for a fixed seed and grid', () => {
         const pieces = generateProceduralPuzzle(3, 2, { width: 300, height: 200 }, 12345);
-        expect(pieces.map((p) => p.shape)).toEqual([
+        expect(pieces.map((p) => buildShape(p.edges))).toEqual([
             'M 0 0 L 100 0 C 100 26.93, 100 35.53, 108.34 39.84 C 112.51 42.42, 120.85 35.67, 126.06 37.99 C 133.35 41.47, 134.40 44.96, 134.40 48.44 C 134.40 51.93, 133.35 55.41, 126.06 58.89 C 120.85 61.22, 112.51 54.47, 108.34 57.05 C 100 61.35, 100 69.96, 100 100 C 79.46 100, 67.06 100, 60.85 105.72 C 57.13 108.58, 66.74 114.30, 63.41 117.87 C 58.42 122.87, 53.44 123.59, 48.45 123.59 C 43.46 123.59, 38.47 122.87, 33.49 117.87 C 30.16 114.30, 39.77 108.58, 36.05 105.72 C 29.84 100, 17.44 100, 0 100 L 0 0 Z',
             'M 0 0 L 100 0 C 100 22.59, 100 30.53, 94.36 34.51 C 91.54 36.89, 85.90 29.34, 82.37 31.72 C 77.44 35.30, 76.73 38.87, 76.73 42.45 C 76.73 46.02, 77.44 49.60, 82.37 53.17 C 85.90 55.56, 91.54 48.01, 94.36 50.39 C 100 54.36, 100 62.31, 100 100 C 65.23 100, 59.51 100, 56.65 91.71 C 54.93 87.56, 66.92 79.26, 64.02 74.08 C 59.65 66.82, 55.29 65.79, 50.92 65.79 C 46.56 65.79, 42.20 66.82, 37.83 74.08 C 34.93 79.26, 46.92 87.56, 45.20 91.71 C 42.34 100, 36.62 100, 0 100 C 0 69.96, 0 61.35, 8.34 57.05 C 12.51 54.47, 20.85 61.22, 26.06 58.89 C 33.35 55.41, 34.40 51.93, 34.40 48.44 C 34.40 44.96, 33.35 41.47, 26.06 37.99 C 20.85 35.67, 12.51 42.42, 8.34 39.84 C 0 35.53, 0 26.93, 0 0 Z',
             'M 0 0 L 100 0 L 100 100 C 57.93 100, 52.66 100, 50.02 107.26 C 48.44 110.88, 58.63 118.14, 56.10 122.68 C 52.32 129.02, 48.53 129.93, 44.75 129.93 C 40.96 129.93, 37.18 129.02, 33.39 122.68 C 30.87 118.14, 41.06 110.88, 39.47 107.26 C 36.84 100, 31.56 100, 0 100 C 0 62.31, 0 54.36, -5.64 50.39 C -8.46 48.01, -14.10 55.56, -17.63 53.17 C -22.56 49.60, -23.27 46.02, -23.27 42.45 C -23.27 38.87, -22.56 35.30, -17.63 31.72 C -14.10 29.34, -8.46 36.89, -5.64 34.51 C 0 30.53, 0 22.59, 0 0 Z',

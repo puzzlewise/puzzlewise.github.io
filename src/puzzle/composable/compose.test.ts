@@ -3,6 +3,7 @@ import { composePuzzle } from './compose.js';
 import type { PieceDefinition } from './types.js';
 import { classicTabTemplate } from './tab-shapes.js';
 import { createSeededRandom } from '../seeded-random.js';
+import { buildShape } from '../../test-helpers/build-shape.js';
 
 function make2x2PieceDefs(): PieceDefinition[] {
     // 4 pieces in a 200×200 grid (100×100 each)
@@ -131,26 +132,18 @@ describe('composePuzzle', () => {
         }
     });
 
-    it('each piece has a valid SVG shape', () => {
-        const pieces = composePuzzle(pieceDefs, template, createSeededRandom(42));
-        for (const piece of pieces) {
-            expect(piece.shape).toMatch(/^M /);
-            expect(piece.shape).toContain('Z');
-        }
-    });
-
     it('is reproducible with the same seed', () => {
         const pieces1 = composePuzzle(pieceDefs, template, createSeededRandom(99));
         const pieces2 = composePuzzle(pieceDefs, template, createSeededRandom(99));
         for (let i = 0; i < pieces1.length; i++) {
-            expect(pieces1[i].shape).toBe(pieces2[i].shape);
+            expect(buildShape(pieces1[i].edges)).toBe(buildShape(pieces2[i].edges));
         }
     });
 
     it('produces different results with different seeds', () => {
         const pieces1 = composePuzzle(pieceDefs, template, createSeededRandom(1));
         const pieces2 = composePuzzle(pieceDefs, template, createSeededRandom(2));
-        const differ = pieces1.some((p, i) => p.shape !== pieces2[i].shape);
+        const differ = pieces1.some((p, i) => buildShape(p.edges) !== buildShape(pieces2[i].edges));
         expect(differ).toBe(true);
     });
 
@@ -195,7 +188,7 @@ describe('composePuzzle', () => {
 
             const pieces = composePuzzle(twoLoopPieceDefs, template, createSeededRandom(1), { disableTabs: true });
             expect(pieces).toHaveLength(1);
-            expect(pieces[0].shape).toMatch(/M.*Z.*M.*Z/);
+            expect(buildShape(pieces[0].edges)).toMatch(/M.*Z.*M.*Z/);
         });
     });
 });

@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { createNewGame } from './init.js';
-import { buildShape, fmt } from '../model/build-shape.js';
+import { fmt } from '../model/path-format.js';
 import { alignLegacyMates } from '../model/align-mates.js';
 import { deriveMatePath } from '../model/edge-path.js';
 import { finalizePieceGeometry } from '../model/finalize-geometry.js';
@@ -9,6 +9,7 @@ import { registerTabGenerator } from '../puzzle/topology/generator-registry.js';
 import { tracedTabGenerator } from '../puzzle/topology/traced-tab-generator.js';
 import { generateRaw, imageSize, SEED, styles, viewport } from '../test-helpers/generation-style-cases.js';
 import type { Edge, GameState, GeneratedPiece, Piece, Point } from '../model/types.js';
+import { buildShape } from '../test-helpers/build-shape.js';
 
 beforeAll(() => {
     registerTabGenerator(tracedTabGenerator);
@@ -117,15 +118,9 @@ describe('exact mates in generated puzzles', () => {
                 expect(alignLegacyMates(current)).toEqual(current);
             });
 
-            it('builds every shape from its edges', () => {
-                for (const piece of state.pieces) {
-                    expect(piece.shape, `piece ${piece.id}`).toBe(buildShape(piece.edges));
-                }
-            });
-
             it("keeps each shape's loop structure", () => {
-                expect(state.pieces.map((p) => subpathCount(p.shape)))
-                    .toEqual(raw.map((p) => subpathCount(p.shape)));
+                expect(state.pieces.map((p) => subpathCount(buildShape(p.edges))))
+                    .toEqual(raw.map((p) => subpathCount(buildShape(p.edges))));
             });
         });
     }

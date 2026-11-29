@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { runGeneration, requestNeedsTracedTabs } from './generation-core.js';
 import type { GenerationRequest } from './generation-core.js';
 import type { ComposableConfig } from '../puzzle/composable-generator.js';
+import { buildShape } from '../test-helpers/build-shape.js';
 
 const IMAGE = { width: 1080, height: 720 };
 
@@ -64,7 +65,7 @@ describe('runGeneration', () => {
     it('different seeds produce different geometry', () => {
         const a = runGeneration(legacyClassicRequest(1));
         const b = runGeneration(legacyClassicRequest(2));
-        expect(a.pieces[0].shape).not.toEqual(b.pieces[0].shape);
+        expect(buildShape(a.pieces[0].edges)).not.toEqual(buildShape(b.pieces[0].edges));
     });
 });
 

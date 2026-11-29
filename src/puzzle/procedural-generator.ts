@@ -7,7 +7,6 @@
  */
 
 import type { Edge, GeneratedPiece, Point, Size } from '../model/types.js';
-import { fmt } from '../model/build-shape.js';
 import {
     bezierPathToSvg,
     reverseBezierPath,
@@ -108,12 +107,9 @@ export function generateProceduralPuzzle(
                 );
             }
 
-            const shape = buildShape(edges);
-
             pieces.push({
                 id: row * cols + col,
                 edges,
-                shape,
                 imageOffset: {
                     x: -col * pieceWidth,
                     y: -row * pieceHeight,
@@ -523,19 +519,4 @@ function lerp(a: number, b: number, t: number): number {
 
 function buildFlatEdgePath(end: Point): string {
     return `L ${end.x} ${end.y}`;
-}
-
-function buildShape(edges: Edge[]): string {
-    if (edges.length === 0) return '';
-
-    const first = edges[0];
-    const parts = [`M ${fmt(first.start.x)} ${fmt(first.start.y)}`];
-
-    for (const edge of edges) {
-        parts.push(edge.path);
-    }
-
-    parts.push('Z');
-
-    return parts.join(' ');
 }

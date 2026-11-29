@@ -3,6 +3,7 @@ import { flattenPath } from './path-flatten.js';
 import { generateComposablePuzzle } from '../../puzzle/composable-generator.js';
 import { generateFractalPuzzle } from '../../puzzle/fractal/index.js';
 import type { Point } from '../../model/types.js';
+import { buildShape } from '../../test-helpers/build-shape.js';
 
 const TOL = 0.05;
 
@@ -178,7 +179,7 @@ describe('flattenPath', () => {
         }).pieces;
         const fractal = generateFractalPuzzle(4, 3, { width: 400, height: 300 }, 42);
         for (const piece of [...venn, ...fractal]) {
-            const loops = flattenPath(piece.shape, TOL);
+            const loops = flattenPath(buildShape(piece.edges), TOL);
             expect(loops.length).toBeGreaterThan(0);
             for (const loop of loops) {
                 expect(loop.length).toBeGreaterThanOrEqual(3);

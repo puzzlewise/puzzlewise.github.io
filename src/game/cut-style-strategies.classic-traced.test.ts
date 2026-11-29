@@ -14,6 +14,8 @@ import { finalizePieceGeometry } from '../model/finalize-geometry.js';
 import { generateProceduralPuzzle } from '../puzzle/procedural-generator.js';
 import { registerTabGenerator } from '../puzzle/topology/generator-registry.js';
 import { tracedTabGenerator } from '../puzzle/topology/traced-tab-generator.js';
+import { buildShape } from '../test-helpers/build-shape.js';
+import type { Edge } from '../model/types.js';
 
 // Swap the lazy-load stub for the real traced generator so traced generation
 // runs synchronously in tests (otherwise the stub throws "not loaded").
@@ -55,7 +57,7 @@ describe('classicStrategy', () => {
         const result = strategy.generatePieces(grid, size, 7, {});
         expect(generateComposablePuzzle).not.toHaveBeenCalled();
         const legacy = generateProceduralPuzzle(grid.cols, grid.rows, size, 7);
-        expect(result.pieces.map((p) => p.shape)).toEqual(legacy.map((p) => p.shape));
+        expect(result.pieces.map((p) => buildShape(p.edges))).toEqual(legacy.map((p) => buildShape(p.edges)));
     });
 
     it('exposes classicConfig as its configKey', () => {
@@ -67,9 +69,9 @@ describe('classicStrategy', () => {
         const tracedA = s.generatePieces(grid, size, 999, { classicConfig: { traceSetVersion: 1 } });
         const tracedB = s.generatePieces(grid, size, 999, { classicConfig: { traceSetVersion: 1 } });
         const legacy = generateProceduralPuzzle(grid.cols, grid.rows, size, 999);
-        const shapes = (p: { pieces: { shape: string }[] }) => p.pieces.map((x) => x.shape);
+        const shapes = (p: { pieces: { edges: Edge[] }[] }) => p.pieces.map((x) => buildShape(x.edges));
         expect(shapes(tracedB)).toEqual(shapes(tracedA));       // reproducible
-        expect(shapes(tracedA)).not.toEqual(legacy.map((x) => x.shape)); // traced actually ran
+        expect(shapes(tracedA)).not.toEqual(legacy.map((x) => buildShape(x.edges))); // traced actually ran
     });
 
     // Guards the init.ts plumbing: the `classicConfig` context entry (missing →
@@ -85,7 +87,7 @@ describe('classicStrategy', () => {
         });
         expect(state.classicConfig).toEqual({ traceSetVersion: 1 });
         const legacy = generateProceduralPuzzle(grid.cols, grid.rows, size, 4242);
-        expect(state.pieces.map((p) => p.shape)).not.toEqual(legacy.map((p) => p.shape));
+        expect(state.pieces.map((p) => buildShape(p.edges))).not.toEqual(legacy.map((p) => buildShape(p.edges)));
     });
 
     it('createNewGame without classicConfig produces legacy classic geometry', () => {
@@ -96,6 +98,6 @@ describe('classicStrategy', () => {
         });
         expect(state.classicConfig).toBeUndefined();
         const legacy = finalizePieceGeometry(generateProceduralPuzzle(grid.cols, grid.rows, size, 4242));
-        expect(state.pieces.map((p) => p.shape)).toEqual(legacy.map((p) => p.shape));
+        expect(state.pieces.map((p) => buildShape(p.edges))).toEqual(legacy.map((p) => buildShape(p.edges)));
     });
 });

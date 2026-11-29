@@ -13,6 +13,7 @@ import { createNewGame } from './init.js';
 import { registerTabGenerator } from '../puzzle/topology/generator-registry.js';
 import { tracedTabGenerator } from '../puzzle/topology/traced-tab-generator.js';
 import { CURRENT_TRACE_SET_VERSION } from '../puzzle/composable/traces/trace-set-version.js';
+import { buildShape } from '../test-helpers/build-shape.js';
 
 // Swap the lazy-load stub for the real traced generator so traced generation
 // runs synchronously in tests (otherwise the stub throws "not loaded").
@@ -61,7 +62,7 @@ describe('triangles strategy generation', { timeout: 30_000 }, () => {
         const ctx = { trianglesConfig: { traceSetVersion: 1 } };
         const a = s.generatePieces({ cols: 6, rows: 3 }, size, 999, ctx);
         const b = s.generatePieces({ cols: 6, rows: 3 }, size, 999, ctx);
-        expect(b.pieces.map((p) => p.shape)).toEqual(a.pieces.map((p) => p.shape));
+        expect(b.pieces.map((p) => buildShape(p.edges))).toEqual(a.pieces.map((p) => buildShape(p.edges)));
     });
 
     it('piece count lands near the size target', () => {

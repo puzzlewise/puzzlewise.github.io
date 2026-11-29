@@ -1,5 +1,5 @@
 import type { Piece, Point } from '../../model/types.js';
-import { CHAIN_EPSILON } from '../../model/build-shape.js';
+import { CHAIN_EPSILON } from '../../model/path-format.js';
 import { endCorner, loopNeighbors, type EdgeOutline, type PieceMesh } from './piece-mesh.js';
 import {
     KIND_DEBUG_STROKE,

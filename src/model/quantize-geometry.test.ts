@@ -18,7 +18,6 @@ function makeEdge(overrides: Partial<GeneratedEdge> = {}): GeneratedEdge {
 interface MakeGenPieceOpts {
     id?: number;
     edges?: GeneratedEdge[];
-    shape?: string;
     imageOffset?: Point;
 }
 
@@ -27,7 +26,6 @@ function makePiece(opts: MakeGenPieceOpts = {}): GeneratedPiece {
     return {
         id: opts.id ?? 0,
         edges: opts.edges ?? [],
-        shape: opts.shape ?? '',
         imageOffset: opts.imageOffset ?? { x: 0, y: 0 },
     };
 }
@@ -89,15 +87,13 @@ describe('quantizePieceGeometry', () => {
         expect(quantized.imageOffset).toEqual({ x: -135, y: -89.99 });
     });
 
-    it('leaves shape and edge path strings byte-identical', () => {
-        const shape = 'M 0 0 L 10.12 0 C 1.5 2.25, 3.75 4.5, 10.12 20.35 Z';
+    it('leaves edge path strings byte-identical', () => {
         const path = 'C 1.5 2.25, 3.75 4.5, 10.12 20.35';
 
         const [piece] = quantizePieceGeometry([
-            makePiece({ shape, edges: [makeEdge({ path })] }),
+            makePiece({ edges: [makeEdge({ path })] }),
         ]);
 
-        expect(piece.shape).toBe(shape);
         expect(piece.edges[0].path).toBe(path);
     });
 

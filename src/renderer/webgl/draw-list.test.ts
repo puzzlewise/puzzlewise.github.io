@@ -1,5 +1,4 @@
 import { describe, expect, test } from 'vitest';
-import { buildShape } from '../../model/build-shape.js';
 import { makeGameState, makeRectPiece } from '../../test-helpers/fixtures.js';
 import type { Edge, GameState, Piece, PieceGroup, Point } from '../../model/types.js';
 import type { RendererAppearance } from '../appearance.js';
@@ -44,7 +43,6 @@ function polygonPiece(id: number, firstEdgeId: number, points: Point[]): Piece {
     return {
         id,
         edges,
-        shape: buildShape(edges),
         imageOffset: { x: 0, y: 0 },
         bounds: { minX: 0, minY: 0, maxX: 150, maxY: 30 },
     };
@@ -360,7 +358,6 @@ describe('inner outline at sharp tips, judged against the piece', () => {
         return {
             id: 0,
             edges,
-            shape: buildShape(edges),
             imageOffset: { x: 0, y: 0 },
             bounds: { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) },
         };

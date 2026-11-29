@@ -1,13 +1,13 @@
 import { describe, it, expect } from 'vitest';
 import { deserializeState, readSelection, readViewport, recombine, serializeProgress } from './serialization.js';
 import type { SerializedStaticState } from './serialization.js';
-import { buildShape } from '../model/build-shape.js';
 import { sealPieceGeometry } from '../model/seal-geometry.js';
 import { buildGroupIndexes, buildPiecesById, localToWorld } from '../model/helpers.js';
 import type { Edge, GameState, Piece, PieceGroup, Point } from '../model/types.js';
 import { processDrop } from '../game/group-merging.js';
 import { buildPieceFill } from '../renderer/webgl/piece-mesh.js';
 import { v11UnroundedGridBlob, v11UnroundedGridProgress, v13GridBlob, v13GridProgress } from '../test-helpers/v13-save.js';
+import { buildShape } from '../test-helpers/build-shape.js';
 
 const STEP = 0.01;
 const PHASE = 0.0037;
@@ -61,7 +61,7 @@ function uncoveredSamples(
 describe('pre-v14 saves in the WebGL fill meshes', () => {
     const stored = () => v13GridBlob().pieces.map((p) => {
         const edges = p.edges as Edge[];
-        return { id: p.id, imageOffset: p.imageOffset, bounds: p.bounds!, edges, shape: buildShape(edges) };
+        return { id: p.id, imageOffset: p.imageOffset, bounds: p.bounds!, edges };
     });
     const restored = () => recombine(v13GridBlob(), v13GridProgress()).pieces;
 
@@ -79,7 +79,7 @@ describe('pre-v14 saves in the WebGL fill meshes', () => {
 
     it('stored as written, the unrounded pre-2026-07-25 grid leaves fill gaps mid-cut', () => {
         const pieces = v11UnroundedGridBlob().pieces.map((p) => ({
-            id: p.id, imageOffset: p.imageOffset, edges: p.edges as Edge[], shape: p.shape!,
+            id: p.id, imageOffset: p.imageOffset, edges: p.edges as Edge[],
             bounds: { minX: 0, minY: 0, maxX: 12, maxY: 10 },
         }));
         expect(uncoveredSamples(pieces, MID_CUT)).toBeGreaterThan(0);
@@ -104,7 +104,7 @@ function mergedOnStoredGeometry(
 ): ReturnType<typeof serializeProgress> {
     const pieces = sealPieceGeometry(blob.pieces.map((p) => {
         const edges = p.edges as Edge[];
-        return { id: p.id, imageOffset: p.imageOffset, edges, shape: p.shape ?? buildShape(edges), ...(p.bounds ? { bounds: p.bounds } : {}) };
+        return { id: p.id, imageOffset: p.imageOffset, edges, ...(p.bounds ? { bounds: p.bounds } : {}) };
     }));
     const groups: PieceGroup[] = pieces.map((p, i) => ({
         id: p.id, pieces: new Map([[p.id, { x: 0, y: 0 }]]), position: { x: 100 * i, y: 50 }, rotation,

@@ -105,7 +105,6 @@ describe('computeGatheredPositions with tab paths', () => {
         const pieceWithTab: Piece = {
             id: 1,
             edges: edgesWithTab,
-            shape: '',
             imageOffset: { x: 0, y: 0 },
             bounds: computePieceBounds({ edges: edgesWithTab }),
         };
@@ -119,7 +118,6 @@ describe('computeGatheredPositions with tab paths', () => {
         const plainPiece: Piece = {
             id: 2,
             edges: plainEdges,
-            shape: '',
             imageOffset: { x: 0, y: 0 },
             bounds: computePieceBounds({ edges: plainEdges }),
         };

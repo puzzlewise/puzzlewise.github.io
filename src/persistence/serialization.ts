@@ -14,7 +14,6 @@ import type {
 import { buildGroupIndexes, buildPiecesById } from '../model/helpers.js';
 import { getImageDimensions } from '../model/derive.js';
 import { alignLegacyGroupOffsets, alignLegacyMates } from '../model/align-mates.js';
-import { buildShape } from '../model/build-shape.js';
 import { deriveMatePath } from '../model/edge-path.js';
 import { sealPieceGeometry } from '../model/seal-geometry.js';
 import { DEFAULT_COLS, DEFAULT_ROWS } from '../game/init.js';
@@ -35,9 +34,7 @@ export const STATE_VERSION = 14;
  *        (migrateLegacyComposableConfig).
  * - v11: split storage — STATIC omits groups/selection/completed; v≤10 full blobs still load.
  * - v12: pieces store `bounds`, drop `curvePoints`; `shape` omitted when buildShape(edges)
- *        rebuilds it byte-identically. This makes model/build-shape.ts part of the format:
- *        changing its output bytes re-renders every stored v12 puzzle and needs a version
- *        bump, not just a test update (serialization.test.ts pins the bytes).
+ *        rebuilt it byte-identically. Loads have ignored `shape` since the SVG renderer went.
  * - v13: `imageUrl` optional (absent = blank); v≤12 stored a synthesized white PNG,
  *        migrated to absent on load.
  * - v14: a non-canonical interior edge (mateEdgeId < id) omits path when deriveMatePath
@@ -50,9 +47,9 @@ const SUPPORTED_VERSIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14];
 export type SerializedEdge = Omit<Edge, 'path'> & { path?: string; curvePoints?: Point[] };
 
 /**
- * `shape` is omitted (v12+) when `buildShape(edges)` reproduces it
- * byte-identically; `bounds` is required on v12+ pieces and absent on v≤11
- * pieces (computed during migration).
+ * `shape` is a pre-WebGL SVG path some saves carry; the loader ignores it.
+ * `bounds` is required on v12+ pieces and absent on v≤11 pieces (computed
+ * during migration).
  */
 export interface SerializedPiece {
     id: number;
@@ -300,10 +297,9 @@ function pathFromMate(
 }
 
 /**
- * Omits `shape` when buildShape(edges) rebuilds it, and a mate edge's `path`
- * when its canonical edge rebuilds it, each byte-identically. Verified per
- * item, never per generator — whether the bytes match is a per-item fact (see
- * game/init-geometry-precision.test.ts).
+ * Omits a mate edge's `path` when its canonical edge rebuilds it
+ * byte-identically. Verified per item, never per generator — whether the bytes
+ * match is a per-item fact (see game/init-geometry-precision.test.ts).
  */
 function serializePieces(pieces: Piece[]): SerializedPiece[] {
     const owners = edgeOwners<SerializedEdge>(pieces);
@@ -313,9 +309,7 @@ function serializePieces(pieces: Piece[]): SerializedPiece[] {
             const { path: _omitted, ...rest } = edge;
             return rest;
         });
-        const serialized: SerializedPiece = { ...piece, edges };
-        if (buildShape(piece.edges) === piece.shape) delete serialized.shape;
-        return serialized;
+        return { ...piece, edges };
     });
 }
 
@@ -349,18 +343,16 @@ function isUsableBounds(bounds: PieceBounds | undefined): bounds is PieceBounds 
     return maxX >= minX && maxY >= minY;
 }
 
-type RestoredPiece = Omit<SerializedPiece, 'edges'> & { edges: Edge[] };
+type RestoredPiece = Omit<SerializedPiece, 'edges' | 'shape'> & { edges: Edge[] };
 
 /**
- * - v12+: `bounds` must be present and usable (throw otherwise); a missing
- *   `shape` is rebuilt from the edge paths.
- * - v≤11: `shape` always present; `bounds` computed from stored endpoints +
- *   curve samples (the walk the app ran before v12), and the samples dropped.
+ * - v12+: `bounds` must be present and usable (throw otherwise).
+ * - v≤11: `bounds` computed from stored endpoints + curve samples (the walk
+ *   the app ran before v12), and the samples dropped.
  * - v≤13: mates are aligned in memory (`alignLegacyMates`), and so are the
  *   piece offsets of each group merged on that geometry
- *   (`alignLegacyGroupOffsets`). A stored `shape` is kept as stored. The
- *   geometry blob is never rewritten; the next ordinary progress save carries
- *   the corrected offsets.
+ *   (`alignLegacyGroupOffsets`). The geometry blob is never rewritten; the
+ *   next ordinary progress save carries the corrected offsets.
  *
  * Both branches finish through `sealPieceGeometry`, so the "bounds present, no
  * curve samples" invariant is enforced in one place. Only v12+ runs
@@ -381,17 +373,10 @@ function restorePiecesAndGroups(
         }
     });
     const groups = serializedGroups.map(deserializeGroup);
-    if (version >= 14) return { pieces: sealRestored(restored), groups };
+    if (version >= 14) return { pieces: sealPieceGeometry(restored), groups };
 
-    const pieces = sealRestored(alignLegacyMates(restored));
+    const pieces = sealPieceGeometry(alignLegacyMates(restored));
     return { pieces, groups: alignLegacyGroupOffsets(groups, buildPiecesById(pieces)) };
-}
-
-function sealRestored(pieces: RestoredPiece[]): Piece[] {
-    return sealPieceGeometry(pieces.map((piece) => ({
-        ...piece,
-        shape: piece.shape ?? buildShape(piece.edges),
-    })));
 }
 
 function restoreV12Pieces(pieces: SerializedPiece[], version: number) {
@@ -404,26 +389,21 @@ function restoreV12Pieces(pieces: SerializedPiece[], version: number) {
         if (!Array.isArray(piece.edges)) {
             throw new Error(`Invalid state: piece ${i} has no edges`);
         }
-        if (piece.shape !== undefined && typeof piece.shape !== 'string') {
-            throw new Error(`Invalid state: piece ${i} has a non-string shape`);
-        }
         const edges = owners ? restoreEdgePaths(piece, i, owners) : piece.edges as Edge[];
-        return { ...piece, edges, bounds };
+        const { shape: _ignored, ...rest } = piece;
+        return { ...rest, edges, bounds };
     });
 }
 
 function restoreV11Pieces(pieces: SerializedPiece[]) {
     return pieces.map((piece, i) => {
-        if (typeof piece.shape !== 'string') {
-            throw new Error(`Invalid state: piece ${i} has no shape`);
-        }
         if (!Array.isArray(piece.edges)) {
             throw new Error(`Invalid state: piece ${i} has no edges`);
         }
         // Drop any `bounds`: no v≤11 writer produced it, so one here is
         // untrustworthy — these saves' bounds come from their curve samples.
-        const { bounds: _ignored, ...rest } = piece;
-        return { ...rest, edges: piece.edges as Edge[], shape: piece.shape };
+        const { bounds: _ignoredBounds, shape: _ignoredShape, ...rest } = piece;
+        return { ...rest, edges: piece.edges as Edge[] };
     });
 }
 

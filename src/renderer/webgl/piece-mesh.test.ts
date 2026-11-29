@@ -2,7 +2,6 @@ import { describe, test, expect, vi, beforeEach } from 'vitest';
 import earcut from 'earcut';
 import { buildPieceFill, buildPieceStrokes, measureOutlineGroup } from './piece-mesh.js';
 import { sealPieceGeometry } from '../../model/seal-geometry.js';
-import { buildShape } from '../../model/build-shape.js';
 import { generateComposablePuzzle } from '../../puzzle/composable-generator.js';
 import { generateFractalPuzzle } from '../../puzzle/fractal/index.js';
 import { generateProceduralPuzzle } from '../../puzzle/procedural-generator.js';
@@ -39,7 +38,6 @@ function pieceFromLoops(loops: Point[][]): Piece {
     return {
         id: 7,
         edges,
-        shape: buildShape(edges),
         imageOffset: { x: 0, y: 0 },
         bounds: { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) },
     };

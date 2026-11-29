@@ -40,7 +40,6 @@ function rectPiece(
     return {
         id,
         edges,
-        shape: `M 0 0 L ${width} 0 L ${width} ${height} L 0 ${height} Z`,
         imageOffset: { x: offsetX, y: offsetY },
         bounds: computePieceBounds({ edges }),
     };

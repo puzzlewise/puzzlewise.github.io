@@ -3,8 +3,8 @@ import type {
     SerializedProgress,
     SerializedStaticState,
 } from '../persistence/serialization.js';
-import { buildShape } from '../model/build-shape.js';
 import type { Edge, Point } from '../model/types.js';
+import { buildShape } from './build-shape.js';
 
 function edge(id: number, path: string, start: Point, end: Point, mate: [number, number] = [-1, -1]): SerializedEdge {
     return { id, mateEdgeId: mate[0], matePieceId: mate[1], path, start, end };

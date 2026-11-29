@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildShape, edgePathD, fmt } from './build-shape.js';
+import { edgePathD, fmt } from './path-format.js';
 import { GEOMETRY_PRECISION_DECIMALS } from './quantize-geometry.js';
 import type { Edge } from './types.js';
 
@@ -33,40 +33,8 @@ describe('fmt', () => {
 });
 
 describe('edgePathD', () => {
-    it('starts the edge path at its start point, formatted like the piece shape', () => {
+    it('starts the edge path at its start point, formatted with fmt', () => {
         const e = edge(0, { x: 1.23456, y: 7 }, { x: 10, y: 0 }, 'L 10 0');
         expect(edgePathD(e)).toBe('M 1.23 7 L 10 0');
-        expect(buildShape([e])).toBe(`${edgePathD(e)} Z`);
-    });
-});
-
-describe('buildShape', () => {
-    it('returns an empty string for no edges', () => {
-        expect(buildShape([])).toBe('');
-    });
-
-    it('wraps a chained loop in a single M..Z subpath', () => {
-        const edges = [
-            edge(0, { x: 0, y: 0 }, { x: 10, y: 0 }, 'L 10 0'),
-            edge(1, { x: 10, y: 0 }, { x: 10, y: 10 }, 'L 10 10'),
-            edge(2, { x: 10, y: 10 }, { x: 0, y: 0 }, 'L 0 0'),
-        ];
-        expect(buildShape(edges)).toBe('M 0 0 L 10 0 L 10 10 L 0 0 Z');
-    });
-
-    it('starts a new M..Z subpath when the chain breaks by more than 0.5 px', () => {
-        const edges = [
-            edge(0, { x: 0, y: 0 }, { x: 10, y: 0 }, 'L 10 0'),
-            edge(1, { x: 20, y: 20 }, { x: 30, y: 20 }, 'L 30 20'),
-        ];
-        expect(buildShape(edges)).toBe('M 0 0 L 10 0 Z M 20 20 L 30 20 Z');
-    });
-
-    it('tolerates sub-epsilon gaps between consecutive edges', () => {
-        const edges = [
-            edge(0, { x: 0, y: 0 }, { x: 10, y: 0 }, 'L 10 0'),
-            edge(1, { x: 10.4, y: 0.4 }, { x: 10, y: 10 }, 'L 10 10'),
-        ];
-        expect(buildShape(edges)).toBe('M 0 0 L 10 0 L 10 10 Z');
     });
 });

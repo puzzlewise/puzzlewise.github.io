@@ -23,24 +23,6 @@ beforeAll(() => {
     registerTabGenerator(tracedTabGenerator);
 });
 
-/**
- * Pieces of each style's blob that still carry `shape` after the v12 dedup
- * (`serializeStatic` omits `piece.shape` when `buildShape(piece.edges)`
- * reproduces it byte-for-byte). Keyed by style-case `name`, not `cutStyle`:
- * the two `classic` cases share a `cutStyle`.
- *
- * Generation rebuilds every shape with `buildShape` (`alignMatePaths`), so
- * any non-zero count means the dedup is losing ground.
- */
-const piecesKeepingShape: Record<string, number> = {
-    'classic (sine + traced tabs)': 0,  // of 18
-    'classic (legacy generator)': 0,    // of 18
-    wavy: 0,                            // of 24
-    triangles: 0,                       // of 14
-    fractal: 0,                         // of 22
-    composable: 0,                      // of 24
-};
-
 function segmentNumbers(s: PathSegment): number[] {
     switch (s.cmd) {
         case 'L':
@@ -109,30 +91,15 @@ describe('generated geometry precision', () => {
                 }
             });
 
-            // Fails loudly with the style name if a style loses its dedup; the
-            // message names the kept pieces so a drift points at the new one.
-            it('omits shape from the blob for every rebuildable piece', () => {
-                const blob = serializeStatic(state);
-                const withShape = blob.pieces.filter((p) => 'shape' in p);
-                const ids = withShape.map((p) => p.id).join(', ') || 'none';
-                expect(withShape.length, `pieces keeping shape: ${ids}`)
-                    .toBe(piecesKeepingShape[style.name]);
-            });
-
-            // End-to-end check the dedup rests on: `serializePieces` verifies
-            // rebuildability against in-memory edges, but the loader rebuilds
-            // from JSON-parsed ones. A difference across that boundary would
-            // silently change the clip-path of every shape-omitted piece.
-            it('restores byte-identical shapes through save → JSON → load', () => {
+            // `serializePieces` verifies rebuildability against in-memory edges,
+            // but the loader rebuilds from JSON-parsed ones.
+            it('restores identical pieces through save → JSON → load', () => {
                 const blob = JSON.parse(JSON.stringify(serializeStatic(state)));
                 const progress = JSON.parse(JSON.stringify(serializeProgress(state)));
 
                 const restored = recombine(blob, progress);
 
-                expect(restored.pieces.map((p) => p.shape))
-                    .toEqual(state.pieces.map((p) => p.shape));
-                expect(restored.pieces.map((p) => p.bounds))
-                    .toEqual(state.pieces.map((p) => p.bounds));
+                expect(restored.pieces).toEqual(state.pieces);
             });
         });
     }
@@ -156,7 +123,7 @@ const SIZE_GUARD_CHARS = 800_000;
 
 describe('persisted geometry size', () => {
     it(
-        "keeps the largest supported puzzle's blob within the shape-dedup size guard",
+        "keeps the largest supported puzzle's blob within the dedup size guard",
         { timeout: 20_000 },
         () => {
             const state = createNewGame('img', imageSize, viewport, { cols: 16, rows: 12 }, {

@@ -12,7 +12,7 @@ import {
     reverseBezierPath,
 } from './bezier-path.js';
 import { clampTabToCurve } from './curve-clamp.js';
-import { buildShape, fmt } from '../../model/build-shape.js';
+import { fmt } from '../../model/path-format.js';
 
 export interface ComposeOptions {
     /** Skip tab generation; all shared edges become flat lines. */
@@ -59,11 +59,9 @@ export function composePuzzle(
         const edges: GeneratedEdge[] = pieceDef.edges.map(edgeDef =>
             buildEdge(edgeDef, tabPaths),
         );
-        const shape = buildShape(edges);
         return {
             id: pieceDef.id,
             edges,
-            shape,
             imageOffset: pieceDef.imageOffset,
         };
     });

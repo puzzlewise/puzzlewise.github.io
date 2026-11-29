@@ -1,4 +1,4 @@
-import type { GameState, Point, Size } from '../../model/types.js';
+import type { Edge, GameState, Point, Size } from '../../model/types.js';
 import type { RendererAppearance } from '../appearance.js';
 import { type DrawPasses, drawPasses } from './draw-list.js';
 import { silhouetteStroke } from './halo-atlas-plan.js';
@@ -7,12 +7,12 @@ import type { SceneChanges } from './scene.js';
 
 /**
  * Piece ids restart at 0 each game, so ids can't tell games apart. The count
- * and first shape also catch a piece array replaced in place.
+ * and first piece's edges also catch a piece array replaced in place.
  */
 export interface GameIdentity {
     pieces: GameState['pieces'];
     count: number;
-    firstShape: string;
+    firstEdges: Edge[] | undefined;
     imageUrl: string | null;
 }
 
@@ -30,13 +30,13 @@ export function gameIdentity(state: GameState): GameIdentity {
     return {
         pieces: state.pieces,
         count: state.pieces.length,
-        firstShape: state.pieces[0]?.shape ?? '',
+        firstEdges: state.pieces[0]?.edges,
         imageUrl: state.imageUrl,
     };
 }
 
 export function sameGame(a: GameIdentity, b: GameIdentity): boolean {
-    return a.pieces === b.pieces && a.count === b.count && a.firstShape === b.firstShape && a.imageUrl === b.imageUrl;
+    return a.pieces === b.pieces && a.count === b.count && a.firstEdges === b.firstEdges && a.imageUrl === b.imageUrl;
 }
 
 export function sceneDirt(changes: SceneChanges): Dirt {
