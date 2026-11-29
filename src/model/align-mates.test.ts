@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest';
 import { alignLegacyGroupOffsets, alignLegacyMates, alignMatePaths } from './align-mates.js';
-import { buildShape } from './build-shape.js';
 import { deriveMatePath, parseEdgePath } from './edge-path.js';
 import type { Edge, GeneratedEdge, GeneratedPiece, Piece, PieceGroup, Point } from './types.js';
 import { v11UnroundedGridBlob, v13GridBlob } from '../test-helpers/v13-save.js';
@@ -17,7 +16,7 @@ function edge(
 }
 
 function piece(id: number, imageOffset: Point, edges: GeneratedEdge[]): GeneratedPiece {
-    return { id, imageOffset, edges, shape: 'stale' };
+    return { id, imageOffset, edges };
 }
 
 function makePieces(): GeneratedPiece[] {
@@ -80,12 +79,6 @@ describe('alignMatePaths', () => {
         expect(pathOf(out, 20)).toBe('Q 1 2 3 4');
         expect(pathOf(out, 21)).toBe('L 2 2 L 5 5');
         expect(pathOf(out, 4)).toBe('Q 1 2 3 4');
-    });
-
-    it('rebuilds every shape from the aligned edges', () => {
-        for (const p of alignMatePaths(makePieces())) {
-            expect(p.shape).toBe(buildShape(p.edges));
-        }
     });
 
     it('does not mutate the input pieces', () => {
@@ -280,7 +273,7 @@ describe('alignLegacyGroupOffsets', () => {
     };
     const pieces = new Map<number, Piece>(Object.entries(imageOffsets).map(([id, imageOffset]) => [
         Number(id),
-        { id: Number(id), imageOffset, edges: [], shape: '', bounds: { minX: 0, minY: 0, maxX: 1, maxY: 1 } },
+        { id: Number(id), imageOffset, edges: [], bounds: { minX: 0, minY: 0, maxX: 1, maxY: 1 } },
     ]));
 
     function drifted(): PieceGroup {

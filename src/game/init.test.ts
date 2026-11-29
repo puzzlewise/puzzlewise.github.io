@@ -193,7 +193,7 @@ describe('createInitialGroups', () => {
     describe('AutoGroup offset math', () => {
         // Minimal Piece: createInitialGroups reads only id + imageOffset.
         function makePiece(id: number, imageOffset: { x: number; y: number }): Piece {
-            return { id, edges: [], shape: '', imageOffset, bounds: computePieceBounds({ edges: [] }) };
+            return { id, edges: [], imageOffset, bounds: computePieceBounds({ edges: [] }) };
         }
 
         it('computes within-group offsets as anchor.imageOffset - piece.imageOffset', () => {

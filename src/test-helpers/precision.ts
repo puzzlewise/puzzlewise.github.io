@@ -28,7 +28,7 @@ export interface PrecisionSample {
 /**
  * Deliberately generic, not a hand-written coordinate list: a field added to
  * Edge/Piece later is caught without anyone remembering to extend a helper.
- * Strings are skipped (`piece.shape`, `edge.path` are formatted, not
+ * Strings are skipped (`edge.path` is formatted, not
  * quantized). Map and Set throw rather than walk — Object.entries reports no
  * entries, so walking one checks nothing (the next probe target, state.groups,
  * holds a Map); pass `[...map.values()]`. `path` names the offending

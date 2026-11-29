@@ -1,5 +1,5 @@
 import type { Edge, GeneratedPiece, Size } from '../../model/types.js';
-import { fmt } from '../../model/build-shape.js';
+import { fmt } from '../../model/path-format.js';
 import type { ArcData, DiagonalConnection, Tile } from './types.js';
 import { connectionKey, makeTile } from './tile.js';
 import { addArcs, makeArc } from './arcs.js';
@@ -428,7 +428,6 @@ function buildPiece(
     }
 
     const edges: Edge[] = [];
-    const shapeParts: string[] = [];
 
     for (let spi = 0; spi < subPaths.length; spi++) {
         const sp = subPaths[spi];
@@ -465,14 +464,6 @@ function buildPiece(
                 path = `L ${fmt(ex - minX)} ${fmt(ey - minY)}`;
             }
 
-            if (oi === 0) {
-                shapeParts.push(`M ${fmt(sx - minX)} ${fmt(sy - minY)}`);
-            }
-            shapeParts.push(path);
-            if (oi === sp.length - 1) {
-                shapeParts.push('Z');
-            }
-
             edges.push({
                 id: edgeId,
                 mateEdgeId,
@@ -487,7 +478,6 @@ function buildPiece(
     return {
         id: pieceIdx,
         edges,
-        shape: shapeParts.join(' '),
         imageOffset: { x: -minX, y: -minY },
     };
 }

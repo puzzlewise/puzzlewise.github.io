@@ -8,7 +8,7 @@ import { tracedTabGenerator } from './traced-tab-generator.js';
 import { getCutStyleStrategy } from '../../game/cut-style-strategies.js';
 import type { InitOptions } from '../../game/init.js';
 import type { CutStyle } from '../../game/cut-styles.js';
-import { fmt } from '../../model/build-shape.js';
+import { fmt } from '../../model/path-format.js';
 
 function buildPipeline(curves: Curve[]): PieceDefinition[] {
     const dcel = buildDCEL({ curves });

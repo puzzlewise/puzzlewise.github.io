@@ -59,7 +59,6 @@ export interface GeneratedEdge extends Edge {
 export interface GeneratedPiece {
     id: number;
     edges: GeneratedEdge[];
-    shape: string;
     imageOffset: Point;
 }
 
@@ -75,9 +74,7 @@ export interface Piece {
      * the previous `end`). Holes add loops after the outer boundary.
      */
     edges: Edge[];
-    /** Full SVG clip-path `d` attribute built from all edges. */
-    shape: string;
-    /** Offset to position the source image behind the clip-path (piece-local coords). */
+    /** Offset to position the source image behind the piece (piece-local coords). */
     imageOffset: Point;
     /** Piece-local bbox. Stored, not derived: the curve samples it came from are dropped after generation. */
     bounds: PieceBounds;

@@ -20,7 +20,6 @@ function makeSquarePiece(id: number): Piece {
     return {
         id,
         edges,
-        shape: '',
         imageOffset: { x: 0, y: 0 },
         bounds: computePieceBounds({ edges }),
     };

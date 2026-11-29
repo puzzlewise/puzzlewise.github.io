@@ -1,5 +1,4 @@
 import { describe, expect, test } from 'vitest';
-import { buildShape } from '../../model/build-shape.js';
 import type { Edge, Piece, Point } from '../../model/types.js';
 import { makeRectPiece } from '../../test-helpers/fixtures.js';
 import { GeometryStore } from './geometry-store.js';
@@ -427,7 +426,6 @@ function polygonPiece(...loops: Point[][]): Piece {
     return {
         id: 0,
         edges,
-        shape: buildShape(edges),
         imageOffset: { x: 0, y: 0 },
         bounds: { minX: 0, minY: 0, maxX: 100, maxY: 100 },
     };

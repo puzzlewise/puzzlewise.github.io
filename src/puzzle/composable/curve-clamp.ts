@@ -1,5 +1,5 @@
 import type { Point } from '../../model/types.js';
-import { fmt } from '../../model/build-shape.js';
+import { fmt } from '../../model/path-format.js';
 import type { BezierPath } from './bezier-path.js';
 import { bezierPathToSvg } from './bezier-path.js';
 

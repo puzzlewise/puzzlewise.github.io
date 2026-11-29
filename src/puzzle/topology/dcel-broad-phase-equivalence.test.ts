@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { generateTopologyPuzzle } from './generator.js';
 import type { TopologyGeneratorConfig } from './generator.js';
+import { buildShape } from '../../test-helpers/build-shape.js';
 
 /**
  * Byte-identity guard for the DCEL spatial broad-phase (#439).
@@ -19,7 +20,7 @@ import type { TopologyGeneratorConfig } from './generator.js';
  *
  * bezier-js is also an input: `package.json` allows any 6.x, so the
  * `package-lock.json` version is part of the contract. A bump that moves
- * a piece path past the two decimals `p.shape` is formatted to shows up
+ * a piece path past the two decimals `fmt` formats to shows up
  * here as a red digest (Dependabot auto-merge gates on it); pin or take
  * the bump deliberately, never re-record.
  *
@@ -108,7 +109,7 @@ describe('DCEL broad-phase byte-identity (#439)', () => {
             c.cols, c.rows, { width: c.width, height: c.height },
             seededRandom(c.seed), c.config,
         );
-        const shapes = pieces.map(p => p.shape).join('|');
+        const shapes = pieces.map(p => buildShape(p.edges)).join('|');
         expect({ count: pieces.length, digest: digest(shapes) }).toMatchSnapshot();
     });
 });

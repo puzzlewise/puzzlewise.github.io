@@ -5,6 +5,7 @@ import { getBaseCutGenerator, registerBaseCutGenerator, registerTabGenerator } f
 import type { BaseCutGenerator, TabGenerator } from './plugin-types.js';
 import { Curve } from './curve.js';
 import { diagnostics } from '../../diagnostics.js';
+import { buildShape } from '../../test-helpers/build-shape.js';
 
 function seededRandom(seed: number): () => number {
     let s = seed;
@@ -65,16 +66,14 @@ describe('generateTopologyPuzzle', () => {
         expect(pieces).toHaveLength(24);
     });
 
-    it('each piece has a valid shape (non-empty SVG path)', () => {
+    it('each piece has edges', () => {
         const { pieces } = generateTopologyPuzzle(
             3, 3, { width: 90, height: 90 },
             seededRandom(42),
             sineConfig({ ha: 0, va: 0, disableTabs: true }),
         );
         for (const piece of pieces) {
-            expect(piece.shape).toBeTruthy();
-            expect(piece.shape.startsWith('M')).toBe(true);
-            expect(piece.shape.endsWith('Z')).toBe(true);
+            expect(piece.edges.length).toBeGreaterThan(0);
         }
     });
 
@@ -142,7 +141,7 @@ describe('generateTopologyPuzzle', () => {
         // but should produce at least the base grid count
         expect(pieces.length).toBeGreaterThanOrEqual(4);
         for (const piece of pieces) {
-            expect(piece.shape.length).toBeGreaterThan(20);
+            expect(piece.edges.length).toBeGreaterThan(0);
         }
     });
 
@@ -225,8 +224,7 @@ describe('generateTopologyPuzzle', () => {
         );
         expect(pieces.length).toBeGreaterThanOrEqual(6);
         for (const piece of pieces) {
-            expect(piece.shape).toBeTruthy();
-            expect(piece.shape.startsWith('M')).toBe(true);
+            expect(piece.edges.length).toBeGreaterThan(0);
         }
     });
 });
@@ -308,9 +306,7 @@ describe('generateTopologyPuzzle with triangular base cut', () => {
         );
         expect(pieces.length).toBeGreaterThan(0);
         for (const p of pieces) {
-            expect(p.shape).toBeTruthy();
-            expect(p.shape.startsWith('M')).toBe(true);
-            expect(p.shape.endsWith('Z')).toBe(true);
+            expect(p.edges.length).toBeGreaterThan(0);
         }
     });
 
@@ -349,9 +345,7 @@ describe('generateTopologyPuzzle with triangular base cut', () => {
         );
         expect(pieces.length).toBeGreaterThan(0);
         for (const p of pieces) {
-            expect(p.shape).toBeTruthy();
-            expect(p.shape.startsWith('M')).toBe(true);
-            expect(p.shape.endsWith('Z')).toBe(true);
+            expect(p.edges.length).toBeGreaterThan(0);
         }
     });
 });
@@ -410,12 +404,12 @@ describe('generateTopologyPuzzle grid-dim clamp (issue #440)', () => {
         const withoutOverride = generateTopologyPuzzle(
             4, 5, { width: 400, height: 500 }, seededRandom(7),
             { baseCutGeneratorId: 'sine', baseCutConfig: { ...FLAT_SINE }, tabGeneratorId: 'none' },
-        ).pieces.map(p => p.shape);
+        ).pieces.map(p => buildShape(p.edges));
 
         const withMatchingOverride = generateTopologyPuzzle(
             4, 5, { width: 400, height: 500 }, seededRandom(7),
             { baseCutGeneratorId: 'sine', baseCutConfig: { ...FLAT_SINE, rows: 5, cols: 4 }, tabGeneratorId: 'none' },
-        ).pieces.map(p => p.shape);
+        ).pieces.map(p => buildShape(p.edges));
 
         expect(withMatchingOverride).toEqual(withoutOverride);
     });

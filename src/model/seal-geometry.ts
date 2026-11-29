@@ -13,7 +13,7 @@
  *
  * Corollary: a generator must never emit `bounds` — it would bypass this walk
  * and `quantizePieceGeometry`. Pure: new objects, no mutation, no randomness,
- * never touches `shape` / `edge.path`.
+ * never touches `edge.path`.
  */
 
 import type { Edge, GeneratedEdge, GeneratedPiece, Piece, PieceBounds } from './types.js';

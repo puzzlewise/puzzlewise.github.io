@@ -6,7 +6,7 @@ function edge(id: number, matePieceId: number, mateEdgeId: number, path = 'L1,0'
     return { id, matePieceId, mateEdgeId, path, start: { x: 0, y: 0 }, end: { x: 1, y: 0 } };
 }
 function piece(id: number, edges: GeneratedEdge[]): GeneratedPiece {
-    return { id, edges, shape: `shape-${id}`, imageOffset: { x: 0, y: 0 } };
+    return { id, edges, imageOffset: { x: 0, y: 0 } };
 }
 
 describe('stripBorderRing', () => {
@@ -35,14 +35,6 @@ describe('stripBorderRing', () => {
         // Geometry (the inward tab) is retained, not straightened.
         expect(exposed.path).toBe('L1,0');
         expect(survivor.edges.find((e) => e.id === 11)!.matePieceId).toBe(2);
-    });
-
-    it('leaves the piece shape untouched', () => {
-        const p0 = piece(0, [edge(0, -1, -1)]);
-        const p1 = piece(1, [edge(10, 0, 0), edge(11, 2, 20)]);
-        const p2 = piece(2, [edge(20, 1, 11)]);
-        const { pieces } = stripBorderRing([p0, p1, p2], []);
-        expect(pieces.find((p) => p.id === 1)!.shape).toBe('shape-1');
     });
 
     it('reconciles autoGroups: drops removed pieces and 1-piece groups', () => {

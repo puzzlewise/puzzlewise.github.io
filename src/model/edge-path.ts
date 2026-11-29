@@ -1,4 +1,4 @@
-import { fmt } from './build-shape.js';
+import { fmt } from './path-format.js';
 import { quantize } from './quantize-geometry.js';
 import type { Point } from './types.js';
 

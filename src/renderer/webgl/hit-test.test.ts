@@ -2,7 +2,6 @@ import { describe, test, expect } from 'vitest';
 import { hitTest } from './hit-test.js';
 import { Scene } from './scene.js';
 import { buildPieceFill } from './piece-mesh.js';
-import { buildShape } from '../../model/build-shape.js';
 import { finalizePieceGeometry } from '../../model/finalize-geometry.js';
 import { generateProceduralPuzzle } from '../../puzzle/procedural-generator.js';
 import { makeGameState, makeRectPiece } from '../../test-helpers/fixtures.js';
@@ -30,7 +29,6 @@ function holedPiece(id: number): Piece {
     return {
         id,
         edges,
-        shape: buildShape(edges),
         imageOffset: { x: 0, y: 0 },
         bounds: { minX: 0, minY: 0, maxX: 100, maxY: 100 },
     };

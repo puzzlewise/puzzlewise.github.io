@@ -1,6 +1,5 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import type { GameState, Piece, PieceGroup } from '../model/types.js';
-import { buildShape } from '../model/build-shape.js';
 import { deriveMatePath, formatEdgePath, parseEdgePath } from '../model/edge-path.js';
 import { buildPiecesById } from '../model/helpers.js';
 import { createNewGame } from '../game/init.js';
@@ -980,9 +979,8 @@ describe('static/progress split (v11)', () => {
     });
 });
 
-describe('v12 geometry dedup', () => {
-    // A piece whose shape IS the edge concatenation (chain-aware M..Z form).
-    function rebuildablePiece(): Piece {
+describe('v12+ pieces', () => {
+    function v12Piece(): Piece {
         const edges = [
             { id: 0, mateEdgeId: -1, matePieceId: -1, path: 'L 10 0', start: { x: 0, y: 0 }, end: { x: 10, y: 0 } },
             { id: 1, mateEdgeId: -1, matePieceId: -1, path: 'L 10 10', start: { x: 10, y: 0 }, end: { x: 10, y: 10 } },
@@ -990,47 +988,31 @@ describe('v12 geometry dedup', () => {
         ];
         return {
             id: 0, edges, imageOffset: { x: 0, y: 0 },
-            shape: buildShape(edges),
             bounds: { minX: 0, minY: 0, maxX: 10, maxY: 10 },
         };
     }
 
-    // Same edges, but a shape the edges do NOT concatenate to. No production
-    // generator emits this; exaggerated here to exercise the fallback.
-    function bespokeShapePiece(): Piece {
-        return { ...rebuildablePiece(), shape: 'M 0 0 L 10 0 L 10 10 L 0 0 Z  ' };
-    }
+    it('ignores a stored shape on load and never writes one', () => {
+        const blob = v13StaticBlob();
+        blob.pieces.forEach((p) => { p.shape = 'M 0 0 L 1 0 L 1 1 Z'; });
 
-    it('omits shape from the blob when it is rebuildable', () => {
-        const state = makeStateWith([rebuildablePiece()]);
-        const blob = serializeStatic(state);
-        expect('shape' in blob.pieces[0]).toBe(false);
-        expect(blob.pieces[0].bounds).toEqual({ minX: 0, minY: 0, maxX: 10, maxY: 10 });
+        const restored = recombine(blob, v13Progress());
+
+        expect(restored.pieces.every((p) => !('shape' in p))).toBe(true);
+        expect(serializeStatic(restored).pieces.every((p) => !('shape' in p))).toBe(true);
+        expect(serializeState(restored).pieces.every((p) => !('shape' in p))).toBe(true);
     });
 
-    it('also dedupes shape in the legacy full-blob writer (serializeState)', () => {
-        const state = makeStateWith([rebuildablePiece()]);
-        const blob = serializeState(state);
-        expect('shape' in blob.pieces[0]).toBe(false);
-    });
-
-    it('keeps a shape the edges do not reproduce, verbatim', () => {
-        const state = makeStateWith([bespokeShapePiece()]);
-        const blob = serializeStatic(state);
-        expect(blob.pieces[0].shape).toBe(bespokeShapePiece().shape);
-    });
-
-    it('round-trips shape byte-identically through recombine', () => {
-        const state = makeStateWith([rebuildablePiece(), bespokeShapePiece()]);
+    it('round-trips bounds through recombine', () => {
+        const state = makeStateWith([v12Piece()]);
         const blob = JSON.parse(JSON.stringify(serializeStatic(state)));
         const progress = JSON.parse(JSON.stringify(serializeProgress(state)));
         const restored = recombine(blob, progress);
-        expect(restored.pieces.map((p) => p.shape)).toEqual(state.pieces.map((p) => p.shape));
         expect(restored.pieces.map((p) => p.bounds)).toEqual(state.pieces.map((p) => p.bounds));
     });
 
     it('rejects a v12 piece with no bounds', () => {
-        const state = makeStateWith([rebuildablePiece()]);
+        const state = makeStateWith([v12Piece()]);
         const blob = JSON.parse(JSON.stringify(serializeStatic(state)));
         delete blob.pieces[0].bounds;
         const progress = JSON.parse(JSON.stringify(serializeProgress(state)));
@@ -1038,7 +1020,7 @@ describe('v12 geometry dedup', () => {
     });
 
     it('rejects a v12 piece with non-finite bounds', () => {
-        const state = makeStateWith([rebuildablePiece()]);
+        const state = makeStateWith([v12Piece()]);
         const blob = JSON.parse(JSON.stringify(serializeStatic(state)));
         // Not JSON'd here — Infinity would collapse to `null` (the "missing"
         // case above); a corrupt in-memory save can carry a literal non-finite.
@@ -1048,7 +1030,7 @@ describe('v12 geometry dedup', () => {
     });
 
     it('rejects a piece whose image offset holds a stored NaN', () => {
-        const state = makeStateWith([rebuildablePiece()]);
+        const state = makeStateWith([v12Piece()]);
         const blob = JSON.parse(JSON.stringify(serializeStatic(state)));
         blob.pieces[0].imageOffset = { x: null, y: null };
         const progress = JSON.parse(JSON.stringify(serializeProgress(state)));
@@ -1058,7 +1040,7 @@ describe('v12 geometry dedup', () => {
     it('rejects a v12 piece with bounds: null', () => {
         // Distinct from "missing": `{"bounds":null}` yields a present key with
         // value null, which the `== null` check catches without dereferencing.
-        const state = makeStateWith([rebuildablePiece()]);
+        const state = makeStateWith([v12Piece()]);
         const blob = JSON.parse(JSON.stringify(serializeStatic(state)));
         blob.pieces[0].bounds = null;
         const progress = JSON.parse(JSON.stringify(serializeProgress(state)));
@@ -1068,25 +1050,15 @@ describe('v12 geometry dedup', () => {
     it('rejects a v12 piece with an inverted bounding box', () => {
         // Finite but backwards: `getPieceBounds` subtracts, so this would hand
         // the renderer a negative width via `deriveImageSize`.
-        const state = makeStateWith([rebuildablePiece()]);
+        const state = makeStateWith([v12Piece()]);
         const blob = JSON.parse(JSON.stringify(serializeStatic(state)));
         blob.pieces[0].bounds = { minX: 10, minY: 0, maxX: 0, maxY: 10 };
         const progress = JSON.parse(JSON.stringify(serializeProgress(state)));
         expect(() => recombine(blob, progress)).toThrow(/bounds/);
     });
 
-    it('rejects a v12 piece whose stored shape is not a string', () => {
-        const state = makeStateWith([bespokeShapePiece()]);
-        const blob = JSON.parse(JSON.stringify(serializeStatic(state)));
-        blob.pieces[0].shape = 42;
-        const progress = JSON.parse(JSON.stringify(serializeProgress(state)));
-        expect(() => recombine(blob, progress)).toThrow(/shape/);
-    });
-
     it('rejects a v12 piece with no edges array', () => {
-        // Without the guard this reaches `buildShape(undefined)` and throws a
-        // bare TypeError instead of a descriptive `Invalid state:`.
-        const state = makeStateWith([rebuildablePiece()]);
+        const state = makeStateWith([v12Piece()]);
         const blob = JSON.parse(JSON.stringify(serializeStatic(state)));
         delete blob.pieces[0].edges;
         const progress = JSON.parse(JSON.stringify(serializeProgress(state)));
@@ -1096,7 +1068,7 @@ describe('v12 geometry dedup', () => {
     it('drops curve samples a v12 blob should not be carrying', () => {
         // No writer produces this — `SerializedEdge` merely allows it, and
         // sealed model edges must never have `curvePoints`.
-        const state = makeStateWith([rebuildablePiece()]);
+        const state = makeStateWith([v12Piece()]);
         const blob = JSON.parse(JSON.stringify(serializeStatic(state)));
         blob.pieces[0].edges[0].curvePoints = [{ x: 0, y: 0 }, { x: 5, y: -5 }];
         const progress = JSON.parse(JSON.stringify(serializeProgress(state)));
@@ -1104,54 +1076,6 @@ describe('v12 geometry dedup', () => {
         expect('curvePoints' in restored.pieces[0].edges[0]).toBe(false);
         // Stored bounds win: the stray samples do not widen the box.
         expect(restored.pieces[0].bounds).toEqual({ minX: 0, minY: 0, maxX: 10, maxY: 10 });
-    });
-
-    /**
-     * The one assertion that fails if `buildShape`'s emitted bytes change: a
-     * hand-written v12 blob with `shape` omitted, so the expected string is the
-     * on-disk contract. On failure the fix is a STATE_VERSION bump (every stored
-     * v12 puzzle just re-rendered), not a new expectation here.
-     */
-    it('rebuilds an omitted shape to a pinned byte string', () => {
-        const e = (
-            id: number,
-            path: string,
-            start: { x: number; y: number },
-            end: { x: number; y: number },
-        ): SerializedStaticState['pieces'][number]['edges'][number] =>
-            ({ id, mateEdgeId: -1, matePieceId: -1, path, start, end });
-        const blob: SerializedStaticState = {
-            version: 12,
-            imageUrl: 'img',
-            imageSize: { width: 100, height: 100 },
-            gridSize: { cols: 1, rows: 1 },
-            pieces: [{
-                id: 0,
-                imageOffset: { x: 0, y: 0 },
-                bounds: { minX: 0, minY: 0, maxX: 12, maxY: 10 },
-                edges: [
-                    // Outer loop: chained end→start (one M..Z subpath). Last
-                    // edge starts 0.2px off the previous end — inside
-                    // CHAIN_EPSILON, so it must still chain (pins the tolerance).
-                    e(0, 'L 10 0', { x: 0, y: 0 }, { x: 10, y: 0 }),
-                    e(1, 'C 12 3 12 7 10 10', { x: 10, y: 0 }, { x: 10, y: 10 }),
-                    e(2, 'L 0 0', { x: 10.2, y: 10.1 }, { x: 0, y: 0 }),
-                    // Hole: chain breaks → second subpath, with a non-integer
-                    // anchor that pins `fmt`'s formatting.
-                    e(3, 'L 4 2.25', { x: 2.5, y: 2.25 }, { x: 4, y: 2.25 }),
-                    e(4, 'L 2.5 2.25', { x: 4, y: 2.25 }, { x: 2.5, y: 2.25 }),
-                ],
-            }],
-        };
-        const progress: SerializedProgress = {
-            version: 12,
-            groups: [{ id: 0, pieces: [[0, { x: 0, y: 0 }]], position: { x: 0, y: 0 } }],
-            completed: false,
-        };
-
-        expect(recombine(blob, progress).pieces[0].shape).toBe(
-            'M 0 0 L 10 0 C 12 3 12 7 10 10 L 0 0 Z M 2.50 2.25 L 4 2.25 L 2.5 2.25 Z',
-        );
     });
 });
 
@@ -1182,7 +1106,7 @@ describe('v≤11 piece migration', () => {
         const state = recombine(v11Blob, progress);
         expect(state.pieces[0].bounds).toEqual({ minX: 0, minY: -2.5, maxX: 10, maxY: 0 });
         expect('curvePoints' in state.pieces[0].edges[0]).toBe(false);
-        expect(state.pieces[0].shape).toBe(v11Blob.pieces[0].shape);
+        expect('shape' in state.pieces[0]).toBe(false);
     });
 
     it('computes bounds from stored curvePoints and drops them (deserializeState, legacy full blob)', () => {
@@ -1211,7 +1135,7 @@ describe('v≤11 piece migration', () => {
         const state = deserializeState(legacyBlob);
         expect(state.pieces[0].bounds).toEqual({ minX: 0, minY: -2.5, maxX: 10, maxY: 0 });
         expect('curvePoints' in state.pieces[0].edges[0]).toBe(false);
-        expect(state.pieces[0].shape).toBe(legacyBlob.pieces[0].shape);
+        expect('shape' in state.pieces[0]).toBe(false);
     });
 });
 
@@ -1471,7 +1395,7 @@ describe('v14 mate path dedup', () => {
             completed: false,
         };
 
-        const [p0, p1] = recombine(blob, progress).pieces;
+        const p1 = recombine(blob, progress).pieces[1];
 
         expect(p1.edges.map((edge) => edge.path)).toEqual([
             'C 22.75 8, 22.25 3.25, 20.50 0.75',
@@ -1479,11 +1403,6 @@ describe('v14 mate path dedup', () => {
             'A 1.50 1.50 0 0,1 5 2',
             'A 1.50 1.50 0 0,0 2 2',
         ]);
-        expect(p0.shape).toBe('M 0 0 L 3.50 1 L 10.25 0 C 12 2.50, 12.50 7.25, 10.25 10 Z');
-        expect(p1.shape).toBe(
-            'M 20.50 10.75 C 22.75 8, 22.25 3.25, 20.50 0.75 L 13.75 1.75 L 10.25 0.75 Z '
-            + 'M 2 2 A 1.50 1.50 0 0,1 5 2 A 1.50 1.50 0 0,0 2 2 Z',
-        );
     });
 
     it('keeps a mate path it cannot rebuild', () => {
@@ -1499,7 +1418,6 @@ describe('v14 mate path dedup', () => {
         const altered = formatEdgePath(segments);
         expect(altered).not.toBe(edge.path);
         edge.path = altered;
-        piece.shape = buildShape(piece.edges);
         const state: GameState = { ...base, pieces, piecesById: buildPiecesById(pieces) };
 
         const blob = jsonBlob(state);
@@ -1576,7 +1494,7 @@ describe('v14 mate path dedup', () => {
         expect(restored.groups[0].pieces).toEqual(new Map(v13GridProgress().groups[0].pieces));
     });
 
-    it('keeps a v11 shape that its edges do not rebuild', () => {
+    it('ignores a v11 shape that its edges do not rebuild', () => {
         const blob = v13GridBlob();
         const shapes = blob.pieces.map((p) => `M0,0 L10,0 L10,10 L0,10 Z ${p.id}`);
         const v11 = {
@@ -1587,7 +1505,7 @@ describe('v14 mate path dedup', () => {
 
         const restored = recombine(v11, v13GridProgress());
 
-        expect(restored.pieces.map((p) => p.shape)).toEqual(shapes);
+        expect(restored.pieces.every((p) => !('shape' in p))).toBe(true);
         const [canon, mate] = [restored.pieces[0].edges[1], restored.pieces[1].edges[3]];
         expect(mate.path).toBe(deriveMatePath(canon.path, canon.start, restored.pieces[0].imageOffset, restored.pieces[1].imageOffset));
     });

@@ -7,7 +7,6 @@ function curvedPiece(): GeneratedPiece {
     return {
         id: 7,
         imageOffset: { x: -10, y: -20 },
-        shape: 'M 0 0 L 10 0 L 10 10 L 0 10 Z',
         edges: [
             {
                 id: 0, mateEdgeId: -1, matePieceId: -1,
@@ -38,10 +37,9 @@ describe('sealPieceGeometry', () => {
         }
     });
 
-    it('leaves shape, edge paths, endpoints, and imageOffset untouched', () => {
+    it('leaves edge paths, endpoints, and imageOffset untouched', () => {
         const input = curvedPiece();
         const [sealed] = sealPieceGeometry([input]);
-        expect(sealed.shape).toBe(input.shape);
         expect(sealed.imageOffset).toBe(input.imageOffset);
         sealed.edges.forEach((e, i) => {
             expect(e.path).toBe(input.edges[i].path);

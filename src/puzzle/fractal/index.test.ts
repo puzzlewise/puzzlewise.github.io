@@ -1,5 +1,6 @@
 import { describe, test, expect } from 'vitest';
 import { generateFractalPuzzle, scaleFractalGrid } from './index.js';
+import { buildShape } from '../../test-helpers/build-shape.js';
 
 describe('generateFractalPuzzle', () => {
     const imageSize = { width: 400, height: 300 };
@@ -17,7 +18,6 @@ describe('generateFractalPuzzle', () => {
         for (const piece of pieces) {
             expect(piece.id).toBeGreaterThanOrEqual(0);
             expect(piece.edges.length).toBeGreaterThan(0);
-            expect(piece.shape).toBeTruthy();
             expect(typeof piece.imageOffset.x).toBe('number');
             expect(typeof piece.imageOffset.y).toBe('number');
 
@@ -47,7 +47,7 @@ describe('generateFractalPuzzle', () => {
         for (let i = 0; i < pieces1.length; i++) {
             expect(pieces1[i].id).toBe(pieces2[i].id);
             expect(pieces1[i].edges.length).toBe(pieces2[i].edges.length);
-            expect(pieces1[i].shape).toBe(pieces2[i].shape);
+            expect(buildShape(pieces1[i].edges)).toBe(buildShape(pieces2[i].edges));
             expect(pieces1[i].imageOffset).toEqual(pieces2[i].imageOffset);
 
             for (let j = 0; j < pieces1[i].edges.length; j++) {
@@ -60,8 +60,8 @@ describe('generateFractalPuzzle', () => {
         const pieces1 = generateFractalPuzzle(4, 4, imageSize, 1);
         const pieces2 = generateFractalPuzzle(4, 4, imageSize, 2);
 
-        const shapes1 = pieces1.map(p => p.shape).sort();
-        const shapes2 = pieces2.map(p => p.shape).sort();
+        const shapes1 = pieces1.map(p => buildShape(p.edges)).sort();
+        const shapes2 = pieces2.map(p => buildShape(p.edges)).sort();
         expect(shapes1).not.toEqual(shapes2);
     });
 
@@ -73,7 +73,6 @@ describe('generateFractalPuzzle', () => {
 
         for (const piece of pieces) {
             expect(piece.edges.length).toBeGreaterThan(0);
-            expect(piece.shape).toBeTruthy();
         }
     });
 
@@ -146,7 +145,7 @@ describe('generateFractalPuzzle', () => {
 
             for (const piece of pieces) {
                 const drawableOpCount =
-                    (piece.shape.match(/[AL] /g) ?? []).length;
+                    (buildShape(piece.edges).match(/[AL] /g) ?? []).length;
                 expect(
                     piece.edges.length,
                     `piece ${piece.id} (cols=${cols} rows=${rows} seed=${seed}) `
@@ -154,7 +153,7 @@ describe('generateFractalPuzzle', () => {
                     + `${piece.edges.length} edges`,
                 ).toBe(drawableOpCount);
 
-                const subPathCount = (piece.shape.match(/M /g) ?? []).length;
+                const subPathCount = (buildShape(piece.edges).match(/M /g) ?? []).length;
                 totalExtras += subPathCount - 1;
             }
         }
@@ -206,7 +205,7 @@ describe('generateFractalPuzzle', () => {
             cols, rows, imageSize, seed, { borderless: true },
         );
         const shapes = (pieces: ReturnType<typeof generateFractalPuzzle>) =>
-            pieces.map((p) => p.shape);
+            pieces.map((p) => buildShape(p.edges));
 
         // Control: the flag isn't inert here, so the equality below is a coercion,
         // not a puzzle that ignores it.
@@ -235,7 +234,7 @@ describe('generateFractalPuzzle', () => {
 
         const countSubPaths = (pieces: ReturnType<typeof generateFractalPuzzle>) =>
             pieces.reduce(
-                (sum, p) => sum + (p.shape.match(/M /g) ?? []).length,
+                (sum, p) => sum + (buildShape(p.edges).match(/M /g) ?? []).length,
                 0,
             );
 

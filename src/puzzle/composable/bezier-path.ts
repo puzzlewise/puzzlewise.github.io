@@ -9,7 +9,7 @@
  */
 
 import type { Point } from '../../model/types.js';
-import { fmt } from '../../model/build-shape.js';
+import { fmt } from '../../model/path-format.js';
 
 export type BezierPath = Point[];
 

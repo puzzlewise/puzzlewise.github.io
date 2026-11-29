@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import { generateComposablePuzzle } from '../composable-generator.js';
 import type { ComposableConfig } from '../composable-generator.js';
 import { preloadTracedTabGenerator } from './traced-tab-loader.js';
+import { buildShape } from '../../test-helpers/build-shape.js';
 
 /**
  * Byte-identity guard for traced-tab geometry (#574).
@@ -111,7 +112,7 @@ describe('traced-tab geometry byte-identity (#574)', () => {
             c.cols, c.rows, { width: c.width, height: c.height },
             c.seed, c.config,
         );
-        const shapes = pieces.map(p => p.shape).join('|');
+        const shapes = pieces.map(p => buildShape(p.edges)).join('|');
         expect({ count: pieces.length, digest: digest(shapes) }).toMatchSnapshot();
     }, 60000);
 });

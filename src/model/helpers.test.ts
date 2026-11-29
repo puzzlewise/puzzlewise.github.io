@@ -33,7 +33,6 @@ function piece(id: number, edges: Edge[]): Piece {
     return {
         id,
         edges,
-        shape: 'M 0 0 L 10 0 L 10 10 L 0 10 Z',
         imageOffset: { x: 0, y: 0 },
         bounds: computePieceBounds({ edges }),
     };

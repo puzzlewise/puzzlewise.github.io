@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { configKeyForCutStyle, getCutStyleStrategy, selectTriangleRows } from './cut-style-strategies.js';
 import { createNewGame } from './init.js';
 import { CUT_STYLE_OPTIONS } from './cut-styles.js';
+import { buildShape } from '../test-helpers/build-shape.js';
 
 describe('wavy strategy', () => {
     it('is registered for cutStyle "wavy"', () => {
@@ -47,7 +48,7 @@ describe('wavy strategy', () => {
         const b = s.generatePieces({ cols: 6, rows: 4 }, { width: 1080, height: 720 }, 12345, {});
         expect(b.pieces.length).toBe(a.pieces.length);
         for (let i = 0; i < a.pieces.length; i++) {
-            expect(b.pieces[i].shape).toBe(a.pieces[i].shape);
+            expect(buildShape(b.pieces[i].edges)).toBe(buildShape(a.pieces[i].edges));
         }
     });
 });
@@ -106,8 +107,8 @@ describe('wavy borderless', () => {
 
         // Borderless strips the flat frame, so silhouettes differ from bordered
         // for the same seed — proves oversize+strip ran, not silently ignored.
-        const borderedShapes = bordered.pieces.map((p) => p.shape).sort();
-        const borderlessShapes = borderless.pieces.map((p) => p.shape).sort();
+        const borderedShapes = bordered.pieces.map((p) => buildShape(p.edges)).sort();
+        const borderlessShapes = borderless.pieces.map((p) => buildShape(p.edges)).sort();
         expect(borderlessShapes).not.toEqual(borderedShapes);
     });
 });
@@ -132,7 +133,7 @@ describe('fractal borderless coercion', () => {
             size: strategy.inscribePuzzleSize(imageSize, { cols: 10, rows: 8 }, ctx),
             shapes: strategy
                 .generatePieces({ cols: 6, rows: 5 }, imageSize, 42, ctx)
-                .pieces.map((p) => p.shape),
+                .pieces.map((p) => buildShape(p.edges)),
         };
     };
 

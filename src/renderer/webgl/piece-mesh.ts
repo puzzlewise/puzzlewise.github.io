@@ -1,5 +1,5 @@
 import earcut from 'earcut';
-import { CHAIN_EPSILON, edgePathD } from '../../model/build-shape.js';
+import { CHAIN_EPSILON, edgePathD } from '../../model/path-format.js';
 import type { Edge, Piece, PieceBounds, Point } from '../../model/types.js';
 import { flattenPath } from './path-flatten.js';
 import {

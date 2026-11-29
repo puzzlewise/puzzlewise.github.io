@@ -1,4 +1,3 @@
-import { buildShape } from './build-shape.js';
 import { deriveMateSegments, formatEdgePath, parseEdgePath } from './edge-path.js';
 import type { PathSegment } from './edge-path.js';
 import { quantize } from './quantize-geometry.js';
@@ -77,7 +76,7 @@ export function alignMatePaths(pieces: GeneratedPiece[]): GeneratedPiece[] {
 
     alignEdges(aligned, false);
 
-    return aligned.map((piece) => ({ ...piece, shape: buildShape(piece.edges) }));
+    return aligned;
 }
 
 const VERTEX_SNAP = 0.05;
