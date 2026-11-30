@@ -16,7 +16,7 @@ import {
 import {
     loadComposableConfigPreference,
     saveComposableConfigPreference,
-    composableSliderToGeneratorConfig,
+    composableGeneratorConfigForNewGame,
 } from '../game/composable-config.js';
 import {
     loadFractalConfigPreference,
@@ -184,7 +184,7 @@ export function openNewGameDialog(deps: OpenNewGameDialogDeps): void {
             const newGame = deps.start(toGridSize(option), {
                 cutStyle,
                 composableConfig: composableConfig
-                    ? composableSliderToGeneratorConfig(composableConfig)
+                    ? composableGeneratorConfigForNewGame(composableConfig)
                     : undefined,
                 imageSource: imageChoice.kind === 'blank' ? 'blank' : 'random',
                 imageCategory,

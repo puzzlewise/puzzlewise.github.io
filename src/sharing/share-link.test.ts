@@ -1743,6 +1743,43 @@ describe('share-link classic traceSetVersion (clf)', () => {
     });
 });
 
+describe('share-link composable traceSetVersion (cf.tgc)', () => {
+    function composableLink(tgc: Record<string, unknown>): string {
+        return encodeRaw({
+            v: 1, i: 'blank', is: [1080, 720], g: [8, 6], c: 'composable', s: 1, r: 'none',
+            cf: { bg: 'sine', bgc: { ha: 0.1, hf: 1, va: 0.1, vf: 1 }, tg: 'traced', tgc },
+        });
+    }
+
+    it('round-trips a current traceSetVersion', () => {
+        const decoded = decodePayload(composableLink({ traceSetVersion: CURRENT_TRACE_SET_VERSION }));
+        expect(decoded!.cf!.tgc).toEqual({ traceSetVersion: CURRENT_TRACE_SET_VERSION });
+    });
+
+    it('keeps an older traceSetVersion', () => {
+        const decoded = decodePayload(composableLink({ traceSetVersion: 1 }));
+        expect(decoded!.cf!.tgc).toEqual({ traceSetVersion: 1 });
+    });
+
+    it('leaves an un-versioned tab config without a version', () => {
+        const decoded = decodePayload(composableLink({}));
+        expect(decoded!.cf!.tgc).toEqual({});
+    });
+
+    it('clamps a future traceSetVersion down to the newest known version', () => {
+        const decoded = decodePayload(composableLink({ traceSetVersion: 999 }));
+        expect(decoded!.cf!.tgc).toEqual({ traceSetVersion: CURRENT_TRACE_SET_VERSION });
+    });
+
+    it('drops a non-positive or non-number traceSetVersion', () => {
+        for (const bad of [0, -3, 'x', null] as unknown[]) {
+            const decoded = decodePayload(composableLink({ traceSetVersion: bad }));
+            expect(decoded).not.toBeNull();
+            expect(decoded!.cf!.tgc).toEqual({});
+        }
+    });
+});
+
 describe('share-link background color (bgc)', () => {
     it('round-trips a payload with bgc', () => {
         const payload: SharePayload = {

@@ -1,5 +1,6 @@
 import { createJsonPreference } from '../ui/preference-store.js';
 import type { ComposableConfig } from '../puzzle/composable-generator.js';
+import { CURRENT_TRACE_SET_VERSION } from '../puzzle/composable/traces/trace-set-version.js';
 
 export const COMPOSABLE_CONFIG_KEY = 'puzzle-composable-config';
 
@@ -100,15 +101,18 @@ export const loadComposableConfigPreference = store.load;
  * Triangular emits `{jitter}` (rows are injected downstream from the
  * size grid) and never borderless.
  */
-export function composableSliderToGeneratorConfig(
+export function composableGeneratorConfigForNewGame(
     slider: ComposableSliderPreference,
 ): ComposableConfig {
+    const tabConfig = slider.tabGenerator === 'traced'
+        ? { traceSetVersion: CURRENT_TRACE_SET_VERSION }
+        : {};
     if (slider.baseCut === 'triangular') {
         return {
             baseCutGenerator: 'triangular',
             baseCutConfig: { jitter: slider.jitter, smooth: slider.smooth },
             tabGenerator: slider.tabGenerator,
-            tabConfig: {},
+            tabConfig,
             borderless: false,
         };
     }
@@ -121,7 +125,7 @@ export function composableSliderToGeneratorConfig(
             vf: slider.verticalFrequency,
         },
         tabGenerator: slider.tabGenerator,
-        tabConfig: {},
+        tabConfig,
         borderless: slider.borderless,
     };
 }

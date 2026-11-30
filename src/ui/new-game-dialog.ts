@@ -513,7 +513,7 @@ function buildComposableSlidersSection(args: {
             verticalAmplitude: parseFloat(sliderInputs.get('verticalAmplitude')!.value),
             verticalFrequency: parseFloat(sliderInputs.get('verticalFrequency')!.value),
             tabGenerator: tabGeneratorRow.getValue(),
-            // Raw checkbox state: composableSliderToGeneratorConfig already forces
+            // Raw checkbox state: composableGeneratorConfigForNewGame already forces
             // borderless off for triangular. Coercing here too would clobber the
             // player's sine choice on toggle-back.
             borderless: borderlessCheckbox?.checked ?? false,

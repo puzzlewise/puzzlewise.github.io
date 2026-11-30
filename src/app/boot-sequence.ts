@@ -21,7 +21,7 @@ import { loadSizePreference, getSizeOption, toGridSize } from '../game/puzzle-si
 import { loadCutStylePreference } from '../game/cut-styles.js';
 import {
     loadComposableConfigPreference,
-    composableSliderToGeneratorConfig,
+    composableGeneratorConfigForNewGame,
 } from '../game/composable-config.js';
 import { loadFractalConfigPreference } from '../game/fractal-config.js';
 import { loadWavyConfigPreference } from '../game/wavy-config.js';
@@ -123,7 +123,7 @@ export async function runBootSequence(deps: BootSequenceDeps): Promise<void> {
             start: () => deps.start(gridSize, {
                 cutStyle: preferredCutStyle,
                 composableConfig: preferredCutStyle === 'composable' && preferredComposable
-                    ? composableSliderToGeneratorConfig(preferredComposable)
+                    ? composableGeneratorConfigForNewGame(preferredComposable)
                     : undefined,
                 imageSource,
                 imageCategory,
