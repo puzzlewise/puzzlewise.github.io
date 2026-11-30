@@ -75,6 +75,50 @@ const finish = (atlas: HaloAtlas): void => {
     for (let i = 0; i < 100 && atlas.pending; i++) atlas.buildPending(1000);
 };
 
+const drawsWith = (calls: { name: string; args: unknown[] }[], program: WebGLProgram): number => {
+    let bound: unknown;
+    let draws = 0;
+    for (const { name, args } of calls) {
+        if (name === 'useProgram') bound = args[0];
+        if ((name === 'drawArrays' || name === 'drawElements') && bound === program) draws++;
+    }
+    return draws;
+};
+
+const contentKey = (atlas: HaloAtlas, groupId: number): string | undefined =>
+    atlas.slots['slots'].get(drawnSlots(atlas, groupId)[0])?.content?.key;
+
+function withScratch(groups: Map<number, FakeGroup>, scratch: { w: number; h: number }, outline: RendererAppearance['outline'] = 'outline') {
+    const { gl, calls } = fakeGl();
+    const source: HaloSource = {
+        layout: (id) => groups.get(id) ?? null,
+        silhouette: (id) => ({ refSlot: id, bounds: groups.get(id)!.fills, indices: new Uint32Array(3) }),
+        steps: (state) => haloSteps(state, outline, [1, 0, 0, 1]),
+        groupOfPiece: () => undefined,
+    };
+    const plan = planAtlas([...groups].map(([id, g]) => ({ id, ...slotSize(g.fills) })), scratch);
+    const atlas = new HaloAtlas(gl, createHaloPrograms(gl)!, source, {
+        plan, capacity: 32, vertexBuffer: {} as WebGLBuffer, now: () => 0,
+    });
+    return { atlas, calls };
+}
+
+const commitsPerCall = (atlas: HaloAtlas): number[] => {
+    let committed = 0;
+    const commit = atlas.slots.commit.bind(atlas.slots);
+    atlas.slots.commit = (build) => {
+        committed++;
+        commit(build);
+    };
+    const perCall: number[] = [];
+    for (let i = 0; i < 20 && atlas.pending; i++) {
+        atlas.buildPending(1000);
+        perCall.push(committed);
+        committed = 0;
+    }
+    return perCall;
+};
+
 describe('HaloAtlas', () => {
     test('a requested halo is drawn only once its build is copied into the atlas', () => {
         const { atlas, count, calls } = setup(new Map([[1, { refPiece: 10, fills: square(100) }]]));
@@ -141,21 +185,199 @@ describe('HaloAtlas', () => {
             calls++;
         }
         expect(atlas.pending).toBe(false);
-        expect(calls).toBeGreaterThan(2);
+        expect(calls).toBeGreaterThanOrEqual(2);
         for (const id of groups.keys()) expect(drawnSlots(atlas, id)).toHaveLength(1);
     });
 
-    test('a call of many tiny builds stops after a bounded number of render passes', () => {
-        const groups = new Map(Array.from({ length: 64 }, (_, i) => [i, { refPiece: i, fills: square(1) }] as const));
-        const { atlas, calls } = setup(groups, 1, { now: () => 0 }, 'shadow');
-        for (const id of groups.keys()) atlas.slots.request(id, 'idle', 'k');
-        const passes = new Set(['drawArrays', 'drawElements', 'copyTexSubImage2D', 'copyTexSubImage3D']);
+    test('halos of one state build in one set of passes', () => {
+        const groups = new Map([1, 2, 3].map((id) => [id, { refPiece: id * 10, fills: square(100) }] as const));
+        const { atlas, calls: all, count } = setup(groups);
+        const start = all.length;
+        for (const id of groups.keys()) atlas.slots.request(id, 'selected', 'k');
+        finish(atlas);
+
+        const calls = all.slice(start);
+        const programs = atlas['programs'];
+        expect(count('copyTexSubImage3D')).toBe(3);
+        expect(drawsWith(calls, programs.silhouette)).toBe(3);
+        expect(calls.filter((c) => c.name === 'bindFramebuffer' && c.args[1] === atlas['fbo'].silhouette)).toHaveLength(1);
+        expect(drawsWith(calls, programs.mip)).toBe(9);
+        expect(calls.filter((c) => c.name === 'framebufferTextureLayer' && c.args[0] === 'FRAMEBUFFER').map((c) => c.args[3])).toEqual([1, 2, 3]);
+        const sources = calls.filter((c) => c.name === 'copyTexSubImage3D').map((c) => String(c.args.slice(5, 7)));
+        expect(new Set(sources).size).toBe(3);
+        for (const id of groups.keys()) expect(drawnSlots(atlas, id)).toHaveLength(1);
+
+        let program: unknown;
+        let viewport: unknown[] = [];
+        let regionOrigin: unknown[] = [];
+        let sourceOrigin: unknown[] = [];
+        const at: Record<'silhouette' | 'blur' | 'mip', string[]> = { silhouette: [], blur: [], mip: [] };
+        for (const { name, args } of calls) {
+            if (name === 'useProgram') program = args[0];
+            if (name === 'viewport') viewport = args;
+            if (name === 'uniform2i' && args[0] === 'u_regionOrigin') regionOrigin = args.slice(1);
+            if (name === 'uniform2i' && args[0] === 'u_sourceOrigin') sourceOrigin = args.slice(1);
+            if (name === 'drawElements' && program === programs.silhouette) at.silhouette.push(String(viewport.slice(0, 2)));
+            if (name === 'drawArrays' && (program === programs.blurX || program === programs.blurY)) at.blur.push(String(regionOrigin));
+            if (name === 'drawArrays' && program === programs.mip) at.mip.push(String(sourceOrigin));
+        }
+        expect(at.silhouette).toEqual(sources);
+        expect(at.blur.length).toBeGreaterThan(0);
+        expect(at.blur).toEqual(Array.from({ length: at.blur.length }, (_, i) => sources[i % 3]));
+        expect(at.mip).toEqual([...sources, ...sources, ...sources]);
+    });
+
+    test('a batch takes every queued build of its state and leaves the others queued', () => {
+        const groups = new Map([1, 2, 3].map((id) => [id, { refPiece: id * 10, fills: square(100) }] as const));
+        const { atlas } = setup(groups, 1, { now: () => 0 });
+        atlas.slots.request(1, 'selected', 'k');
+        atlas.slots.request(3, 'dragging', 'k');
+        atlas.slots.request(2, 'selected', 'k');
+        let committed: number[] = [];
+        const commit = atlas.slots.commit.bind(atlas.slots);
+        atlas.slots.commit = (build) => {
+            committed.push(build.groupId);
+            commit(build);
+        };
+        const perCall: number[][] = [];
+        for (let i = 0; i < 10 && atlas.pending; i++) {
+            atlas.buildPending(1000);
+            perCall.push(committed);
+            committed = [];
+        }
+        expect(perCall).toEqual([[1, 2], [3]]);
+    });
+
+    test('a batch stops at its fetch budget even when the scratch targets hold more', () => {
+        const groups = new Map(Array.from({ length: 24 }, (_, i) => [i, { refPiece: i, fills: square(200) }] as const));
+        const { atlas } = withScratch(groups, { w: ATLAS_LAYER_SIZE, h: ATLAS_LAYER_SIZE });
+        for (const id of groups.keys()) atlas.slots.request(id, 'selected', 'k');
+        const perCall = commitsPerCall(atlas);
+        expect(perCall.reduce((sum, n) => sum + n, 0)).toBe(groups.size);
+        expect(perCall.filter((n) => n > 0).length).toBeGreaterThan(1);
+    });
+
+    test('a batch wraps to a new shelf without overlap, and one that would overflow waits', () => {
+        const groups = new Map(Array.from({ length: 5 }, (_, i) => [i, { refPiece: i, fills: square(100) }] as const));
+        const { atlas, calls } = withScratch(groups, { w: 256, h: 256 });
+        for (const id of groups.keys()) atlas.slots.request(id, 'selected', 'k');
+        expect(commitsPerCall(atlas)).toEqual([4, 1]);
+
+        const programs = atlas['programs'];
+        let program: unknown;
+        let viewport: number[] = [];
+        let regionOrigin = '';
+        const silhouettes: number[][] = [];
+        const blurred = new Set<string>();
+        for (const { name, args } of calls) {
+            if (name === 'useProgram') program = args[0];
+            if (name === 'viewport') viewport = args as number[];
+            if (name === 'uniform2i' && args[0] === 'u_regionOrigin') regionOrigin = String(args.slice(1));
+            if (name === 'drawElements' && program === programs.silhouette) silhouettes.push(viewport);
+            if (name === 'drawArrays' && (program === programs.blurX || program === programs.blurY)) blurred.add(regionOrigin);
+        }
+        const batch = silhouettes.slice(0, 4);
+        const overlap = (a: number[], b: number[]) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];
+        batch.forEach((a, i) => batch.slice(i + 1).forEach((b) => expect(overlap(a, b), `${String(a)} / ${String(b)}`).toBe(false)));
+        const firstShelf = Math.max(...batch.filter((v) => v[1] === 0).map((v) => v[3]));
+        const lower = batch.filter((v) => v[1] > 0);
+        expect(lower.length).toBeGreaterThan(0);
+        for (const v of lower) expect(v[1]).toBeGreaterThanOrEqual(firstShelf);
+        for (const v of batch) expect(blurred.has(String(v.slice(0, 2)))).toBe(true);
+    });
+
+    test('a batch spanning two atlas layers writes each member\'s mips on its own layer', () => {
+        const groups = new Map(Array.from({ length: 17 }, (_, i) => [i, { refPiece: i, fills: square(1200) }] as const));
+        const { atlas, calls } = withScratch(groups, { w: ATLAS_LAYER_SIZE, h: ATLAS_LAYER_SIZE / 2 }, 'shadow');
+        const layerOf = (id: number) => atlas.slots['slots'].get(atlas.slots.slotsOf(id)[0])!.rect.layer;
+        const pair = [[...groups.keys()].find((id) => layerOf(id) === 0)!, [...groups.keys()].find((id) => layerOf(id) === 1)!];
+        expect(pair.every((id) => id !== undefined)).toBe(true);
         const start = calls.length;
+        for (const id of pair) atlas.slots.request(id, 'idle', 'k');
+        expect(commitsPerCall(atlas)).toEqual([2]);
+
+        const build = calls.slice(start);
+        const layerAt = new Map(build.filter((c) => c.name === 'copyTexSubImage3D').map((c) => [String(c.args.slice(5, 7)), c.args[4]]));
+        expect(new Set(layerAt.values())).toEqual(new Set([0, 1]));
+        const mip = atlas['programs'].mip;
+        let program: unknown;
+        let layer: unknown;
+        let sourceOrigin = '';
+        let draws = 0;
+        for (const { name, args } of build) {
+            if (name === 'useProgram') program = args[0];
+            if (name === 'framebufferTextureLayer' && args[0] === 'FRAMEBUFFER') layer = args[4];
+            if (name === 'uniform2i' && args[0] === 'u_sourceOrigin') sourceOrigin = String(args.slice(1));
+            if (name === 'drawArrays' && program === mip) {
+                expect(layer).toBe(layerAt.get(sourceOrigin));
+                draws++;
+            }
+        }
+        expect(draws).toBe(6);
+    });
+
+    test('render target switches per call do not grow with the number of members', () => {
+        const switches = (members: number): number => {
+            const groups = new Map(Array.from({ length: members }, (_, i) => [i, { refPiece: i, fills: square(1) }] as const));
+            const { atlas, calls } = setup(groups, 1, { now: () => 0 }, 'shadow');
+            for (const id of groups.keys()) atlas.slots.request(id, 'idle', 'k');
+            const start = calls.length;
+            atlas.buildPending(1000);
+            expect(atlas.pending).toBe(false);
+            return calls.slice(start).filter((c) => c.name === 'bindFramebuffer' || c.name === 'framebufferTextureLayer').length;
+        };
+        expect(switches(64)).toBe(switches(8));
+    });
+
+    test('a member hidden mid-batch is not committed while the others are', () => {
+        let clock = 0;
+        const groups = new Map([1, 2].map((id) => [id, { refPiece: id * 10, fills: square(100) }] as const));
+        const { atlas } = setup(groups, 1, { now: () => (clock += 10) });
+        for (const id of groups.keys()) atlas.slots.request(id, 'selected', 'k');
+        atlas.buildPending(15);
+        expect(atlas.pending).toBe(true);
+        atlas.slots.hide(2);
+        finish(atlas);
+        expect(drawnSlots(atlas, 1)).toHaveLength(1);
+        expect(drawnSlots(atlas, 2)).toEqual([]);
+    });
+
+    test('a group released mid-batch ends the batch cleanly and the others still commit', () => {
+        let clock = 0;
+        const groups = new Map([1, 2].map((id) => [id, { refPiece: id * 10, fills: square(100) }] as const));
+        const { atlas, pieceGroup } = setup(groups, 1, { now: () => (clock += 10) });
+        for (const id of groups.keys()) atlas.slots.request(id, 'selected', 'k');
+        atlas.buildPending(15);
+        expect(atlas.pending).toBe(true);
+        groups.delete(2);
+        pieceGroup.delete(20);
+        atlas.slots.release(2);
+        expect(() => finish(atlas)).not.toThrow();
+        expect(drawnSlots(atlas, 1)).toHaveLength(1);
+        expect(atlas.pending).toBe(false);
+    });
+
+    test('a member re-requested mid-batch is built for its new want', () => {
+        let clock = 0;
+        const groups = new Map([1, 2].map((id) => [id, { refPiece: id * 10, fills: square(100) }] as const));
+        const { atlas } = setup(groups, 1, { now: () => (clock += 10) });
+        for (const id of groups.keys()) atlas.slots.request(id, 'selected', 'k');
+        atlas.buildPending(15);
+        expect(atlas.pending).toBe(true);
+        atlas.slots.request(2, 'selected', 'k2');
+        finish(atlas);
+        expect(contentKey(atlas, 1)).toBe('k');
+        expect(contentKey(atlas, 2)).toBe('k2');
+    });
+
+    test('a halo too large for one call spreads over several calls', () => {
+        const { atlas } = setup(new Map([[1, { refPiece: 10, fills: square(2000) }]]), 1, { now: () => 0 });
+        atlas.slots.request(1, 'selected', 'k');
         atlas.buildPending(1000);
-        expect(calls.slice(start).filter((c) => passes.has(c.name)).length).toBeLessThanOrEqual(200);
-        const built = [...groups.keys()].filter((id) => drawnSlots(atlas, id).length > 0).length;
-        expect(built).toBeGreaterThan(0);
-        expect(built).toBeLessThan(groups.size);
+        expect(atlas.pending).toBe(true);
+        expect(drawnSlots(atlas, 1)).toEqual([]);
+        finish(atlas);
+        expect(drawnSlots(atlas, 1)).toHaveLength(1);
     });
 
     test('a group hidden while its halo builds does not draw it', () => {
@@ -223,6 +445,17 @@ describe('HaloAtlas', () => {
         });
         expect(layerMoves).toContain('1→0');
         expect(layerMoves).toContain('1→1');
+        const mip = atlas['programs'].mip;
+        let program: unknown;
+        let sourceOrigin: unknown;
+        let inMove = false;
+        for (const { name, args } of repack) {
+            if (name === 'useProgram') program = args[0];
+            if (name === 'uniform2i' && args[0] === 'u_sourceOrigin') sourceOrigin = args.slice(1);
+            if (name === 'copyTexSubImage2D') inMove = true;
+            if (name === 'drawElements') inMove = false;
+            if (name === 'drawArrays' && program === mip && inMove) expect(sourceOrigin).toEqual([0, 0]);
+        }
         expect(atlas.slots.quad(drawnSlots(atlas, 0)[0])!.x1).toBe(3000 + 88);
         for (const id of stay) {
             expect(where.get(id)).toEqual(rectOf(id));
@@ -334,9 +567,11 @@ describe('HaloAtlas', () => {
         expect(passes(programs.silhouette)).toHaveLength(2);
         for (const draw of passes(programs.silhouette)) {
             expect([draw.target, draw.blend, draw.equation]).toEqual(['silhouette', true, 'MAX']);
-            expect(draw.cleared).toHaveLength(2);
-            expect(draw.cleared).toEqual(expect.arrayContaining(['halo', 'silhouette']));
         }
+        const [first, second] = passes(programs.silhouette);
+        expect(first.cleared).toHaveLength(2);
+        expect(first.cleared).toEqual(expect.arrayContaining(['halo', 'silhouette']));
+        expect(second.cleared).toEqual([]);
         expect(passes(programs.blurX).length).toBeGreaterThan(2);
         for (const draw of passes(programs.blurX)) expect([draw.target, draw.blend]).toEqual(['blur', false]);
         expect(passes(programs.blurY).length).toBeGreaterThan(2);

@@ -82,7 +82,6 @@ export interface HaloBuild {
     readonly silhouette: HaloSilhouette;
     readonly steps: readonly HaloStep[];
     readonly layout: HaloLayout;
-    /** The atlas texels the build writes; the scratch targets use its size from the origin. */
     readonly region: AtlasRect;
     readonly slot: Slot;
     readonly want: Want;
@@ -270,10 +269,11 @@ export class HaloSlots {
         return null;
     }
 
-    nextBuild(): HaloBuild | null {
+    nextBuild(state?: HaloState): HaloBuild | null {
         for (const groupId of this.queue) {
-            this.queue.delete(groupId);
             const group = this.groups.get(groupId);
+            if (state !== undefined && group?.want && group.want.state !== state) continue;
+            this.queue.delete(groupId);
             const slot = group?.slot;
             const want = group?.want;
             if (!group || !slot || !want || sameWant(slot.content, want)) continue;
@@ -287,6 +287,10 @@ export class HaloSlots {
             return { groupId, silhouette, steps, layout, region: { ...slot.rect, ...size }, slot, want };
         }
         return null;
+    }
+
+    requeue(groupId: number): void {
+        this.queue.add(groupId);
     }
 
     isCurrent(build: HaloBuild): boolean {

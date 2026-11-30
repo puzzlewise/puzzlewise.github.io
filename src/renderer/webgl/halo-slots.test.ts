@@ -130,6 +130,30 @@ describe('HaloSlots', () => {
         }
     });
 
+    test('nextBuild with a state skips other states and keeps them queued in order', () => {
+        const groups = new Map([1, 2, 3, 4].map((id) => [id, { refPiece: id * 10, fills: square(100) }] as const));
+        const { slots } = setup(groups);
+        slots.request(1, 'dragging', 'k');
+        slots.request(2, 'selected', 'k');
+        slots.request(3, 'dragging', 'k');
+        slots.request(4, 'selected', 'k');
+
+        expect([slots.nextBuild('selected')!.groupId, slots.nextBuild('selected')!.groupId]).toEqual([2, 4]);
+        expect(slots.nextBuild('selected')).toBeNull();
+        expect([slots.nextBuild()!.groupId, slots.nextBuild()!.groupId]).toEqual([1, 3]);
+        expect(slots.nextBuild()).toBeNull();
+    });
+
+    test('requeue makes a taken build available again', () => {
+        const { slots } = setup(new Map([[1, { refPiece: 10, fills: square(100) }]]));
+        slots.request(1, 'selected', 'k');
+        expect(slots.nextBuild()!.groupId).toBe(1);
+        expect(slots.nextBuild()).toBeNull();
+        slots.requeue(1);
+        expect(slots.pending).toBe(true);
+        expect(slots.nextBuild()!.groupId).toBe(1);
+    });
+
     test('a build no longer wanted is not current', () => {
         const { slots } = setup(new Map([[1, { refPiece: 10, fills: square(100) }]]));
         slots.request(1, 'selected', 'k');

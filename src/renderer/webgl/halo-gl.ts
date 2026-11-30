@@ -6,11 +6,10 @@ import {
     ATLAS_LEVELS,
     type AtlasPlan,
     type AtlasRect,
-    type HaloLayout,
     type SlotSize,
 } from './halo-atlas-plan.js';
 import { gaussianKernel, type HaloStep } from './halo-recipe.js';
-import { type HaloBuild, type HaloMove, type HaloSilhouette, HaloSlots, type HaloSource } from './halo-slots.js';
+import { type HaloBuild, type HaloMove, HaloSlots, type HaloSource } from './halo-slots.js';
 import {
     BLUR_TEXTURE_UNIT,
     BLUR_X_FS,
@@ -47,17 +46,34 @@ export interface HaloAtlasOptions {
 const PASS_WORK = 500_000;
 /**
  * Texel fetches plus `PASS_WORK` per render pass, per `buildPending` call; a
- * single unit may exceed it. Fits about 9 selected-glow builds (~95 passes,
- * ~16 M fetches).
+ * single unit may exceed it. Fits one batch of `BATCH_FETCHES` with its passes.
  */
-const WORK_PER_CALL = 64_000_000;
+const WORK_PER_CALL = 24_000_000;
+/**
+ * Estimated texel fetches of one batch. On the iPad 6th gen, 8 M stretched a
+ * select-all over twice the frames and 32 M lengthened them (#753).
+ */
+const BATCH_FETCHES = 16_000_000;
 const MAX_BLUR_BAND_FETCHES = 8_000_000;
 const DEFAULT_PLAN_WORK = 16_000;
 
-interface Job {
+/** `x`, `y`: where the member's region sits in the scratch targets. */
+interface Member {
     build: HaloBuild;
-    units: (() => number)[];
+    x: number;
+    y: number;
+}
+
+interface Batch {
+    members: Member[];
+    units: ((members: readonly Member[]) => number)[];
     next: number;
+}
+
+interface Shelf {
+    x: number;
+    y: number;
+    h: number;
 }
 
 type Uniforms<T extends Record<string, string>> = Record<keyof T, WebGLUniformLocation | null>;
@@ -123,9 +139,9 @@ export function deleteHaloPrograms(gl: WebGL2RenderingContext, programs: HaloPro
 }
 
 /**
- * Builds each halo in a scratch target and copies it into the group's slot
- * only when complete, so the previous halo keeps drawing until then. The
- * layer count is fixed at creation.
+ * Builds halos of one state together in the scratch targets and copies each
+ * into its group's slot only when complete, so the previous halo keeps drawing
+ * until then. The layer count is fixed at creation.
  */
 export class HaloAtlas {
     readonly slots: HaloSlots;
@@ -142,7 +158,8 @@ export class HaloAtlas {
     private readonly passVao: WebGLVertexArrayObject;
     private readonly indexBuffer: WebGLBuffer;
     private readonly weights = new Float32Array(MAX_BLUR_TAPS);
-    private job: Job | null = null;
+    private batch: Batch | null = null;
+    private readonly scratch: SlotSize;
 
     constructor(gl: WebGL2RenderingContext, programs: HaloPrograms, source: HaloSource, options: HaloAtlasOptions) {
         const { plan } = options;
@@ -150,6 +167,7 @@ export class HaloAtlas {
         this.programs = programs;
         this.now = options.now ?? (() => performance.now());
         this.planWork = options.planWork ?? DEFAULT_PLAN_WORK;
+        this.scratch = { w: Math.max(1, plan.scratch.w), h: Math.max(1, plan.scratch.h) };
         this.atlas = gl.createTexture();
         gl.activeTexture(gl.TEXTURE0 + HALO_TEXTURE_UNIT);
         gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.atlas);
@@ -218,14 +236,15 @@ export class HaloAtlas {
     }
 
     get pending(): boolean {
-        return this.job !== null || this.slots.pending;
+        return this.batch !== null || this.slots.pending;
     }
 
     /** Expects the transform texture bound on its unit and the vertex buffer current. */
     buildPending(budgetMs: number): void {
         const start = this.now();
         let work = 0;
-        if (!this.job) this.slots.placeWaitingSlots();
+        let finishedBatch = false;
+        if (!this.batch) this.slots.placeWaitingSlots();
         while (this.now() - start < budgetMs && work < WORK_PER_CALL) {
             if (this.slots.planStep(this.planWork)) continue;
             const move = this.slots.nextMove();
@@ -233,15 +252,20 @@ export class HaloAtlas {
                 work += this.copyHalo(move);
                 continue;
             }
-            const job = this.job ?? this.nextJob();
-            if (!job) break;
-            this.job = job;
-            if (!this.slots.isCurrent(job.build)) {
-                this.job = null;
+            if (!this.batch && finishedBatch) break;
+            const batch = this.batch ?? this.nextBatch();
+            if (!batch) break;
+            this.batch = batch;
+            batch.members = batch.members.filter((member) => this.slots.isCurrent(member.build));
+            if (batch.members.length === 0) {
+                this.batch = null;
                 continue;
             }
-            work += job.units[job.next++]();
-            if (job.next === job.units.length) this.job = null;
+            work += batch.units[batch.next++](batch.members);
+            if (batch.next === batch.units.length) {
+                this.batch = null;
+                finishedBatch = true;
+            }
         }
         this.restoreState();
     }
@@ -263,74 +287,122 @@ export class HaloAtlas {
         gl.activeTexture(gl.TEXTURE0 + HALO_IMAGE_TEXTURE_UNIT);
         gl.bindTexture(gl.TEXTURE_2D, this.haloTarget);
         gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, from.x, from.y, from.w, from.h);
-        return from.w * from.h + PASS_WORK + this.storeHaloImage(to);
+        return from.w * from.h + PASS_WORK + this.storeHaloImages([{ rect: to, x: 0, y: 0 }]);
     }
 
-    private nextJob(): Job | null {
-        const build = this.slots.nextBuild();
-        if (!build) return null;
-        const { layout, silhouette, steps, region } = build;
-        const job: Job = { build, units: [], next: 0 };
-        job.units.push(() => this.drawSilhouette(region, layout, silhouette));
-        for (const step of steps) {
+    private nextBatch(): Batch | null {
+        const first = this.slots.nextBuild();
+        if (!first) return null;
+        const { steps, layout } = first;
+        const kernels = steps.map((step) => {
             const kernel = gaussianKernel(step.sigma, layout.texelsPerUnit);
             if (kernel.length > MAX_BLUR_TAPS) throw new Error(`Blur of σ ${step.sigma} needs ${kernel.length} taps`);
-            const rows = Math.max(ATLAS_GUTTER, Math.floor(MAX_BLUR_BAND_FETCHES / (region.w * kernel.length)));
-            for (let y = 0; y < region.h; y += rows) {
-                job.units.push(() => this.blur('x', region, kernel, step, y, Math.min(region.h, y + rows)));
+            return kernel;
+        });
+        const fetchesPerTexel = 3 + kernels.reduce((sum, kernel) => sum + 2 * kernel.length, 0);
+        const members: Member[] = [];
+        const shelf: Shelf = { x: 0, y: 0, h: 0 };
+        let fetches = 0;
+        for (let build: HaloBuild | null = first; build; build = this.slots.nextBuild(first.want.state)) {
+            const cost = build.region.w * build.region.h * fetchesPerTexel;
+            const at = this.place(shelf, build.region);
+            if (members.length > 0 && (!at || fetches + cost > BATCH_FETCHES)) {
+                this.slots.requeue(build.groupId);
+                break;
             }
-            for (let y = 0; y < region.h; y += rows) {
-                job.units.push(() => this.blur('y', region, kernel, step, y, Math.min(region.h, y + rows)));
-            }
+            members.push({ build, ...(at ?? { x: 0, y: 0 }) });
+            fetches += cost;
         }
-        job.units.push(() => {
-            const work = this.storeHaloImage(region);
-            this.slots.commit(build);
+
+        const units: Batch['units'] = [(current) => this.drawSilhouettes(current)];
+        const extent = { w: 0, h: 0 };
+        for (const { build, x, y } of members) {
+            extent.w = Math.max(extent.w, x + build.region.w);
+            extent.h = Math.max(extent.h, y + build.region.h);
+        }
+        steps.forEach((step, i) => {
+            const kernel = kernels[i]!;
+            const rows = Math.max(ATLAS_GUTTER, Math.floor(MAX_BLUR_BAND_FETCHES / (extent.w * kernel.length)));
+            for (const axis of ['x', 'y'] as const) {
+                for (let y = 0; y < extent.h; y += rows) {
+                    const band = { y0: y, y1: Math.min(extent.h, y + rows) };
+                    units.push((current) => this.blur(axis, current, kernel, step, band));
+                }
+            }
+        });
+        units.push((current) => {
+            const work = this.storeHaloImages(current.map(({ build, x, y }) => ({ rect: build.region, x, y })));
+            for (const { build } of current) this.slots.commit(build);
             return work;
         });
-        return job;
+        return { members, units, next: 0 };
     }
 
-    private drawSilhouette(size: SlotSize, layout: HaloLayout, silhouette: HaloSilhouette): number {
+    private place(shelf: Shelf, size: SlotSize): { x: number; y: number } | null {
+        if (shelf.x + size.w > this.scratch.w) {
+            shelf.x = 0;
+            shelf.y += shelf.h;
+            shelf.h = 0;
+        }
+        if (shelf.x + size.w > this.scratch.w || shelf.y + size.h > this.scratch.h) return null;
+        const at = { x: shelf.x, y: shelf.y };
+        shelf.x += size.w;
+        shelf.h = Math.max(shelf.h, size.h);
+        return at;
+    }
+
+    private drawSilhouettes(members: readonly Member[]): number {
         const gl = this.gl;
         const { su } = this.programs;
-        gl.enable(gl.SCISSOR_TEST);
-        gl.viewport(0, 0, size.w, size.h);
-        gl.scissor(0, 0, size.w, size.h);
+        gl.disable(gl.SCISSOR_TEST);
         gl.clearColor(0, 0, 0, 0);
         gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo.halo);
         gl.clear(gl.COLOR_BUFFER_BIT);
         gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo.silhouette);
         gl.clear(gl.COLOR_BUFFER_BIT);
+
+        const indices = new Uint32Array(members.reduce((sum, { build }) => sum + build.silhouette.indices.length, 0));
+        const offsets: number[] = [];
+        let at = 0;
+        for (const { build } of members) {
+            offsets.push(at);
+            indices.set(build.silhouette.indices, at);
+            at += build.silhouette.indices.length;
+        }
         gl.useProgram(this.programs.silhouette);
-        gl.uniform1i(su.refSlot, silhouette.refSlot);
-        gl.uniform2f(su.origin, layout.originX, layout.originY);
-        gl.uniform1f(su.texelsPerUnit, layout.texelsPerUnit);
-        gl.uniform2f(su.size, size.w, size.h);
+        gl.enable(gl.SCISSOR_TEST);
         gl.enable(gl.BLEND);
         gl.blendEquation(gl.MAX);
         gl.bindVertexArray(this.silhouetteVao);
-        gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, silhouette.indices, gl.STREAM_DRAW);
-        gl.drawElements(gl.TRIANGLES, silhouette.indices.length, gl.UNSIGNED_INT, 0);
+        gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STREAM_DRAW);
+        let work = PASS_WORK + indices.length;
+        members.forEach(({ build, x, y }, i) => {
+            const { region, layout, silhouette } = build;
+            gl.viewport(x, y, region.w, region.h);
+            gl.scissor(x, y, region.w, region.h);
+            gl.uniform1i(su.refSlot, silhouette.refSlot);
+            gl.uniform2f(su.origin, layout.originX, layout.originY);
+            gl.uniform1f(su.texelsPerUnit, layout.texelsPerUnit);
+            gl.uniform2f(su.size, region.w, region.h);
+            gl.drawElements(gl.TRIANGLES, silhouette.indices.length, gl.UNSIGNED_INT, offsets[i]! * Uint32Array.BYTES_PER_ELEMENT);
+            work += region.w * region.h;
+        });
         gl.blendEquation(gl.FUNC_ADD);
-        return size.w * size.h + silhouette.indices.length + PASS_WORK;
+        return work;
     }
 
-    private blur(axis: 'x' | 'y', size: SlotSize, kernel: Float32Array, step: HaloStep, y0: number, y1: number): number {
+    private blur(axis: 'x' | 'y', members: readonly Member[], kernel: Float32Array, step: HaloStep, band: { y0: number; y1: number }): number {
         const gl = this.gl;
-        const x = axis === 'x';
-        const u = x ? this.programs.bx : this.programs.by;
-        gl.bindFramebuffer(gl.FRAMEBUFFER, x ? this.fbo.blur : this.fbo.halo);
+        const isX = axis === 'x';
+        const u = isX ? this.programs.bx : this.programs.by;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, isX ? this.fbo.blur : this.fbo.halo);
         gl.enable(gl.SCISSOR_TEST);
-        gl.viewport(0, 0, size.w, size.h);
-        gl.scissor(0, y0, size.w, y1 - y0);
-        gl.useProgram(x ? this.programs.blurX : this.programs.blurY);
+        gl.useProgram(isX ? this.programs.blurX : this.programs.blurY);
         this.weights.fill(0);
         this.weights.set(kernel);
         gl.uniform1fv(u.weights, this.weights);
         gl.uniform1i(u.radius, (kernel.length - 1) / 2);
-        gl.uniform2i(u.size, size.w, size.h);
-        if (x) {
+        if (isX) {
             gl.disable(gl.BLEND);
         } else {
             const [r, g, b] = step.color;
@@ -339,34 +411,58 @@ export class HaloAtlas {
             gl.blendFunc(gl.ONE_MINUS_DST_ALPHA, gl.ONE);
         }
         gl.bindVertexArray(this.passVao);
-        gl.drawArrays(gl.TRIANGLES, 0, 3);
-        return size.w * (y1 - y0) * kernel.length + PASS_WORK;
+        let work = PASS_WORK;
+        for (const { build, x, y } of members) {
+            const { region } = build;
+            const y0 = Math.max(band.y0, y);
+            const y1 = Math.min(band.y1, y + region.h);
+            if (y1 <= y0) continue;
+            gl.viewport(x, y, region.w, region.h);
+            gl.scissor(x, y0, region.w, y1 - y0);
+            gl.uniform2i(u.size, region.w, region.h);
+            gl.uniform2i(u.regionOrigin, x, y);
+            gl.drawArrays(gl.TRIANGLES, 0, 3);
+            work += region.w * (y1 - y0) * kernel.length;
+        }
+        return work;
     }
 
-    private storeHaloImage(rect: AtlasRect): number {
+    /** `x`, `y`: where each image sits in the scratch halo target. */
+    private storeHaloImages(images: readonly { rect: AtlasRect; x: number; y: number }[]): number {
         const gl = this.gl;
         gl.disable(gl.SCISSOR_TEST);
         gl.disable(gl.BLEND);
         gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.fbo.halo);
         gl.activeTexture(gl.TEXTURE0 + HALO_TEXTURE_UNIT);
         gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.atlas);
-        gl.copyTexSubImage3D(gl.TEXTURE_2D_ARRAY, 0, rect.x, rect.y, rect.layer, 0, 0, rect.w, rect.h);
+        let work = 0;
+        for (const { rect, x, y } of images) {
+            gl.copyTexSubImage3D(gl.TEXTURE_2D_ARRAY, 0, rect.x, rect.y, rect.layer, x, y, rect.w, rect.h);
+            work += 2 * rect.w * rect.h;
+        }
         gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
 
         const { mu } = this.programs;
         gl.useProgram(this.programs.mip);
         gl.bindVertexArray(this.passVao);
         gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo.atlas);
-        for (let level = 1; level < ATLAS_LEVELS; level++) {
-            gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, this.atlas, level, rect.layer);
-            const x = rect.x >> level;
-            const y = rect.y >> level;
-            gl.viewport(x, y, rect.w >> level, rect.h >> level);
-            gl.uniform1i(mu.factor, 1 << level);
-            gl.uniform2i(mu.regionOrigin, x, y);
-            gl.drawArrays(gl.TRIANGLES, 0, 3);
+        for (const layer of new Set(images.map(({ rect }) => rect.layer))) {
+            for (let level = 1; level < ATLAS_LEVELS; level++) {
+                gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, this.atlas, level, layer);
+                gl.uniform1i(mu.factor, 1 << level);
+                for (const { rect, x, y } of images) {
+                    if (rect.layer !== layer) continue;
+                    const rx = rect.x >> level;
+                    const ry = rect.y >> level;
+                    gl.viewport(rx, ry, rect.w >> level, rect.h >> level);
+                    gl.uniform2i(mu.regionOrigin, rx, ry);
+                    gl.uniform2i(mu.sourceOrigin, x, y);
+                    gl.drawArrays(gl.TRIANGLES, 0, 3);
+                }
+                work += PASS_WORK;
+            }
         }
-        return 2 * rect.w * rect.h + ATLAS_LEVELS * PASS_WORK;
+        return work;
     }
 
     private restoreState(): void {
