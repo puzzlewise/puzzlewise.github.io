@@ -247,6 +247,18 @@ describe('WebGlRenderer', () => {
             }
             return out;
         };
+        /** Destination byte offset and floats of every halo quad written to the vertex buffer, in order. */
+        const quadWrites = (calls: Call[]): { offset: number; data: number[] }[] => {
+            const out: { offset: number; data: number[] }[] = [];
+            let staging: Float32Array | null = null;
+            for (const call of calls) {
+                if (call.name === 'bufferData' && call.args[1] instanceof Float32Array) staging = call.args[1];
+                if (call.name !== 'copyBufferSubData' || !staging) continue;
+                const [, , readOffset, writeOffset, size] = call.args as number[];
+                out.push({ offset: writeOffset, data: Array.from(staging.subarray(readOffset / 4, (readOffset + size) / 4)) });
+            }
+            return out;
+        };
         const HALO_VERTICES = 4 * (2 * 2 + 16);
         /** Halo quads with area among those in the last index upload, for a two-piece game. */
         const drawnHalos = (calls: Call[]): number => {
@@ -254,8 +266,8 @@ describe('WebGlRenderer', () => {
             const slots = new Set(Array.from(indices).filter((index) => index < HALO_VERTICES).map((index) => Math.floor(index / 4)));
             return [...slots].filter((slot) => {
                 const offset = slot * 4 * MAIN_VERTEX_FLOATS * 4;
-                const upload = calls.findLast((c) => c.name === 'bufferSubData' && c.args[1] === offset);
-                return !!upload && Array.from(upload.args[2] as Float32Array).some((v) => v !== 0 && v !== KIND_HALO);
+                const write = quadWrites(calls).findLast((w) => w.offset === offset);
+                return !!write && write.data.some((v) => v !== 0 && v !== KIND_HALO);
             }).length;
         };
         const mergedPair = (): PieceGroup => ({
@@ -275,6 +287,22 @@ describe('WebGlRenderer', () => {
             debugPieces: false,
             matelessEdges: false,
         };
+
+        test('halo quads reach the vertex buffer by GPU copy, never by bufferSubData', () => {
+            const { host, fake, renderer } = setup();
+            renderer.renderState(twoPieceGame());
+            renderer.setGroupSelected(1, true);
+            runUntilIdle(host);
+
+            expect(fake.calls.filter((c) => c.name === 'bufferSubData')).toEqual([]);
+            const writes = quadWrites(fake.calls);
+            expect(writes.length).toBeGreaterThan(0);
+            for (const { offset, data } of writes) {
+                expect(offset % (4 * MAIN_VERTEX_FLOATS * 4)).toBe(0);
+                expect(data).toHaveLength(4 * MAIN_VERTEX_FLOATS);
+            }
+            expect(writes.some(({ data }) => data.some((v) => v !== 0 && v !== KIND_HALO))).toBe(true);
+        });
 
         test('selecting a group builds its glow in animation frames, then frames stop', () => {
             const { host, fake, renderer } = setup();
@@ -307,8 +335,7 @@ describe('WebGlRenderer', () => {
 
             const quad = (at: number) => {
                 const offset = Math.floor(last[at] / 4) * 4 * MAIN_VERTEX_FLOATS * 4;
-                const upload = fake.calls.filter((c) => c.name === 'bufferSubData' && c.args[1] === offset).at(-1)!;
-                return Array.from(upload.args[2] as Float32Array);
+                return quadWrites(fake.calls).findLast((w) => w.offset === offset)!.data;
             };
             expect(quad(0).every((v) => v === 0 || v === KIND_HALO)).toBe(true);
             expect(quad(second).some((v) => v !== 0 && v !== KIND_HALO)).toBe(true);
@@ -616,7 +643,7 @@ describe('WebGlRenderer', () => {
 
             const after = fake.calls.slice(before);
             expect(withMainVao(fake.calls, 'bufferData')).toHaveLength(indexUploads);
-            const quads = after.filter((c) => c.name === 'bufferSubData').map((c) => c.args[1]);
+            const quads = quadWrites(after).map((w) => w.offset);
             expect(new Set(quads).size).toBe(1);
             expect(after.filter((c) => c.name === 'copyTexSubImage3D')).toHaveLength(1);
         });
@@ -685,7 +712,7 @@ describe('WebGlRenderer', () => {
             const after = fake.calls.slice(start);
             expect(after.some((c) => c.name === 'deleteTexture' && c.args[0] === old.texture)).toBe(true);
             expect(after.filter((c) => c.name === 'copyTexSubImage3D')).toHaveLength(0);
-            const quads = after.filter((c) => c.name === 'bufferSubData').map((c) => Array.from(c.args[2] as Float32Array));
+            const quads = quadWrites(after).map((w) => w.data);
             expect(quads.length).toBeGreaterThan(0);
             for (const quad of quads) expect(quad.every((v) => v === 0 || v === KIND_HALO)).toBe(true);
             expect(host.pendingFrames()).toBe(0);
@@ -774,8 +801,13 @@ describe('WebGlRenderer', () => {
         const runUntilIdle = (host: FakeFrameHost) => {
             for (let i = 0; i < 50 && host.pendingFrames() > 0; i++) host.runFrame();
         };
-        const lastUpload = <T extends Float32Array | Uint32Array>(calls: Call[], type: new () => T): T =>
-            calls.findLast((c) => c.name === 'bufferData' && c.args[1] instanceof type)!.args[1] as T;
+        /** The last upload of that type, skipping halo staging uploads (the ones whose copies follow). */
+        const lastUpload = <T extends Float32Array | Uint32Array>(calls: Call[], type: new () => T): T => {
+            const isStaging = (at: number): boolean =>
+                calls.slice(at + 1).find((c) => c.name === 'bufferData' || c.name === 'copyBufferSubData')?.name === 'copyBufferSubData';
+            const at = calls.findLastIndex((c, i) => c.name === 'bufferData' && c.args[1] instanceof type && !isStaging(i));
+            return calls[at]!.args[1] as T;
+        };
         const drawnKinds = (calls: Call[]): Set<number> => {
             const vertices = lastUpload(calls, Float32Array);
             const indices = lastUpload(calls, Uint32Array);

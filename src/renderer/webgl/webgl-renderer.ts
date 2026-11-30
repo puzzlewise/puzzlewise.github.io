@@ -113,6 +113,7 @@ interface GlResources {
     vao: WebGLVertexArrayObject;
     vertexBuffer: WebGLBuffer;
     indexBuffer: WebGLBuffer;
+    haloStagingBuffer: WebGLBuffer;
     photoTexture: WebGLTexture;
     emptyHaloTexture: WebGLTexture;
     transformTexture: WebGLTexture | null;
@@ -456,6 +457,7 @@ export class WebGlRenderer implements Renderer {
         const vao = gl.createVertexArray();
         const vertexBuffer = gl.createBuffer();
         const indexBuffer = gl.createBuffer();
+        const haloStagingBuffer = gl.createBuffer();
         gl.bindVertexArray(vao);
         gl.bindBuffer(gl.ARRAY_BUFFER, vertexBuffer);
         for (const { location, size, offset } of Object.values(MAIN_ATTRIBUTES)) {
@@ -483,6 +485,7 @@ export class WebGlRenderer implements Renderer {
             vao,
             vertexBuffer,
             indexBuffer,
+            haloStagingBuffer,
             photoTexture,
             emptyHaloTexture,
             transformTexture: null,
@@ -527,6 +530,7 @@ export class WebGlRenderer implements Renderer {
         gl.deleteVertexArray(res.vao);
         gl.deleteBuffer(res.vertexBuffer);
         gl.deleteBuffer(res.indexBuffer);
+        gl.deleteBuffer(res.haloStagingBuffer);
         gl.deleteTexture(res.photoTexture);
         gl.deleteTexture(res.emptyHaloTexture);
         if (res.transformTexture) gl.deleteTexture(res.transformTexture);
@@ -625,12 +629,28 @@ export class WebGlRenderer implements Renderer {
         const changed = atlas.slots.takeChangedSlots();
         if (changed.length === 0) return;
         const { store } = game;
-        gl.bindBuffer(gl.ARRAY_BUFFER, res.vertexBuffer);
-        for (const index of changed) {
+        const quads = changed.map((index) => {
             store.writeHalo(index, atlas.slots.quad(index));
-            const vertices = store.haloVertices(index);
-            gl.bufferSubData(gl.ARRAY_BUFFER, vertices.byteOffset, vertices);
-        }
+            return store.haloVertices(index);
+        });
+        const staging = new Float32Array(quads.reduce((length, quad) => length + quad.length, 0));
+        let at = 0;
+        const from = quads.map((quad) => {
+            const offset = at;
+            staging.set(quad, offset);
+            at += quad.length;
+            return offset * Float32Array.BYTES_PER_ELEMENT;
+        });
+        // CPU writes into the in-use vertex buffer stall or copy it whole under ANGLE/Metal
+        // (iPad, #753); a GPU copy is ordered with the draws.
+        gl.bindBuffer(gl.COPY_READ_BUFFER, res.haloStagingBuffer);
+        gl.bufferData(gl.COPY_READ_BUFFER, staging, gl.STREAM_DRAW);
+        gl.bindBuffer(gl.COPY_WRITE_BUFFER, res.vertexBuffer);
+        quads.forEach((quad, i) => {
+            gl.copyBufferSubData(gl.COPY_READ_BUFFER, gl.COPY_WRITE_BUFFER, from[i]!, quad.byteOffset, quad.byteLength);
+        });
+        gl.bindBuffer(gl.COPY_READ_BUFFER, null);
+        gl.bindBuffer(gl.COPY_WRITE_BUFFER, null);
         this.dirty.frame = true;
     }
 
