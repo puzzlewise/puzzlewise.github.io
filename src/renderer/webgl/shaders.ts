@@ -377,6 +377,7 @@ export const PASS_UNIFORMS = {
     color: 'u_color',
     factor: 'u_factor',
     regionOrigin: 'u_regionOrigin',
+    sourceOrigin: 'u_sourceOrigin',
 } as const;
 
 const pu = PASS_UNIFORMS;
@@ -408,17 +409,19 @@ uniform sampler2D ${pu.halo};
 uniform ivec2 ${pu.size};
 uniform float ${pu.weights}[${MAX_BLUR_TAPS}];
 uniform int ${pu.radius};
+uniform ivec2 ${pu.regionOrigin};
 
 out vec4 fragColor;
 
 float alphaAt(ivec2 p) {
     if (p.x < 0 || p.x >= ${pu.size}.x) return 0.0;
-    float s = texelFetch(${pu.silhouette}, p, 0).r;
-    return s + texelFetch(${pu.halo}, p, 0).a * (1.0 - s);
+    ivec2 at = p + ${pu.regionOrigin};
+    float s = texelFetch(${pu.silhouette}, at, 0).r;
+    return s + texelFetch(${pu.halo}, at, 0).a * (1.0 - s);
 }
 
 void main() {
-    ivec2 p = ivec2(gl_FragCoord.xy);
+    ivec2 p = ivec2(gl_FragCoord.xy) - ${pu.regionOrigin};
     ${blurLoop(`sum += ${pu.weights}[i] * alphaAt(p + ivec2(i - ${pu.radius}, 0));`)}
     fragColor = vec4(sum);
 }
@@ -434,16 +437,17 @@ uniform ivec2 ${pu.size};
 uniform float ${pu.weights}[${MAX_BLUR_TAPS}];
 uniform int ${pu.radius};
 uniform vec4 ${pu.color};
+uniform ivec2 ${pu.regionOrigin};
 
 out vec4 fragColor;
 
 float alphaAt(ivec2 p) {
     if (p.y < 0 || p.y >= ${pu.size}.y) return 0.0;
-    return texelFetch(${pu.source}, p, 0).r;
+    return texelFetch(${pu.source}, p + ${pu.regionOrigin}, 0).r;
 }
 
 void main() {
-    ivec2 p = ivec2(gl_FragCoord.xy);
+    ivec2 p = ivec2(gl_FragCoord.xy) - ${pu.regionOrigin};
     ${blurLoop(`sum += ${pu.weights}[i] * alphaAt(p + ivec2(0, i - ${pu.radius}));`)}
     fragColor = ${pu.color} * sum;
 }
@@ -456,11 +460,12 @@ precision highp int;
 uniform sampler2D ${pu.source};
 uniform int ${pu.factor};
 uniform ivec2 ${pu.regionOrigin};
+uniform ivec2 ${pu.sourceOrigin};
 
 out vec4 fragColor;
 
 void main() {
-    ivec2 base = (ivec2(gl_FragCoord.xy) - ${pu.regionOrigin}) * ${pu.factor};
+    ivec2 base = (ivec2(gl_FragCoord.xy) - ${pu.regionOrigin}) * ${pu.factor} + ${pu.sourceOrigin};
     vec4 sum = vec4(0.0);
     for (int y = 0; y < ${pu.factor}; y++) {
         for (int x = 0; x < ${pu.factor}; x++) sum += texelFetch(${pu.source}, base + ivec2(x, y), 0);
