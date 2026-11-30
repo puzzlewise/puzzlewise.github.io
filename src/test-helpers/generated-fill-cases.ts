@@ -15,7 +15,7 @@ import { registerTabGenerator } from '../puzzle/topology/generator-registry.js';
 import { tracedTabGenerator } from '../puzzle/topology/traced-tab-generator.js';
 import { CURRENT_TRACE_SET_VERSION } from '../puzzle/composable/traces/trace-set-version.js';
 import { JITTER_MAX, SINE_AMPLITUDE_MAX, SINE_FREQUENCY_MAX } from '../ui/new-game-dialog.js';
-import { composableSliderToGeneratorConfig, type ComposableSliderPreference } from '../game/composable-config.js';
+import { composableGeneratorConfigForNewGame, type ComposableSliderPreference } from '../game/composable-config.js';
 import { runGeneration, type GenerationRequest } from '../game/generation-core.js';
 import type { CutStyle } from '../game/cut-styles.js';
 import { PUZZLE_SIZE_OPTIONS } from '../game/puzzle-sizes.js';
@@ -28,7 +28,7 @@ type Style = Omit<GenerationRequest, 'gridSize' | 'imageSize' | 'seed' | 'tabDeb
 const V = CURRENT_TRACE_SET_VERSION;
 
 function composable(slider: Partial<ComposableSliderPreference>, traceSetVersion?: number): Style & { cutStyle: 'composable' } {
-    const config = composableSliderToGeneratorConfig({
+    const config = composableGeneratorConfigForNewGame({
         baseCut: 'sine',
         horizontalAmplitude: SINE_AMPLITUDE_MAX,
         horizontalFrequency: SINE_FREQUENCY_MAX,
@@ -93,11 +93,12 @@ export const CASES = {
         'sine classic tabs': { style: composable({}), images: [LANDSCAPE, PHONE], seeds: ONE_SEED },
         'sine no tabs': { style: composable({ tabGenerator: 'none' }), images: [LANDSCAPE, PHONE], seeds: ONE_SEED },
         'sine classic tabs borderless': { style: composable({ borderless: true }), images: [LANDSCAPE, PHONE], seeds: ONE_SEED },
-        'sine traced tabs': { style: composable({ tabGenerator: 'traced' }), images: [PANORAMA, PHONE, TALL], seeds: SINE_TRACED_SEEDS },
-        'sine traced tabs borderless': { style: composable({ tabGenerator: 'traced', borderless: true }), images: [PANORAMA, PHONE, TALL], seeds: SINE_TRACED_SEEDS },
+        'sine traced tabs': { style: composable({ tabGenerator: 'traced' }, 1), images: [PANORAMA, PHONE, TALL], seeds: SINE_TRACED_SEEDS },
+        'sine traced tabs borderless': { style: composable({ tabGenerator: 'traced', borderless: true }, 1), images: [PANORAMA, PHONE, TALL], seeds: SINE_TRACED_SEEDS },
         'sine traced tabs v2': { style: composable({ tabGenerator: 'traced' }, 2), images: [PANORAMA, PHONE, TALL], seeds: SINE_TRACED_SEEDS },
         'sine traced tabs v2 borderless': { style: composable({ tabGenerator: 'traced', borderless: true }, 2), images: [PANORAMA, PHONE, TALL], seeds: SINE_TRACED_SEEDS },
-        'triangular traced tabs': { style: composable({ baseCut: 'triangular', tabGenerator: 'traced' }), images: [LANDSCAPE, PHONE], seeds: ONE_SEED },
+        'triangular traced tabs': { style: composable({ baseCut: 'triangular', tabGenerator: 'traced' }, 1), images: [LANDSCAPE, PHONE], seeds: ONE_SEED },
+        'triangular traced tabs v2': { style: composable({ baseCut: 'triangular', tabGenerator: 'traced' }, 2), images: [LANDSCAPE, PHONE], seeds: ONE_SEED },
         'triangular smooth classic tabs': { style: composable({ baseCut: 'triangular', smooth: true }), images: [LANDSCAPE, PHONE], seeds: ONE_SEED },
     },
 } satisfies { [S in CutStyle]: Record<string, Case<S>> };

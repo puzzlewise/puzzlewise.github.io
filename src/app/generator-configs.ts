@@ -1,9 +1,3 @@
-/**
- * Asymmetric by style: Wavy and Triangles always get their trace-set version;
- * Classic unless the legacy cut is forced; Composable never (not a trace
- * consumer); Fractal passes through regardless of cutStyle.
- */
-
 import type { CutStyle } from '../game/cut-styles.js';
 import type { FractalDialogConfig, WavyDialogConfig } from '../ui/index.js';
 import { CURRENT_TRACE_SET_VERSION } from '../puzzle/composable/traces/trace-set-version.js';

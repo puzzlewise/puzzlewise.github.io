@@ -203,9 +203,9 @@ function clampSineConfig(cf: NonNullable<SharePayload['cf']>): void {
 }
 
 /**
- * Bound a decoded trace-set version. Non-number/sub-1 → undefined (classic
- * tabs, matching pre-versioning links); a version newer than this client knows
- * clamps down to the newest it can reproduce, so a forward-link still plays.
+ * Bound a decoded trace-set version. Non-number/sub-1 → undefined; a version
+ * newer than this client knows clamps down to the newest it can reproduce, so
+ * a forward-link still plays.
  */
 function clampTraceSetVersion(tv: unknown): number | undefined {
     const v = normalizeTraceSetVersion(tv);
@@ -231,6 +231,14 @@ export function decodePayload(encoded: string): SharePayload | null {
         // to bg: 'sine' above, so this covers them too.
         if (translated.c === 'composable' && translated.cf) {
             clampSineConfig(translated.cf);
+            if ('traceSetVersion' in translated.cf.tgc) {
+                const clamped = clampTraceSetVersion(translated.cf.tgc.traceSetVersion);
+                if (clamped === undefined) {
+                    delete translated.cf.tgc.traceSetVersion;
+                } else {
+                    translated.cf.tgc.traceSetVersion = clamped;
+                }
+            }
         }
         if (translated.c === 'wavy' && translated.wf) {
             const clamped = clampTraceSetVersion(translated.wf.tv);

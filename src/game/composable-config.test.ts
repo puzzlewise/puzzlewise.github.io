@@ -7,8 +7,9 @@ import {
     COMPOSABLE_CONFIG_KEY,
     saveComposableConfigPreference,
     loadComposableConfigPreference,
-    composableSliderToGeneratorConfig,
+    composableGeneratorConfigForNewGame,
 } from './composable-config.js';
+import { CURRENT_TRACE_SET_VERSION } from '../puzzle/composable/traces/trace-set-version.js';
 
 describe('saveComposableConfigPreference / loadComposableConfigPreference', () => {
     beforeEach(() => {
@@ -183,7 +184,7 @@ describe('composable base-cut + jitter', () => {
     });
 
     it('translates a sine slider config to a sine generator config', () => {
-        const cfg = composableSliderToGeneratorConfig({
+        const cfg = composableGeneratorConfigForNewGame({
             baseCut: 'sine',
             horizontalAmplitude: 0.2,
             horizontalFrequency: 3,
@@ -204,7 +205,7 @@ describe('composable base-cut + jitter', () => {
     });
 
     it('translates a triangular slider config to a triangular generator config', () => {
-        const cfg = composableSliderToGeneratorConfig({
+        const cfg = composableGeneratorConfigForNewGame({
             baseCut: 'triangular',
             horizontalAmplitude: 0.2,
             horizontalFrequency: 3,
@@ -219,9 +220,18 @@ describe('composable base-cut + jitter', () => {
             baseCutGenerator: 'triangular',
             baseCutConfig: { jitter: 0.3, smooth: false },
             tabGenerator: 'traced',
-            tabConfig: {},
+            tabConfig: { traceSetVersion: CURRENT_TRACE_SET_VERSION },
             borderless: false,
         });
+    });
+
+    it('stamps the current trace-set version on sine traced tabs', () => {
+        const cfg = composableGeneratorConfigForNewGame({
+            baseCut: 'sine', horizontalAmplitude: 0.15, horizontalFrequency: 1.5,
+            verticalAmplitude: 0.15, verticalFrequency: 1.5, tabGenerator: 'traced',
+            borderless: false, jitter: 0.3, smooth: false,
+        });
+        expect(cfg.tabConfig).toEqual({ traceSetVersion: CURRENT_TRACE_SET_VERSION });
     });
 
     it('defaults smooth to false for legacy saved configs', () => {
@@ -243,7 +253,7 @@ describe('composable base-cut + jitter', () => {
     });
 
     it('passes smooth into the triangular generator config', () => {
-        const cfg = composableSliderToGeneratorConfig({
+        const cfg = composableGeneratorConfigForNewGame({
             baseCut: 'triangular', horizontalAmplitude: 0.15, horizontalFrequency: 1.5,
             verticalAmplitude: 0.15, verticalFrequency: 1.5, tabGenerator: 'classic',
             borderless: false, jitter: 0.3, smooth: true,
