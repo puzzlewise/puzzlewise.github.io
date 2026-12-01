@@ -147,6 +147,14 @@ describe('weldSeams', () => {
         expect(weldedAt(welded, meshes[0], { x: 100, y: 50 })).toEqual([100, 50]);
     });
 
+    test('neither hangs nor welds on huge or non-finite coordinates', () => {
+        const values = [1e20, 0, Infinity, 5, NaN, 1, -1e300, 2];
+        const pieces = [0, 1].map((id) => makePiece({ id }));
+        const meshes = pieces.map((piece) => ({ pieceId: piece.id, fillVertices: Float32Array.from(values) }) as unknown as PieceMesh);
+        const welded = weldSeams(pieces, meshes);
+        for (const id of [0, 1]) expect(Array.from(welded.get(id)!)).toEqual(Array.from(Float32Array.from(values)));
+    });
+
     test('never welds two vertices of the same piece', () => {
         const piece = quad(0, { x: 0, y: 0 }, SQUARE, { 1: [9, 93] }, { 1: [{ x: 100, y: 50 }, { x: 100, y: 50.01 }] });
         const meshes = meshesOf([piece]);
