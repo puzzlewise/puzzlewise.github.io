@@ -43,7 +43,7 @@ type ClipTailKey = 'startClipTail' | 'endClipTail' | 'bothClipTails';
 
 const NO_INDICES = new Uint32Array(0);
 
-/** Corners in the reference piece's frame (world units) and their atlas UVs. */
+/** Corners in the image frame (world units) and their atlas UVs. */
 export interface HaloQuad {
     refSlot: number;
     x0: number;
