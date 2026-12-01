@@ -47,6 +47,17 @@ export function cornerClip(
     return { record, reach };
 }
 
+export function shiftClipRecord(record: Float32Array, dx: number, dy: number): Float32Array {
+    const shifted = record.slice();
+    const shift = (texel: number): void => {
+        shifted[4 * texel] = record[4 * texel] + dx;
+        shifted[4 * texel + 1] = record[4 * texel + 1] + dy;
+    };
+    shift(0);
+    for (let texel = CLIP_HEADER_TEXELS; texel < record.length / 4; texel++) shift(texel);
+    return shifted;
+}
+
 /**
  * The CPU twin of the stroke fragment shader's `outsideCorner`: whether (x, y) lies in one of
  * the regions outside the piece that `inner-tails.ts` cuts away, evaluated at `extent`.
