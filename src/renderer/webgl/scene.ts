@@ -17,6 +17,9 @@ export const TRANSFORM_TX = 2;
 export const TRANSFORM_TY = 3;
 export const TRANSFORM_GROUP_SLOT = 4;
 
+/** World units; a piece further than this from its home position relative to the group's first piece keeps its own transform. */
+export const HOME_ALIGN_EPSILON = 1e-3;
+
 interface GroupSnapshot {
     x: number;
     y: number;
@@ -53,6 +56,7 @@ function sameLayout(layout: GroupSnapshot['layout'], pieces: PieceGroup['pieces'
 export class Scene {
     private readonly meshes = new Map<number, PieceMesh>();
     private readonly slotByPiece = new Map<number, number>();
+    private readonly imageOffsets = new Map<number, Point>();
     private readonly edgeOwners = new Map<number, { pieceId: number; matePieceId: number }>();
     private readonly groups = new Map<number, GroupSnapshot>();
     private readonly pieceGroup = new Map<number, number>();
@@ -68,6 +72,7 @@ export class Scene {
         for (const mesh of meshes) this.meshes.set(mesh.pieceId, mesh);
         state.pieces.forEach((piece, slot) => {
             this.slotByPiece.set(piece.id, slot);
+            this.imageOffsets.set(piece.id, piece.imageOffset);
             for (const edge of piece.edges) {
                 this.edgeOwners.set(edge.id, { pieceId: piece.id, matePieceId: edge.matePieceId });
             }
@@ -202,6 +207,10 @@ export class Scene {
         return this.slotByPiece.get(pieceId);
     }
 
+    imageOffsetOf(pieceId: number): Point | undefined {
+        return this.imageOffsets.get(pieceId);
+    }
+
     isOuterEdge(edgeId: number): boolean {
         const owner = this.edgeOwners.get(edgeId);
         if (!owner || owner.matePieceId === -1) return owner !== undefined;
@@ -229,6 +238,8 @@ export class Scene {
         return this.transforms;
     }
 
+    // Vertices are in the image frame, so pieces of one group can share one transform; identical
+    // values on both sides of a seam are what keep it free of float32 cracks (#771).
     private rebuildTransforms(): void {
         this.order.forEach((groupId, groupSlot) => {
             const group = this.groups.get(groupId)!;
@@ -237,19 +248,26 @@ export class Scene {
             const rad = (rotation * Math.PI) / 180;
             const cos = Math.cos(rad);
             const sin = Math.sin(rad);
+            const translation = (cx: number, cy: number): [number, number] => {
+                if (!override) return [group.x + cx * cos - cy * sin, group.y + cx * sin + cy * cos];
+                const dx = cx - override.pivot.x;
+                const dy = cy - override.pivot.y;
+                return [override.anchor.x + dx * cos - dy * sin, override.anchor.y + dx * sin + dy * cos];
+            };
+            let ref: { cx: number; cy: number; tx: number; ty: number } | null = null;
             for (const { id: pieceId, x: ox, y: oy } of group.layout) {
                 const slot = this.slotByPiece.get(pieceId);
-                if (slot === undefined) continue;
+                const imageOffset = this.imageOffsets.get(pieceId);
+                if (slot === undefined || imageOffset === undefined) continue;
+                const cx = ox + imageOffset.x;
+                const cy = oy + imageOffset.y;
                 let tx: number;
                 let ty: number;
-                if (override) {
-                    const dx = ox - override.pivot.x;
-                    const dy = oy - override.pivot.y;
-                    tx = override.anchor.x + dx * cos - dy * sin;
-                    ty = override.anchor.y + dx * sin + dy * cos;
+                if (ref && Math.abs(cx - ref.cx) <= HOME_ALIGN_EPSILON && Math.abs(cy - ref.cy) <= HOME_ALIGN_EPSILON) {
+                    ({ tx, ty } = ref);
                 } else {
-                    tx = group.x + ox * cos - oy * sin;
-                    ty = group.y + ox * sin + oy * cos;
+                    [tx, ty] = translation(cx, cy);
+                    ref ??= { cx, cy, tx, ty };
                 }
                 const base = slot * TRANSFORM_STRIDE;
                 this.transforms[base + TRANSFORM_COS] = cos;

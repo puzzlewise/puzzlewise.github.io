@@ -35,6 +35,18 @@ function slot(t: Float32Array, i: number): number[] {
     return Array.from(t.slice(i * 8, i * 8 + 8));
 }
 
+function worldOfLocal(t: Float32Array, slotIndex: number, imageOffset: Point, p: Point): Point {
+    const [cos, sin, tx, ty] = slot(t, slotIndex);
+    const hx = p.x - imageOffset.x;
+    const hy = p.y - imageOffset.y;
+    return { x: cos * hx - sin * hy + tx, y: sin * hx + cos * hy + ty };
+}
+
+function expectPointClose(actual: Point, expected: Point): void {
+    expect(actual.x).toBeCloseTo(expected.x, 4);
+    expect(actual.y).toBeCloseTo(expected.y, 4);
+}
+
 function mergePair(state: GameState): void {
     const [target, moved] = [state.groupsById.get(10)!, state.groupsById.get(11)!];
     mergeGroups(state, {
@@ -48,24 +60,60 @@ function mergePair(state: GameState): void {
 
 describe('Scene', () => {
     test('piece transform maps local (0,0) to group.position + offset for rotation 0', () => {
-        const state = pairState();
-        state.groups[0].position = { x: 5, y: 7 };
+        const pieces = [makeRectPiece({ id: 0, col: 3 }), makeRectPiece({ id: 1, col: 5 })];
+        const state = makeGameState({
+            pieces,
+            groups: [group(10, [0], { x: 5, y: 7 }), group(11, [1], { x: 300, y: 0 })],
+        });
         state.groups[0].pieces.set(0, { x: 2, y: 3 });
         const t = makeScene(state).pieceTransforms();
-        expect(slot(t, 0)).toEqual([1, 0, 7, 10, 0, 0, 0, 0]);
-        expect(slot(t, 1)).toEqual([1, 0, 300, 0, 1, 0, 0, 0]);
+        expect(slot(t, 0).slice(0, 2)).toEqual([1, 0]);
+        expect(worldOfLocal(t, 0, pieces[0].imageOffset, { x: 0, y: 0 })).toEqual({ x: 7, y: 10 });
+        expect(worldOfLocal(t, 1, pieces[1].imageOffset, { x: 0, y: 0 })).toEqual({ x: 300, y: 0 });
+        expect(slot(t, 1)[4]).toBe(1);
     });
 
     test('rotation 90 rotates about the group origin', () => {
-        const state = pairState();
-        state.groups[0].position = { x: 10, y: 20 };
-        state.groups[0].rotation = 90;
+        const pieces = [makeRectPiece({ id: 0, col: 2 })];
+        const state = makeGameState({ pieces, groups: [group(10, [0], { x: 10, y: 20 }, 90)] });
         state.groups[0].pieces.set(0, { x: 4, y: 0 });
         const t = makeScene(state).pieceTransforms();
         expect(t[0]).toBeCloseTo(0, 5);
         expect(t[1]).toBeCloseTo(1, 5);
-        expect(t[2]).toBeCloseTo(10, 4);
-        expect(t[3]).toBeCloseTo(24, 4);
+        expectPointClose(worldOfLocal(t, 0, pieces[0].imageOffset, { x: 0, y: 0 }), { x: 10, y: 24 });
+        expectPointClose(worldOfLocal(t, 0, pieces[0].imageOffset, { x: 10, y: 0 }), { x: 10, y: 34 });
+    });
+
+    test('pieces of a home-aligned group share bit-identical transforms', () => {
+        const pieces = [0, 1, 2].map((id) => makeRectPiece({ id }));
+        const state = makeGameState({
+            pieces,
+            groups: [{
+                id: 10,
+                pieces: new Map([[0, { x: 0, y: 0 }], [1, { x: 100.0000000001, y: 0 }], [2, { x: 200, y: 0 }]]),
+                position: { x: 37.3, y: -12.9 },
+                rotation: 33,
+            }],
+        });
+        const scene = makeScene(state);
+        const shared = (): void => {
+            const t = scene.pieceTransforms();
+            expect(slot(t, 1).slice(0, 4)).toEqual(slot(t, 0).slice(0, 4));
+            expect(slot(t, 2).slice(0, 4)).toEqual(slot(t, 0).slice(0, 4));
+        };
+        shared();
+        scene.setRotationOverride(10, 50, { x: 10, y: 20 });
+        shared();
+    });
+
+    test('a piece whose offset is not home-relative keeps its own transform', () => {
+        const state = pairState();
+        mergePair(state);
+        const scene = makeScene(state);
+        const t = scene.pieceTransforms();
+        expect(slot(t, 1).slice(0, 4)).not.toEqual(slot(t, 0).slice(0, 4));
+        expectPointClose(worldOfLocal(t, 1, state.pieces[1].imageOffset, { x: 0, y: 0 }), { x: 100, y: 0 });
+        expectPointClose(worldOfLocal(t, 0, state.pieces[0].imageOffset, { x: 0, y: 0 }), { x: 0, y: 0 });
     });
 
     test('bringToFront moves the group last in orderedGroupIds', () => {
@@ -198,8 +246,8 @@ describe('Scene', () => {
         });
         const secondScene = makeScene(second);
         const t = secondScene.pieceTransforms();
-        expect(slot(t, 0).slice(2, 4)).toEqual([50, 60]);
-        expect(slot(t, 1).slice(2, 4)).toEqual([150, 60]);
+        expect(worldOfLocal(t, 0, second.pieces[0].imageOffset, { x: 0, y: 0 })).toEqual({ x: 50, y: 60 });
+        expect(worldOfLocal(t, 1, second.pieces[1].imageOffset, { x: 0, y: 0 })).toEqual({ x: 150, y: 60 });
         expect(secondScene.isOuterEdge(0)).toBe(true);
         expect(secondScene.isOuterEdge(1)).toBe(true);
         expect(secondScene.meshFor(0)!.bounds.maxX).toBe(200);
@@ -215,15 +263,16 @@ describe('Scene', () => {
         state.groups[0].position = { x: 100, y: 100 };
         const scene = makeScene(state);
         scene.setRotationOverride(10, 90, { x: 10, y: 0 });
+        const imageOffset = state.pieces[0].imageOffset;
         let t = scene.pieceTransforms();
         // Pivot world (110,100) stays fixed; local origin swings to (110,90).
         expect(t[1]).toBeCloseTo(1, 5);
-        expect(t[2]).toBeCloseTo(110, 4);
-        expect(t[3]).toBeCloseTo(90, 4);
+        expectPointClose(worldOfLocal(t, 0, imageOffset, { x: 0, y: 0 }), { x: 110, y: 90 });
+        expectPointClose(worldOfLocal(t, 0, imageOffset, { x: 10, y: 0 }), { x: 110, y: 100 });
         expect(scene.sync(state).transforms).toBe(true);
         scene.setRotationOverride(10, 0, null);
         t = scene.pieceTransforms();
-        expect(slot(t, 0).slice(0, 4)).toEqual([1, 0, 100, 100]);
+        expect(worldOfLocal(t, 0, imageOffset, { x: 0, y: 0 })).toEqual({ x: 100, y: 100 });
     });
 
     test('groupOfPiece follows a piece into the group that absorbs it', () => {
