@@ -23,7 +23,7 @@ export interface VertexAttribute {
 
 /**
  * Halo quads (kind 2) reuse the layout: `position` is a corner in the
- * reference piece's local frame, `slot` that piece's slot, `imagePosition`
+ * image frame, `slot` the reference piece's slot, `imagePosition`
  * the atlas UV and `normal.x` the atlas layer; `side` is 0.
  */
 export const MAIN_ATTRIBUTES = {
