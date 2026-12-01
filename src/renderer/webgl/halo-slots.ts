@@ -19,13 +19,13 @@ import type { HaloState, HaloStep } from './halo-recipe.js';
 
 export interface HaloGroupLayout {
     refPiece: number;
-    /** Union of the fill bounds in the reference piece's frame. */
+    /** Union of the fill bounds in the image frame. */
     fills: Bounds;
 }
 
 export interface HaloSilhouette {
     refSlot: number;
-    /** In the reference piece's frame, including the outline stroke when it is drawn. */
+    /** In the image frame, including the outline stroke when it is drawn. */
     bounds: Bounds;
     /** Fills plus outer strokes or fringes, into the shared vertex buffer. */
     indices: Uint32Array;
