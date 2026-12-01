@@ -15,6 +15,7 @@ import {
 } from './shaders.js';
 import { buildStrokeMesh, type StrokeMesh } from './stroke-mesh.js';
 import { straightCorner } from '../../test-helpers/stroke-corners.js';
+import { shiftClipRecord } from './corner-clip.js';
 
 function vertexCount(store: GeometryStore): number {
     return store.vertices().length / MAIN_VERTEX_FLOATS;
@@ -63,7 +64,7 @@ function twoPieces() {
 }
 
 describe('GeometryStore', () => {
-    test('fill vertices carry local position, image position, slot and the fill kind', () => {
+    test('fill vertices carry their image-frame position as both position and image position, with slot and the fill kind', () => {
         const { pieces, meshes } = twoPieces();
         const store = new GeometryStore(pieces, (id) => id);
         store.addFill(meshes[1]);
@@ -74,13 +75,25 @@ describe('GeometryStore', () => {
             const x = mesh.fillVertices[2 * i];
             const y = mesh.fillVertices[2 * i + 1];
             expect(vertex(store, i)).toEqual({
-                position: [x, y],
+                position: [x + 100, y],
                 normal: [0, 0],
                 side: [0],
                 imagePosition: [x + 100, y],
                 slot: [1],
                 kind: [KIND_FILL],
             });
+        }
+    });
+
+    test('fill vertices take the given image-frame positions when provided', () => {
+        const { pieces, meshes } = twoPieces();
+        const store = new GeometryStore(pieces, (id) => id);
+        const positions = Float32Array.from(meshes[1].fillVertices, (_, i) => 1000 + i);
+        store.addFill(meshes[1], positions);
+
+        for (let i = 0; i < vertexCount(store); i++) {
+            const expected = [positions[2 * i], positions[2 * i + 1]];
+            expect([vertex(store, i).position, vertex(store, i).imagePosition]).toEqual([expected, expected]);
         }
     });
 
@@ -125,7 +138,7 @@ describe('GeometryStore', () => {
 
         expect(Array.from(store.strokeParts(5)!.band)).toEqual(Array.from(STROKE.indices, (i) => i + base));
         expect(vertex(store, base + 1)).toEqual({
-            position: [0, 0],
+            position: [100, 0],
             normal: [0, 1],
             side: [-1],
             imagePosition: [-1, -1],
@@ -278,14 +291,14 @@ describe('GeometryStore fragment-clip tails', () => {
     const tags = (store: GeometryStore, indices: ArrayLike<number>): number[][] =>
         [...new Set(Array.from(indices, (i) => vertex(store, i).imagePosition.join(',')))].map((t) => t.split(',').map(Number));
 
-    test('fringe vertices keep the image position', () => {
+    test('fringe vertices carry their image-frame position as the image position', () => {
         const { pieces } = twoPieces();
         const store = new GeometryStore(pieces, (id) => id);
         store.addStrokes({ pieceId: 1, edgeOutlines: [] }, new Map([[5, STROKE]]));
 
         for (const i of store.fringeIndices(5)!) {
             const { position, imagePosition } = vertex(store, i);
-            expect(imagePosition).toEqual([position[0] + 100, position[1]]);
+            expect(imagePosition).toEqual(position);
         }
     });
 
@@ -311,7 +324,8 @@ describe('GeometryStore fragment-clip tails', () => {
         const end = mesh.startClip!.length / 4;
         const parts = store.strokeParts(5)!;
         expect(store.clipRecords().texels).toBe(end + mesh.endClip!.length / 4);
-        expect(Array.from(store.clipRecords().data.subarray(0, end * 4))).toEqual(Array.from(mesh.startClip!));
+        expect(Array.from(store.clipRecords().data.subarray(0, end * 4)))
+            .toEqual(Array.from(shiftClipRecord(mesh.startClip!, 100, 0)));
         expect(tags(store, parts.startClipTail)).toEqual([[start, -1]]);
         expect(tags(store, parts.endClipTail)).toEqual([[-1, end]]);
         expect(tags(store, parts.bothClipTails)).toEqual([[start, end]]);

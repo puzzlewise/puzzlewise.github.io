@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, test } from 'vitest';
 import type { Point } from '../../model/types.js';
 import { MIN_SCALE } from '../../interaction/viewport-transform.js';
-import { CLIP_MAX_EXTENT, CLIP_MAX_POINTS, cornerClip, outsideCorner } from './corner-clip.js';
+import { CLIP_HEADER_TEXELS, CLIP_MAX_EXTENT, CLIP_MAX_POINTS, cornerClip, outsideCorner, shiftClipRecord } from './corner-clip.js';
 import { clipLimit, cornerReach } from './inner-tails.js';
 import { runGeneration } from '../../game/generation-core.js';
 import { preloadTracedTabGenerator } from '../../puzzle/topology/traced-tab-loader.js';
@@ -55,6 +55,43 @@ describe('cornerClip', () => {
 
     test('points are capped at CLIP_MAX_POINTS', () => {
         expect(cornerClip(P, [1, 0], denseCorner(0, 20, 0.5, 200), CLIP_MAX_EXTENT)!.record[3]).toBe(CLIP_MAX_POINTS);
+    });
+
+    test('shiftClipRecord moves points, not directions', () => {
+        const { record } = cornerClip({ x: 3, y: 4 }, [1, 0], straightCorner(0, 40, { x: 3, y: 4 }), 1.5)!;
+        const shifted = shiftClipRecord(record, 5, -7);
+        const texels = record.length / 4;
+        expect(shifted).toHaveLength(record.length);
+        for (let t = 0; t < texels; t++) {
+            const moved = t === 0 || t >= CLIP_HEADER_TEXELS;
+            const expected = [
+                record[4 * t] + (moved ? 5 : 0),
+                record[4 * t + 1] + (moved ? -7 : 0),
+                record[4 * t + 2],
+                record[4 * t + 3],
+            ];
+            expect(Array.from(shifted.subarray(4 * t, 4 * t + 4))).toEqual(Array.from(Float32Array.from(expected)));
+        }
+        expect(record[0]).toBe(3);
+    });
+
+    test('outsideCorner answers the same for shifted records at shifted points', () => {
+        const { record } = cornerClip(P, [1, 0], straightCorner(0, 20), CLIP_MAX_EXTENT)!;
+        const [dx, dy] = [700.37, -311.11];
+        const shifted = shiftClipRecord(record, dx, dy);
+        const extent = 1.5;
+        let compared = 0;
+        for (let x = -6; x <= 12; x += 0.37) {
+            for (let y = -6; y <= 8; y += 0.29) {
+                const answer = outsideCorner(record, 0, x, y, extent);
+                const nearBoundary = [[0.1, 0], [-0.1, 0], [0, 0.1], [0, -0.1]]
+                    .some(([ox, oy]) => outsideCorner(record, 0, x + ox, y + oy, extent) !== answer);
+                if (nearBoundary) continue;
+                compared++;
+                expect(outsideCorner(shifted, 0, x + dx, y + dy, extent), `${x},${y}`).toBe(answer);
+            }
+        }
+        expect(compared).toBeGreaterThanOrEqual(20);
     });
 });
 
