@@ -147,6 +147,36 @@ describe('weldSeams', () => {
         expect(weldedAt(welded, meshes[0], { x: 100, y: 50 })).toEqual([100, 50]);
     });
 
+    test('neither hangs nor welds on huge or non-finite coordinates', () => {
+        const values = [1e20, 0, Infinity, 5, NaN, 1, -1e300, 2];
+        const pieces = [0, 1].map((id) => makePiece({ id }));
+        const meshes = pieces.map((piece) => ({ pieceId: piece.id, fillVertices: Float32Array.from(values) }) as unknown as PieceMesh);
+        const welded = weldSeams(pieces, meshes);
+        for (const id of [0, 1]) expect(Array.from(welded.get(id)!)).toEqual(Array.from(Float32Array.from(values)));
+    });
+
+    test('stays fast and leaves vertices alone when a whole puzzle sits far outside the image', () => {
+        const generated = finalizePieceGeometry(generateProceduralPuzzle(16, 12, { width: 1080, height: 722 }, 2));
+        const pieces = generated.map((piece) => ({ ...piece, imageOffset: { x: piece.imageOffset.x - 1e7, y: piece.imageOffset.y - 1e7 } }));
+        const meshes = meshesOf(pieces);
+        const start = performance.now();
+        const welded = weldSeams(pieces, meshes);
+        expect(performance.now() - start).toBeLessThan(1000);
+        const [mesh] = meshes;
+        const own = Float32Array.from(mesh.fillVertices, (v, i) => v - (i % 2 === 0 ? pieces[0].imageOffset.x : pieces[0].imageOffset.y));
+        expect(Array.from(welded.get(mesh.pieceId)!)).toEqual(Array.from(own));
+    });
+
+    test('stays fast when one piece crowds a cell', () => {
+        const count = 40000;
+        const pieces = [0, 1].map((id) => makePiece({ id }));
+        const crowd = (x: number) => Float32Array.from({ length: 2 * count }, (_, i) => (i % 2 === 0 ? x : 0.1) + (i % 7) * 1e-4);
+        const meshes = [crowd(0.1), crowd(0.2)].map((fillVertices, pieceId) => ({ pieceId, fillVertices }) as unknown as PieceMesh);
+        const start = performance.now();
+        weldSeams(pieces, meshes);
+        expect(performance.now() - start).toBeLessThan(1000);
+    });
+
     test('never welds two vertices of the same piece', () => {
         const piece = quad(0, { x: 0, y: 0 }, SQUARE, { 1: [9, 93] }, { 1: [{ x: 100, y: 50 }, { x: 100, y: 50.01 }] });
         const meshes = meshesOf([piece]);
