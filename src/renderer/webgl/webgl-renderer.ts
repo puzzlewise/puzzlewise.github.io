@@ -10,6 +10,7 @@ import {
     type AtlasPlan,
     AtlasTooLargeError,
     type Bounds,
+    groupSilhouetteBounds,
     planAtlas,
     silhouetteBounds,
     silhouetteStroke,
@@ -688,8 +689,12 @@ export class WebGlRenderer implements Renderer {
             const layout = scene.groupLayout(groupId);
             const ref = layout[0];
             if (!ref) return null;
-            const pieces = layout.map(({ id, x, y }) => ({ bounds: scene.meshFor(id)!.bounds, x: x - ref.x, y: y - ref.y }));
-            return { ref: ref.id, bounds: silhouetteBounds(pieces, stroke) };
+            const pieces = layout.map(({ id, x, y }) => ({
+                bounds: scene.meshFor(id)!.bounds,
+                offset: { x, y },
+                imageOffset: scene.imageOffsetOf(id)!,
+            }));
+            return { ref: ref.id, bounds: groupSilhouetteBounds(pieces, stroke) };
         };
         return {
             layout: (groupId) => {
