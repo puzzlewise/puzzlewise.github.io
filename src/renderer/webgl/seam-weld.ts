@@ -5,11 +5,15 @@ import type { PieceMesh } from './piece-mesh.js';
 export const SEAM_WELD_TOLERANCE = 0.015;
 
 const CELL = 0.25;
-const CELL_BIAS = 2 ** 20;
-const CELL_STRIDE = 2 ** 21;
+/** Cells per half-axis: ±16384 world units, past share links' 8192-unit image cap. */
+const CELL_RANGE = 2 ** 16;
+/** Real puzzles walk at most about 25 entries; the cap keeps crafted geometry that crowds one cell linear. */
+const MAX_CHAIN_WALK = 128;
+const TOLERANCE_SQUARED = SEAM_WELD_TOLERANCE * SEAM_WELD_TOLERANCE;
 
 const cellOf = (v: number): number => Math.floor(v / CELL);
-const cellKey = (cx: number, cy: number): number => (cx + CELL_BIAS) * CELL_STRIDE + cy + CELL_BIAS;
+const cellKey = (cx: number, cy: number): number => (cx + CELL_RANGE) * 2 * CELL_RANGE + cy + CELL_RANGE;
+const inGrid = (v: number): boolean => Math.abs(v) < (CELL_RANGE - 1) * CELL;
 
 /**
  * Image-frame fill positions per piece, with each vertex snapped to the float32 value another piece
@@ -31,12 +35,19 @@ export function weldSeams(pieces: readonly Piece[], meshes: readonly PieceMesh[]
 
     const nearest = (pieceId: number, x: number, y: number): number => {
         let best = -1;
-        let bestDistance = SEAM_WELD_TOLERANCE;
-        for (let cx = cellOf(x - SEAM_WELD_TOLERANCE); cx <= cellOf(x + SEAM_WELD_TOLERANCE); cx++) {
-            for (let cy = cellOf(y - SEAM_WELD_TOLERANCE); cy <= cellOf(y + SEAM_WELD_TOLERANCE); cy++) {
-                for (let k = heads.get(cellKey(cx, cy)) ?? -1; k >= 0; k = next[k]) {
+        let bestDistance = TOLERANCE_SQUARED;
+        const cx0 = cellOf(x - SEAM_WELD_TOLERANCE);
+        const cy0 = cellOf(y - SEAM_WELD_TOLERANCE);
+        const cx1 = cellOf(x + SEAM_WELD_TOLERANCE);
+        const cy1 = cellOf(y + SEAM_WELD_TOLERANCE);
+        for (let cx = cx0; cx <= cx1; cx++) {
+            for (let cy = cy0; cy <= cy1; cy++) {
+                let walked = 0;
+                for (let k = heads.get(cellKey(cx, cy)) ?? -1; k >= 0 && walked < MAX_CHAIN_WALK; k = next[k], walked++) {
                     if (owners[k] === pieceId) continue;
-                    const distance = Math.hypot(xs[k] - x, ys[k] - y);
+                    const dx = xs[k] - x;
+                    const dy = ys[k] - y;
+                    const distance = dx * dx + dy * dy;
                     if (distance <= bestDistance) {
                         best = k;
                         bestDistance = distance;
@@ -57,6 +68,11 @@ export function weldSeams(pieces: readonly Piece[], meshes: readonly PieceMesh[]
         for (let i = 0; i < v.length; i += 2) {
             const x = v[i] - ox;
             const y = v[i + 1] - oy;
+            if (!inGrid(x) || !inGrid(y)) {
+                positions[i] = x;
+                positions[i + 1] = y;
+                continue;
+            }
             const match = nearest(mesh.pieceId, x, y);
             if (match >= 0) {
                 positions[i] = values[2 * match];
