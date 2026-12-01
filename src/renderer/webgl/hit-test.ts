@@ -25,14 +25,15 @@ export function hitTest(
             const pieceId = layout[k].id;
             const mesh = scene.meshFor(pieceId);
             const slot = scene.slotOfPiece(pieceId);
-            if (!mesh || slot === undefined) continue;
+            const imageOffset = scene.imageOffsetOf(pieceId);
+            if (!mesh || slot === undefined || !imageOffset) continue;
             const base = slot * TRANSFORM_STRIDE;
             const dx = worldX - transforms[base + TRANSFORM_TX];
             const dy = worldY - transforms[base + TRANSFORM_TY];
             const cos = transforms[base + TRANSFORM_COS];
             const sin = transforms[base + TRANSFORM_SIN];
-            const localX = cos * dx + sin * dy;
-            const localY = -sin * dx + cos * dy;
+            const localX = cos * dx + sin * dy + imageOffset.x;
+            const localY = -sin * dx + cos * dy + imageOffset.y;
             const { minX, minY, maxX, maxY } = mesh.bounds;
             if (localX < minX || localX > maxX || localY < minY || localY > maxY) continue;
             if (insideEvenOdd(mesh.loops, localX, localY)) return pieceId;

@@ -16,11 +16,13 @@ import {
     type RepackStep,
     scratchBytes,
     ShelfPacker,
+    groupSilhouetteBounds,
     silhouetteBounds,
     silhouetteStroke,
     slotSize,
 } from './halo-atlas-plan.js';
 import { gaussianKernel, HALO_STATES, haloMargin, haloSteps, type HaloStep, haloTexelsPerUnit } from './halo-recipe.js';
+import { OUTLINE_HALF_WIDTH } from './stroke-mesh.js';
 
 const GLOW = [1, 0, 0, 1] as const;
 
@@ -335,5 +337,27 @@ describe('planRepack', () => {
     test('returns null when the slots cannot fit at all', () => {
         const live = new Map<number, AtlasRect>([[0, { layer: 0, x: 0, y: 0, w: 2048, h: 2048 }]]);
         expect(planRepack(live, [{ id: 1, w: 8, h: 8 }], 1)).toBeNull();
+    });
+});
+
+describe('groupSilhouetteBounds', () => {
+    test('places pieces relative to the reference\'s image frame', () => {
+        const bounds = { minX: 0, minY: 0, maxX: 100, maxY: 100 };
+        const pieces = [
+            { bounds, offset: { x: 0, y: 0 }, imageOffset: { x: -300, y: 0 } },
+            { bounds, offset: { x: 100, y: 0 }, imageOffset: { x: -400, y: 0 } },
+        ];
+        expect(groupSilhouetteBounds(pieces, false)).toEqual({ minX: 300, minY: 0, maxX: 500, maxY: 100 });
+        const h = OUTLINE_HALF_WIDTH;
+        expect(groupSilhouetteBounds(pieces, true)).toEqual({ minX: 300 - h, minY: -h, maxX: 500 + h, maxY: 100 + h });
+    });
+
+    test('covers a piece whose offset is not home-relative at its stored offset', () => {
+        const bounds = { minX: 0, minY: 0, maxX: 100, maxY: 100 };
+        const pieces = [
+            { bounds, offset: { x: 0, y: 0 }, imageOffset: { x: 0, y: 0 } },
+            { bounds, offset: { x: 100, y: 0 }, imageOffset: { x: 0, y: 0 } },
+        ];
+        expect(groupSilhouetteBounds(pieces, false)).toEqual({ minX: 0, minY: 0, maxX: 200, maxY: 100 });
     });
 });

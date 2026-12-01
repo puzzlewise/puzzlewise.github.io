@@ -1,4 +1,5 @@
 import type { RendererAppearance } from '../appearance.js';
+import type { Point } from '../../model/types.js';
 import { drawPasses } from './draw-list.js';
 import { OUTLINE_HALF_WIDTH } from './stroke-mesh.js';
 import { HALO_STATES, haloMargin, haloSteps, haloTexelsPerUnit, type HaloStep } from './halo-recipe.js';
@@ -66,6 +67,19 @@ export function silhouetteBounds(
         out.maxY = Math.max(out.maxY, bounds.maxY + y + pad);
     }
     return out;
+}
+
+/** Bounds in the image frame of `pieces[0]`, which the silhouette pass draws through. */
+export function groupSilhouetteBounds(
+    pieces: readonly { bounds: Bounds; offset: Point; imageOffset: Point }[],
+    stroke: boolean,
+): Bounds {
+    const ref = pieces[0];
+    return silhouetteBounds(pieces.map(({ bounds, offset }) => ({
+        bounds,
+        x: offset.x - ref.offset.x - ref.imageOffset.x,
+        y: offset.y - ref.offset.y - ref.imageOffset.y,
+    })), stroke);
 }
 
 export function haloLayout(silhouette: Bounds, steps: readonly HaloStep[]): HaloLayout {
