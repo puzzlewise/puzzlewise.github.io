@@ -7,8 +7,8 @@ export const SEAM_WELD_TOLERANCE = 0.015;
 const CELL = 0.25;
 /** Cells per half-axis: ±16384 world units, past share links' 8192-unit image cap. */
 const CELL_RANGE = 2 ** 16;
-/** Real puzzles walk at most 9 entries; the cap keeps crafted geometry that crowds one cell linear. */
-const MAX_CHAIN_WALK = 64;
+/** Real puzzles walk at most about 25 entries; the cap keeps crafted geometry that crowds one cell linear. */
+const MAX_CHAIN_WALK = 128;
 const TOLERANCE_SQUARED = SEAM_WELD_TOLERANCE * SEAM_WELD_TOLERANCE;
 
 const cellOf = (v: number): number => Math.floor(v / CELL);
