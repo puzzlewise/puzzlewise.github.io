@@ -1,7 +1,9 @@
-import { describe, expect, test } from 'vitest';
+import { beforeAll, describe, expect, test } from 'vitest';
+import { runGeneration } from '../../game/generation-core.js';
 import { finalizePieceGeometry } from '../../model/finalize-geometry.js';
 import type { Edge, Piece, Point } from '../../model/types.js';
 import { generateProceduralPuzzle } from '../../puzzle/procedural-generator.js';
+import { preloadTracedTabGenerator } from '../../puzzle/topology/traced-tab-loader.js';
 import { makePiece } from '../../test-helpers/fixtures.js';
 import { buildPieceFill, FLATTEN_TOLERANCE, type PieceMesh } from './piece-mesh.js';
 import { weldSeams } from './seam-weld.js';
@@ -49,7 +51,32 @@ function pair(offsetB: number): Piece[] {
     ];
 }
 
+function expectSeamsBitIdentical(pieces: Piece[]): void {
+    const meshes = meshesOf(pieces);
+    const welded = weldSeams(pieces, meshes);
+    const meshById = new Map(meshes.map((mesh) => [mesh.pieceId, mesh]));
+    let compared = 0;
+    for (const mesh of meshes) {
+        const piece = pieces.find((p) => p.id === mesh.pieceId)!;
+        for (const outline of mesh.edgeOutlines) {
+            const edge = piece.edges.find((e) => e.id === outline.edgeId)!;
+            if (edge.mateEdgeId < 0) continue;
+            const mateMesh = meshById.get(edge.matePieceId)!;
+            const mate = mateMesh.edgeOutlines.find((o) => o.edgeId === edge.mateEdgeId)!;
+            expect(mate.polyline).toHaveLength(outline.polyline.length);
+            const reversed = [...mate.polyline].reverse();
+            outline.polyline.forEach((point, i) => {
+                expect(weldedAt(welded, mesh, point)).toEqual(weldedAt(welded, mateMesh, reversed[i]));
+                compared++;
+            });
+        }
+    }
+    expect(compared).toBeGreaterThan(1000);
+}
+
 describe('weldSeams', () => {
+    beforeAll(() => preloadTracedTabGenerator());
+
     test('welds a seam whose stored geometry differs at the 0.01 level', () => {
         const pieces = pair(0.01);
         const meshes = meshesOf(pieces);
@@ -97,27 +124,19 @@ describe('weldSeams', () => {
     });
 
     test('matches every seam of a generated puzzle bit for bit', () => {
-        const pieces = finalizePieceGeometry(generateProceduralPuzzle(8, 6, { width: 1080, height: 722 }, 7));
-        const meshes = meshesOf(pieces);
-        const welded = weldSeams(pieces, meshes);
-        const meshById = new Map(meshes.map((mesh) => [mesh.pieceId, mesh]));
-        let compared = 0;
-        for (const mesh of meshes) {
-            const piece = pieces.find((p) => p.id === mesh.pieceId)!;
-            for (const outline of mesh.edgeOutlines) {
-                const edge = piece.edges.find((e) => e.id === outline.edgeId)!;
-                if (edge.mateEdgeId < 0) continue;
-                const mateMesh = meshById.get(edge.matePieceId)!;
-                const mate = mateMesh.edgeOutlines.find((o) => o.edgeId === edge.mateEdgeId)!;
-                expect(mate.polyline).toHaveLength(outline.polyline.length);
-                const reversed = [...mate.polyline].reverse();
-                outline.polyline.forEach((point, i) => {
-                    expect(weldedAt(welded, mesh, point)).toEqual(weldedAt(welded, mateMesh, reversed[i]));
-                    compared++;
-                });
-            }
-        }
-        expect(compared).toBeGreaterThan(1000);
+        expectSeamsBitIdentical(finalizePieceGeometry(generateProceduralPuzzle(8, 6, { width: 1080, height: 722 }, 7)));
+    });
+
+    test('matches every seam bit for bit where a seam point lies within the tolerance of a neighboring point', () => {
+        const { pieces } = runGeneration({
+            cutStyle: 'wavy',
+            gridSize: { cols: 16, rows: 12 },
+            imageSize: { width: 1080, height: 722 },
+            seed: 20,
+            tabDebug: false,
+            wavyConfig: { traceSetVersion: 2 },
+        });
+        expectSeamsBitIdentical(pieces);
     });
 
     test('skips pieces without a fill', () => {

@@ -73,9 +73,10 @@ export function weldSeams(pieces: readonly Piece[], meshes: readonly PieceMesh[]
             if (match) {
                 positions[i] = match.fx;
                 positions[i + 1] = match.fy;
-            } else {
-                register({ pieceId: mesh.pieceId, x, y, fx: positions[i], fy: positions[i + 1] });
             }
+            // Registered even when snapped: points closer than the tolerance exist, and the mate
+            // must find this vertex's own point, not a neighbor that resolved differently.
+            register({ pieceId: mesh.pieceId, x, y, fx: positions[i], fy: positions[i + 1] });
         }
         welded.set(mesh.pieceId, positions);
     }
