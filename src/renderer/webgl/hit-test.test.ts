@@ -143,4 +143,26 @@ describe('hitTest', () => {
         expect(hitTest(scene, { x: 50, y: 50 }, IDENTITY)).toBe(0);
         expect(hitTest(scene, { x: 150, y: 50 }, IDENTITY)).toBe(1);
     });
+
+    test('hits pieces of a rotated, home-aligned group by their own outline', () => {
+        const pieces = [makeRectPiece({ id: 0 }), makeRectPiece({ id: 1 })];
+        const rotation = 30;
+        const merged: PieceGroup = {
+            id: 10,
+            pieces: new Map([[0, { x: 0, y: 0 }], [1, { x: 100, y: 0 }]]),
+            position: { x: 400, y: 300 },
+            rotation,
+        };
+        const scene = setup(pieces, [merged]);
+        const rad = (rotation * Math.PI) / 180;
+        const world = (p: Point): Point => ({
+            x: 400 + p.x * Math.cos(rad) - p.y * Math.sin(rad),
+            y: 300 + p.x * Math.sin(rad) + p.y * Math.cos(rad),
+        });
+        expect(hitTest(scene, world({ x: 50, y: 50 }), IDENTITY)).toBe(0);
+        expect(hitTest(scene, world({ x: 150, y: 50 }), IDENTITY)).toBe(1);
+        expect(hitTest(scene, world({ x: 92, y: 50 }), IDENTITY)).toBe(0);
+        expect(hitTest(scene, world({ x: 108, y: 50 }), IDENTITY)).toBe(1);
+        expect(hitTest(scene, world({ x: 150, y: 110 }), IDENTITY)).toBeNull();
+    });
 });

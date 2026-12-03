@@ -10,6 +10,7 @@ import {
     type AtlasPlan,
     AtlasTooLargeError,
     type Bounds,
+    groupSilhouetteBounds,
     planAtlas,
     silhouetteBounds,
     silhouetteStroke,
@@ -46,6 +47,7 @@ import {
     sceneDirt,
 } from './render-plan.js';
 import { Scene, TRANSFORM_STRIDE } from './scene.js';
+import { weldSeams } from './seam-weld.js';
 import {
     CLIP_TEXTURE_UNIT,
     HALO_TEXTURE_UNIT,
@@ -338,7 +340,8 @@ export class WebGlRenderer implements Renderer {
         const scene = new Scene(meshes, state);
         // Merges keep earlier halos until theirs is built, so slots can briefly outnumber groups.
         const store = new GeometryStore(state.pieces, (id) => scene.slotOfPiece(id), 2 * state.pieces.length + 16);
-        for (const mesh of meshes) store.addFill(mesh);
+        const welded = weldSeams(state.pieces, meshes);
+        for (const mesh of meshes) store.addFill(mesh, welded.get(mesh.pieceId));
         const game: Game = {
             identity,
             state,
@@ -688,8 +691,12 @@ export class WebGlRenderer implements Renderer {
             const layout = scene.groupLayout(groupId);
             const ref = layout[0];
             if (!ref) return null;
-            const pieces = layout.map(({ id, x, y }) => ({ bounds: scene.meshFor(id)!.bounds, x: x - ref.x, y: y - ref.y }));
-            return { ref: ref.id, bounds: silhouetteBounds(pieces, stroke) };
+            const pieces = layout.map(({ id, x, y }) => ({
+                bounds: scene.meshFor(id)!.bounds,
+                offset: { x, y },
+                imageOffset: scene.imageOffsetOf(id)!,
+            }));
+            return { ref: ref.id, bounds: groupSilhouetteBounds(pieces, stroke) };
         };
         return {
             layout: (groupId) => {

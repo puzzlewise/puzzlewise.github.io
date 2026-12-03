@@ -1,4 +1,5 @@
 import type { ViewportValue } from './animation.js';
+import type { Point } from '../../model/types.js';
 import { TRANSFORM_COS, TRANSFORM_SIN, TRANSFORM_STRIDE, TRANSFORM_TX, TRANSFORM_TY, type Scene } from './scene.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -14,6 +15,7 @@ export interface DebugOverlay {
 
 interface OverlayPiece {
     slot: number;
+    imageOffset: Point;
     element: SVGSVGElement;
     cos: number;
     sin: number;
@@ -79,8 +81,9 @@ export function createDebugOverlay(container: HTMLElement): DebugOverlay {
             for (const { id } of scene.groupLayout(groupId)) {
                 const mesh = scene.meshFor(id);
                 const slot = scene.slotOfPiece(id);
-                if (!mesh || slot === undefined) continue;
-                pieces.push({ slot, element: createPiece(id, mesh.bounds), cos: NaN, sin: NaN, x: NaN, y: NaN });
+                const imageOffset = scene.imageOffsetOf(id);
+                if (!mesh || slot === undefined || !imageOffset) continue;
+                pieces.push({ slot, imageOffset, element: createPiece(id, mesh.bounds), cos: NaN, sin: NaN, x: NaN, y: NaN });
             }
         }
         root.replaceChildren(...pieces.map((piece) => piece.element));
@@ -105,8 +108,9 @@ export function createDebugOverlay(container: HTMLElement): DebugOverlay {
                 const base = piece.slot * TRANSFORM_STRIDE;
                 const cos = transforms[base + TRANSFORM_COS];
                 const sin = transforms[base + TRANSFORM_SIN];
-                const x = transforms[base + TRANSFORM_TX];
-                const y = transforms[base + TRANSFORM_TY];
+                const { x: ix, y: iy } = piece.imageOffset;
+                const x = transforms[base + TRANSFORM_TX] - (cos * ix - sin * iy);
+                const y = transforms[base + TRANSFORM_TY] - (sin * ix + cos * iy);
                 if (cos === piece.cos && sin === piece.sin && x === piece.x && y === piece.y) continue;
                 piece.cos = cos;
                 piece.sin = sin;

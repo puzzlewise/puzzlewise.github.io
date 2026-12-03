@@ -1,5 +1,6 @@
 import type { Piece, Point } from '../../model/types.js';
 import { CHAIN_EPSILON } from '../../model/path-format.js';
+import { shiftClipRecord } from './corner-clip.js';
 import { endCorner, loopNeighbors, type EdgeOutline, type PieceMesh } from './piece-mesh.js';
 import {
     KIND_DEBUG_STROKE,
@@ -42,7 +43,7 @@ type ClipTailKey = 'startClipTail' | 'endClipTail' | 'bothClipTails';
 
 const NO_INDICES = new Uint32Array(0);
 
-/** Corners in the reference piece's frame (world units) and their atlas UVs. */
+/** Corners in the image frame (world units) and their atlas UVs. */
 export interface HaloQuad {
     refSlot: number;
     x0: number;
@@ -156,13 +157,14 @@ export class GeometryStore {
         return this.pieces.get(pieceId)?.edgeIds ?? [];
     }
 
-    addFill(mesh: PieceMesh): void {
+    addFill(mesh: PieceMesh, imageFramePositions?: Float32Array): void {
         const info = this.pieces.get(mesh.pieceId);
         if (!info) return;
         const vertexCount = mesh.fillVertices.length / 2;
         const base = this.reserve(vertexCount);
         for (let i = 0; i < vertexCount; i++) {
             this.write(base + i, info, mesh.fillVertices[2 * i], mesh.fillVertices[2 * i + 1], 0, 0, 0, KIND_FILL);
+            if (imageFramePositions) this.place(base + i, imageFramePositions[2 * i], imageFramePositions[2 * i + 1]);
         }
         this.fills.set(mesh.pieceId, offsetIndices(mesh.fillIndices, base));
     }
@@ -217,8 +219,8 @@ export class GeometryStore {
     }
 
     private clipTails(info: PieceInfo, stroke: StrokeMesh): Pick<StrokeParts, ClipTailKey> {
-        const start = stroke.startClip ? this.addClipRecord(stroke.startClip) : -1;
-        const end = stroke.endClip ? this.addClipRecord(stroke.endClip) : -1;
+        const start = stroke.startClip ? this.addClipRecord(info, stroke.startClip) : -1;
+        const end = stroke.endClip ? this.addClipRecord(info, stroke.endClip) : -1;
         const tagged = (startTag: number, endTag: number): Uint32Array =>
             startTag < 0 && endTag < 0 ? NO_INDICES : this.taggedCopy(info, stroke, startTag, endTag);
         return {
@@ -228,7 +230,8 @@ export class GeometryStore {
         };
     }
 
-    private addClipRecord(record: Float32Array): number {
+    private addClipRecord(info: PieceInfo, local: Float32Array): number {
+        const record = shiftClipRecord(local, -info.imageOffset.x, -info.imageOffset.y);
         const texel = this.clipTexels;
         const needed = texel * 4 + record.length;
         if (needed > this.clipData.length) {
@@ -294,16 +297,27 @@ export class GeometryStore {
     ): void {
         const d = this.data;
         const o = index * MAIN_VERTEX_FLOATS;
-        d[o + A.position.offset] = x;
-        d[o + A.position.offset + 1] = y;
         d[o + A.normal.offset] = nx;
         d[o + A.normal.offset + 1] = ny;
         d[o + A.side.offset] = side;
-        // Stroke fragments never read the image position, so the slot carries their clip tags.
-        d[o + A.imagePosition.offset] = kind === KIND_STROKE ? -1 : x - info.imageOffset.x;
-        d[o + A.imagePosition.offset + 1] = kind === KIND_STROKE ? -1 : y - info.imageOffset.y;
         d[o + A.slot.offset] = info.slot;
         d[o + A.kind.offset] = kind;
+        // Stroke fragments never read the image position, so the slot carries their clip tags.
+        if (kind === KIND_STROKE) {
+            d[o + A.imagePosition.offset] = -1;
+            d[o + A.imagePosition.offset + 1] = -1;
+        }
+        this.place(index, x - info.imageOffset.x, y - info.imageOffset.y, kind !== KIND_STROKE);
+    }
+
+    private place(index: number, x: number, y: number, imagePosition = true): void {
+        const d = this.data;
+        const o = index * MAIN_VERTEX_FLOATS;
+        d[o + A.position.offset] = x;
+        d[o + A.position.offset + 1] = y;
+        if (!imagePosition) return;
+        d[o + A.imagePosition.offset] = x;
+        d[o + A.imagePosition.offset + 1] = y;
     }
 
     private reserve(vertexCount: number): number {
