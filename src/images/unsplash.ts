@@ -201,7 +201,7 @@ export interface FetchRandomPhotosOptions {
      * behind the outcome, whatever it is (including an error or empty page).
      */
     onDraw?: (draw: PageDraw) => void;
-    cacheNamespace?: string;
+    ignorePageCounts?: boolean;
 }
 
 /**
@@ -224,11 +224,10 @@ export async function fetchRandomPhotos(
     context: PhotoRequestContext,
     options: FetchRandomPhotosOptions = {},
 ): Promise<UnsplashImageResult[] | 'blocked' | undefined> {
-    const { random = Math.random, signal, onDraw, cacheNamespace } = options;
+    const { random = Math.random, signal, onDraw, ignorePageCounts = false } = options;
     const source = pickPhotoSource(query, random);
-    const baseKey = pageCacheKey(source, orientation);
-    const key = cacheNamespace === undefined ? baseKey : `${cacheNamespace}|${baseKey}`;
-    const known = getPageCount(key);
+    const key = pageCacheKey(source, orientation);
+    const known = ignorePageCounts ? undefined : getPageCount(key);
     const page = known === undefined ? 1 : 1 + Math.floor(random() * known);
 
     const drawFor = (pageNumber: number): PageDraw => ({
@@ -252,7 +251,7 @@ export async function fetchRandomPhotos(
     let result = await fetchPage(page);
     if (result === undefined) return undefined;
 
-    if (known === undefined && result.reportedPages !== undefined) {
+    if (!ignorePageCounts && known === undefined && result.reportedPages !== undefined) {
         setPageCount(key, usablePages(source, result.reportedPages));
     }
 

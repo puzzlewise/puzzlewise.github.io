@@ -43,7 +43,7 @@ export async function resolveUnsplashImage(
             query,
             orientation,
             { caller: 'surprise', imageCategory, vibrant, custom: isCustomQuery(queryOverride) },
-            { signal, cacheNamespace: proxy.alternative ? proxy.baseUrl : undefined },
+            { signal, ignorePageCounts: proxy.alternative },
         );
 
         if (!result || result === 'blocked' || result.length === 0) {

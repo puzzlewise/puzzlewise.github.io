@@ -90,7 +90,7 @@ describe('fetchCandidateImages', () => {
             'nature vibrant colorful',
             'portrait',
             { caller: 'picker', imageCategory: 'nature', vibrant: true, custom: false },
-            { onDraw: expect.any(Function) },
+            { onDraw: expect.any(Function), ignorePageCounts: false },
         );
     });
 
@@ -106,7 +106,7 @@ describe('fetchCandidateImages', () => {
             'red bicycles',
             'landscape',
             { caller: 'picker', imageCategory: 'nature', vibrant: false, custom: true },
-            { onDraw: expect.any(Function) },
+            { onDraw: expect.any(Function), ignorePageCounts: false },
         );
     });
 
@@ -122,7 +122,7 @@ describe('fetchCandidateImages', () => {
             'red bicycles vibrant colorful',
             'portrait',
             { caller: 'picker', imageCategory: 'nature', vibrant: true, custom: true },
-            { onDraw: expect.any(Function) },
+            { onDraw: expect.any(Function), ignorePageCounts: false },
         );
     });
 
@@ -138,7 +138,7 @@ describe('fetchCandidateImages', () => {
             'nature',
             'landscape',
             { caller: 'picker', imageCategory: 'nature', vibrant: false, custom: false },
-            { onDraw: expect.any(Function) },
+            { onDraw: expect.any(Function), ignorePageCounts: false },
         );
     });
 
@@ -197,22 +197,22 @@ describe('fetchCandidateImages', () => {
         orientation: 'landscape' as const,
     };
 
-    it('fetches through an alternative proxy under its own page-count namespace and tags the results', async () => {
+    it('fetches through an alternative proxy without page counts and tags the results', async () => {
         vi.mocked(fetchRandomPhotos).mockResolvedValue([makeResult(1), makeResult(2)]);
 
         const { candidates } = await fetchCandidateImages(ALT, 'nature', false, 'landscape');
 
         expect(vi.mocked(fetchRandomPhotos).mock.calls[0][0]).toBe('https://alt.example');
-        expect(vi.mocked(fetchRandomPhotos).mock.calls[0][6]).toMatchObject({ cacheNamespace: 'https://alt.example' });
+        expect(vi.mocked(fetchRandomPhotos).mock.calls[0][6]).toMatchObject({ ignorePageCounts: true });
         expect(candidates.map((c) => c.fromAlternativeProxy)).toEqual([true, true]);
     });
 
-    it('leaves results from the regular proxy untagged and un-namespaced', async () => {
+    it('leaves results from the regular proxy untagged and using page counts', async () => {
         vi.mocked(fetchRandomPhotos).mockResolvedValue([makeResult(1)]);
 
         const { candidates } = await fetchCandidateImages(REGULAR, 'nature', false, 'landscape');
 
-        expect(vi.mocked(fetchRandomPhotos).mock.calls[0][6]?.cacheNamespace).toBeUndefined();
+        expect(vi.mocked(fetchRandomPhotos).mock.calls[0][6]?.ignorePageCounts).toBeFalsy();
         expect(candidates[0]).not.toHaveProperty('fromAlternativeProxy');
     });
 

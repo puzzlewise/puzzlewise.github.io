@@ -408,16 +408,22 @@ describe('fetchRandomPhotos', () => {
         expect(getPageCount('search:nature|landscape')).toBe(166);
     });
 
-    it('keeps page counts under a cache namespace apart from the default ones', async () => {
+    it('requests page 1 and leaves the page-count cache alone when told to ignore page counts', async () => {
+        setPageCount('search:cats|landscape', 100);
         const fetchFn = respond(200, searchBody(30, 5));
 
         await fetchRandomPhotos('https://alt.example', 4, fetchFn, 'cats', 'landscape', CTX, {
             random: () => 0.5,
-            cacheNamespace: 'https://alt.example',
+            ignorePageCounts: true,
+        });
+        await fetchRandomPhotos('https://alt.example', 4, respond(200, searchBody(30, 5)), 'dogs', 'landscape', CTX, {
+            random: () => 0.5,
+            ignorePageCounts: true,
         });
 
-        expect(getPageCount('search:cats|landscape')).toBeUndefined();
-        expect(getPageCount('https://alt.example|search:cats|landscape')).toBe(4);
+        expect(requestedUrl(fetchFn).searchParams.get('page')).toBe('1');
+        expect(getPageCount('search:cats|landscape')).toBe(100);
+        expect(getPageCount('search:dogs|landscape')).toBeUndefined();
     });
 
     it('draws a random page within the cached count', async () => {
