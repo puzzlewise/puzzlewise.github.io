@@ -212,7 +212,7 @@ export async function downloadOfflineImages(
     let results;
     try {
         results = await fetchRandomPhotos(
-            proxyBaseUrl,
+            { baseUrl: proxyBaseUrl, alternative: false },
             OFFLINE_STASH_COUNT,
             fetchFn,
             query,

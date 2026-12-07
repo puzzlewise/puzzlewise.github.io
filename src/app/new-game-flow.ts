@@ -107,14 +107,16 @@ export function openNewGameDialog(deps: OpenNewGameDialogDeps): void {
                 altProxyUrl: string | undefined,
             ): Promise<CandidateFetchResult> => {
                 const batchOrientation = orientation();
+                const proxy = resolveImageProxy(devDeploy ? altProxyUrl : undefined)!;
                 const settle = visit.batchStarted(trigger, {
                     imageCategory,
                     vibrant,
                     custom: isCustomQuery(queryOverride),
+                    alternativeProxy: proxy.alternative,
                     orientation: batchOrientation,
                 });
                 const result = await fetchCandidateImages(
-                    resolveImageProxy(devDeploy ? altProxyUrl : undefined)!,
+                    proxy,
                     imageCategory,
                     vibrant,
                     batchOrientation,
@@ -128,7 +130,10 @@ export function openNewGameDialog(deps: OpenNewGameDialogDeps): void {
             optionChanged: (setting, from, to) => visit.optionChanged(setting, from, to),
             thumbnailLoaded: () => visit.thumbnailLoaded(),
             thumbnailFailed: (slot, candidate, imageCategory) => visit.thumbnailFailed(
-                slot, photoIdFromDownloadLocation(candidate.downloadLocation) ?? '', imageCategory,
+                slot,
+                photoIdFromDownloadLocation(candidate.downloadLocation) ?? '',
+                imageCategory,
+                candidate.fromAlternativeProxy === true,
             ),
             creditOpened: (candidate) => visit.creditOpened(
                 photoIdFromDownloadLocation(candidate.downloadLocation) ?? '',

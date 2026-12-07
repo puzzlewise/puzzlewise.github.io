@@ -29,7 +29,7 @@ function shown(
     return draw === undefined ? { candidates, cause: 'none', source } : { candidates, cause: 'none', source, draw };
 }
 
-const PARAMS = { imageCategory: 'face', vibrant: false, custom: false, orientation: 'portrait' } as const;
+const PARAMS = { imageCategory: 'face', vibrant: false, custom: false, alternativeProxy: false, orientation: 'portrait' } as const;
 const OPEN = {
     hasPuzzle: true,
     puzzleCompleted: false,
@@ -85,6 +85,7 @@ describe('createNewGameDialogVisit', () => {
             imageCategory: 'face',
             vibrant: false,
             custom: false,
+            alternativeProxy: false,
             orientation: 'portrait',
             imagePage: 12,
             imagePagesKnown: 166,
@@ -212,7 +213,7 @@ describe('createNewGameDialogVisit', () => {
         visit.thumbnailLoaded();
         clock = 500;
         visit.thumbnailLoaded();
-        visit.thumbnailFailed(3, 'd', 'face');
+        visit.thumbnailFailed(3, 'd', 'face', false);
         visit.offlineDownloadUsed();
         clock = 900;
         visit.closed('photo', 2, { imageCategory: 'nature', vibrant: true });
@@ -260,11 +261,11 @@ describe('createNewGameDialogVisit', () => {
     it('reports option changes, thumbnail failures and picker credit taps', () => {
         const visit = createNewGameDialogVisit({ ...OPEN, now });
         visit.optionChanged('query', 'none', 'custom');
-        visit.thumbnailFailed(3, 'a1', 'face');
+        visit.thumbnailFailed(3, 'a1', 'face', true);
         visit.creditOpened('a1');
 
         expect(events('image-option-changed')).toEqual([{ setting: 'query', from: 'none', to: 'custom' }]);
-        expect(events('image-thumbnail-failed')).toEqual([{ slot: 3, photoId: 'a1', imageCategory: 'face' }]);
+        expect(events('image-thumbnail-failed')).toEqual([{ slot: 3, photoId: 'a1', imageCategory: 'face', alternativeProxy: true }]);
         expect(events('photo-credit-opened')).toEqual([{ where: 'picker', link: 'photographer', photoId: 'a1' }]);
     });
 });

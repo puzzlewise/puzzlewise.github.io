@@ -51,7 +51,7 @@ export const DISPLAY_WIDTH = 1080;
 
 export function toDisplayImage(result: UnsplashImageResult): DisplayImage {
     const aspectRatio = result.height / result.width;
-    return {
+    const image: DisplayImage = {
         imageUrl: result.imageUrl,
         imageSize: {
             width: DISPLAY_WIDTH,
@@ -64,4 +64,6 @@ export function toDisplayImage(result: UnsplashImageResult): DisplayImage {
         },
         downloadLocation: result.downloadLocation,
     };
+    if (result.fromAlternativeProxy) image.fromAlternativeProxy = true;
+    return image;
 }
