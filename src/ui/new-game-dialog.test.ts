@@ -347,7 +347,7 @@ describe('createNewGameDialog', () => {
             fetchImageCandidates,
         });
         expect(fetchImageCandidates).toHaveBeenCalledTimes(1);
-        expect(fetchImageCandidates).toHaveBeenLastCalledWith('any', false, undefined, 'open');
+        expect(fetchImageCandidates).toHaveBeenLastCalledWith('any', false, undefined, 'open', undefined);
 
         const categorySelect = container.querySelector<HTMLSelectElement>(
             '.image-options-section select',
@@ -355,7 +355,7 @@ describe('createNewGameDialog', () => {
         categorySelect.value = 'nature';
         categorySelect.dispatchEvent(new Event('change'));
         expect(fetchImageCandidates).toHaveBeenCalledTimes(2);
-        expect(fetchImageCandidates).toHaveBeenLastCalledWith('nature', false, undefined, 'options');
+        expect(fetchImageCandidates).toHaveBeenLastCalledWith('nature', false, undefined, 'options', undefined);
 
         const vibrant = container.querySelector<HTMLInputElement>(
             '.image-options-section input[type="checkbox"]',
@@ -363,7 +363,7 @@ describe('createNewGameDialog', () => {
         vibrant.checked = true;
         vibrant.dispatchEvent(new Event('change'));
         expect(fetchImageCandidates).toHaveBeenCalledTimes(3);
-        expect(fetchImageCandidates).toHaveBeenLastCalledWith('nature', true, undefined, 'options');
+        expect(fetchImageCandidates).toHaveBeenLastCalledWith('nature', true, undefined, 'options', undefined);
     });
 
     it('reports Picture Type and Vibrant changes', () => {
@@ -462,7 +462,7 @@ describe('createNewGameDialog', () => {
             .querySelector<HTMLButtonElement>('[data-testid="image-picker-refresh"]')!
             .click();
 
-        expect(fetchImageCandidates).toHaveBeenLastCalledWith('any', false, 'red bicycles', 'refresh');
+        expect(fetchImageCandidates).toHaveBeenLastCalledWith('any', false, 'red bicycles', 'refresh', undefined);
     });
 
     it('hides the candidate grid when no fetchImageCandidates is provided', () => {
@@ -711,6 +711,62 @@ describe('createNewGameDialog — dev query override', () => {
         expect(onSelect).toHaveBeenCalledWith(
             expect.not.objectContaining({ queryOverride: expect.anything() }),
         );
+    });
+});
+
+describe('createNewGameDialog — dev alternative image proxy', () => {
+    let container: HTMLElement;
+
+    beforeEach(() => {
+        container = document.createElement('div');
+        document.body.appendChild(container);
+    });
+
+    afterEach(() => {
+        vi.unstubAllEnvs();
+        container.remove();
+    });
+
+    function altInput(): HTMLInputElement | null {
+        return container.querySelector<HTMLInputElement>('[data-testid="alt-image-proxy"]');
+    }
+
+    it('pre-fills the field on dev-deploys and emits its trimmed value', () => {
+        vi.stubEnv('DEV', false);
+        vi.stubEnv('BASE_URL', '/dev/');
+        const onSelect = vi.fn();
+        createNewGameDialog({ container, selectedSizeId: '48', onSelect, savedAltProxyUrl: 'https://saved.example' });
+
+        expect(altInput()!.value).toBe('https://saved.example');
+        altInput()!.value = ' https://alt.example/ ';
+        pickSurprise(container);
+
+        expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ altProxyUrl: 'https://alt.example/' }));
+    });
+
+    it('refetches candidates through the new value when the field changes', async () => {
+        vi.stubEnv('DEV', false);
+        vi.stubEnv('BASE_URL', '/dev/');
+        const fetchImageCandidates = vi.fn().mockResolvedValue({ candidates: [], cause: 'empty-page', source: 'none' });
+        createNewGameDialog({ container, selectedSizeId: '48', onSelect: vi.fn(), fetchImageCandidates });
+        await vi.waitFor(() => expect(fetchImageCandidates).toHaveBeenCalledTimes(1));
+
+        altInput()!.value = 'https://alt.example';
+        altInput()!.dispatchEvent(new Event('change'));
+
+        await vi.waitFor(() => expect(fetchImageCandidates).toHaveBeenCalledTimes(2));
+        expect(fetchImageCandidates.mock.calls[1][4]).toBe('https://alt.example');
+    });
+
+    it('hides the field and ignores a saved value on production', () => {
+        vi.stubEnv('DEV', false);
+        vi.stubEnv('BASE_URL', '/');
+        const onSelect = vi.fn();
+        createNewGameDialog({ container, selectedSizeId: '48', onSelect, savedAltProxyUrl: 'https://saved.example' });
+
+        expect(altInput()).toBeNull();
+        pickSurprise(container);
+        expect(onSelect).toHaveBeenCalledWith(expect.not.objectContaining({ altProxyUrl: expect.anything() }));
     });
 });
 

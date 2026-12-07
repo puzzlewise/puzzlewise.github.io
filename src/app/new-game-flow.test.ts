@@ -385,7 +385,7 @@ describe('openNewGameDialog', () => {
             vi.stubEnv('VITE_IMAGE_PROXY_URL', 'https://proxy.example');
             vi.mocked(fetchCandidateImages).mockResolvedValue({ candidates: [], cause: 'http-error', source: 'none' });
 
-            await open().fetchImageCandidates!('nature', false, undefined, 'open');
+            await open().fetchImageCandidates!('nature', false, undefined, 'open', undefined);
 
             expect(events('image-candidates-loaded')[0]).toMatchObject({
                 trigger: 'open',
@@ -402,6 +402,69 @@ describe('openNewGameDialog', () => {
         });
     });
 
+    describe('dev alternative image proxy', () => {
+        afterEach(() => {
+            vi.unstubAllEnvs();
+        });
+
+        function devDeploy(): void {
+            vi.stubEnv('DEV', false);
+            vi.stubEnv('BASE_URL', '/dev/');
+        }
+
+        function production(): void {
+            vi.stubEnv('DEV', false);
+            vi.stubEnv('BASE_URL', '/');
+        }
+
+        it('seeds the field from the saved URL on dev-deploys', () => {
+            devDeploy();
+            localStorage.setItem('puzzle-alt-image-proxy', 'https://alt.example');
+
+            expect(open().savedAltProxyUrl).toBe('https://alt.example');
+        });
+
+        it('saves the URL and passes it to the start on dev-deploys', () => {
+            devDeploy();
+
+            selectWith({ altProxyUrl: 'https://alt.example' });
+
+            expect(localStorage.getItem('puzzle-alt-image-proxy')).toBe('https://alt.example');
+            expect(start.mock.calls[0][1].altProxyUrl).toBe('https://alt.example');
+        });
+
+        it('saves an empty URL when the field is cleared', () => {
+            devDeploy();
+            localStorage.setItem('puzzle-alt-image-proxy', 'https://alt.example');
+
+            selectWith();
+
+            expect(localStorage.getItem('puzzle-alt-image-proxy')).toBe('');
+        });
+
+        it('neither reads nor uses a saved URL on production', () => {
+            production();
+            localStorage.setItem('puzzle-alt-image-proxy', 'https://alt.example');
+
+            const opts = selectWith({ altProxyUrl: 'https://alt.example' });
+
+            expect(opts.savedAltProxyUrl).toBeUndefined();
+            expect(start.mock.calls[0][1].altProxyUrl).toBeUndefined();
+            expect(localStorage.getItem('puzzle-alt-image-proxy')).toBe('https://alt.example');
+        });
+
+        it('fetches candidates through the alternative proxy', async () => {
+            devDeploy();
+            vi.stubEnv('VITE_IMAGE_PROXY_URL', 'https://proxy.example');
+            vi.mocked(fetchCandidateImages).mockResolvedValue({ candidates: [], cause: 'http-error', source: 'none' });
+
+            await open().fetchImageCandidates!('nature', true, undefined, 'open', 'https://alt.example/');
+
+            expect(vi.mocked(fetchCandidateImages).mock.calls.at(-1)![0])
+                .toEqual({ baseUrl: 'https://alt.example', alternative: true });
+        });
+    });
+
     describe('candidate fetch wiring', () => {
         afterEach(() => {
             vi.unstubAllEnvs();
@@ -413,7 +476,7 @@ describe('openNewGameDialog', () => {
 
             const opts = open();
 
-            await opts.fetchImageCandidates!('nature', true, 'red bicycles', 'open');
+            await opts.fetchImageCandidates!('nature', true, 'red bicycles', 'open', undefined);
             expect(vi.mocked(fetchCandidateImages)).toHaveBeenCalledWith(
                 { baseUrl: 'https://proxy.example', alternative: false }, 'nature', true, expect.any(String), 'red bicycles',
             );

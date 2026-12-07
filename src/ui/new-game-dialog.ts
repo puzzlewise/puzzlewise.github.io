@@ -55,6 +55,7 @@ export interface NewGameSelection {
     vibrant: boolean;
     /** Dev-only raw Unsplash query; when set, supersedes `imageCategory`'s query. */
     queryOverride?: string;
+    altProxyUrl?: string;
 }
 
 export interface NewGameDialogOptions {
@@ -68,12 +69,14 @@ export interface NewGameDialogOptions {
     composableSupportsBorderless?: boolean;
     savedImageCategory?: string;
     savedVibrant?: boolean;
+    savedAltProxyUrl?: string;
     /** Absent when no image proxy is configured — the picker hides its grid. */
     fetchImageCandidates?: (
         imageCategory: string,
         vibrant: boolean,
         queryOverride: string | undefined,
         trigger: CandidateTrigger,
+        altProxyUrl: string | undefined,
     ) => Promise<CandidateFetchResult>;
     /**
      * Absent when no image proxy is configured or the Cache API is missing —
@@ -121,6 +124,7 @@ interface ImageOptionsValues {
     imageCategory: string;
     vibrant: boolean;
     queryOverride?: string;
+    altProxyUrl?: string;
 }
 
 interface ImageOptionsSection {
@@ -268,6 +272,7 @@ function appendOfflineImagesRow(
 function buildImageOptionsSection(args: {
     savedImageCategory?: string;
     savedVibrant?: boolean;
+    savedAltProxyUrl?: string;
     offlineImages?: OfflineImagesOptions;
     onChange: () => void;
     analytics?: NewGameDialogAnalytics;
@@ -314,6 +319,25 @@ function buildImageOptionsSection(args: {
         section.appendChild(overrideRow);
     }
 
+    let altProxyInput: HTMLInputElement | undefined;
+    if (isDevDeploy()) {
+        const altProxyRow = document.createElement('div');
+        altProxyRow.className = 'dialog-row';
+        const altProxyLabel = document.createElement('label');
+        altProxyLabel.className = 'dialog-row-label';
+        altProxyLabel.textContent = 'Image proxy (dev)';
+        altProxyInput = document.createElement('input');
+        altProxyInput.type = 'url';
+        altProxyInput.className = 'dialog-row-input';
+        altProxyInput.dataset.testid = 'alt-image-proxy';
+        altProxyInput.placeholder = 'Alternative proxy URL';
+        altProxyInput.value = args.savedAltProxyUrl ?? '';
+        altProxyInput.addEventListener('change', () => args.onChange());
+        altProxyRow.appendChild(altProxyLabel);
+        altProxyRow.appendChild(altProxyInput);
+        section.appendChild(altProxyRow);
+    }
+
     // Appends keywords to the Unsplash query to bias results toward saturated photos.
     const vibrantRow = document.createElement('div');
     vibrantRow.className = 'dialog-row';
@@ -355,6 +379,8 @@ function buildImageOptionsSection(args: {
         };
         const override = queryOverrideInput?.value.trim();
         if (override) values.queryOverride = override;
+        const altProxyUrl = altProxyInput?.value.trim();
+        if (altProxyUrl) values.altProxyUrl = altProxyUrl;
         return values;
     };
 
@@ -634,6 +660,7 @@ export function createNewGameDialog(options: NewGameDialogOptions): () => void {
     const imageOptions = buildImageOptionsSection({
         savedImageCategory: options.savedImageCategory,
         savedVibrant: options.savedVibrant,
+        savedAltProxyUrl: options.savedAltProxyUrl,
         offlineImages: options.offlineImages,
         onChange: () => imagePicker?.refresh('options'),
         analytics: options.analytics,
@@ -687,8 +714,8 @@ export function createNewGameDialog(options: NewGameDialogOptions): () => void {
     imagePicker = createImagePicker({
         fetchCandidates: options.fetchImageCandidates
             ? (trigger) => {
-                const { imageCategory, vibrant, queryOverride } = imageOptions.getValues();
-                return options.fetchImageCandidates!(imageCategory, vibrant, queryOverride, trigger);
+                const { imageCategory, vibrant, queryOverride, altProxyUrl } = imageOptions.getValues();
+                return options.fetchImageCandidates!(imageCategory, vibrant, queryOverride, trigger, altProxyUrl);
             }
             : undefined,
         onThumbnailLoad: () => options.analytics?.thumbnailLoaded(),

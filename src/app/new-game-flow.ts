@@ -6,7 +6,7 @@
 
 import type { GridSize, Orientation } from '../model/types.js';
 import type { CutStyle } from '../game/cut-styles.js';
-import { loadCutStylePreference, saveCutStylePreference } from '../game/cut-styles.js';
+import { isDevDeploy, loadCutStylePreference, saveCutStylePreference } from '../game/cut-styles.js';
 import {
     loadSizePreference,
     saveSizePreference,
@@ -34,7 +34,8 @@ import {
     saveVibrantPreference,
     isCustomQuery,
 } from '../game/image-categories.js';
-import { getImageProxyBaseUrl, type CandidateFetchResult } from '../images/index.js';
+import { getImageProxyBaseUrl, resolveImageProxy, type CandidateFetchResult } from '../images/index.js';
+import { loadAltProxyPreference, saveAltProxyPreference } from '../images/alt-proxy-preference.js';
 import { photoIdFromDownloadLocation } from '../images/photo-id.js';
 import { isOfflineStashSupported, stashCount } from '../images/offline-stash.js';
 import { getBaseCutGenerator } from '../puzzle/topology/generator-registry.js';
@@ -66,6 +67,7 @@ export function openNewGameDialog(deps: OpenNewGameDialogDeps): void {
     const savedImageCategory = loadImageCategoryPreference();
     const savedVibrant = loadVibrantPreference();
     const proxyBaseUrl = getImageProxyBaseUrl();
+    const devDeploy = isDevDeploy();
     const offlineAvailable = proxyBaseUrl !== undefined && isOfflineStashSupported();
     const orientation = (): Orientation => orientationForViewport({
         width: deps.container.clientWidth || window.innerWidth,
@@ -94,6 +96,7 @@ export function openNewGameDialog(deps: OpenNewGameDialogDeps): void {
             getBaseCutGenerator('sine').supportsBorderless ?? false,
         savedImageCategory,
         savedVibrant,
+        savedAltProxyUrl: devDeploy ? loadAltProxyPreference() : undefined,
         fetchImageCandidates: (() => {
             if (!proxyBaseUrl) return undefined;
             return async (
@@ -101,6 +104,7 @@ export function openNewGameDialog(deps: OpenNewGameDialogDeps): void {
                 vibrant: boolean,
                 queryOverride: string | undefined,
                 trigger: BatchTrigger,
+                altProxyUrl: string | undefined,
             ): Promise<CandidateFetchResult> => {
                 const batchOrientation = orientation();
                 const settle = visit.batchStarted(trigger, {
@@ -110,7 +114,7 @@ export function openNewGameDialog(deps: OpenNewGameDialogDeps): void {
                     orientation: batchOrientation,
                 });
                 const result = await fetchCandidateImages(
-                    { baseUrl: proxyBaseUrl, alternative: false },
+                    resolveImageProxy(devDeploy ? altProxyUrl : undefined)!,
                     imageCategory,
                     vibrant,
                     batchOrientation,
@@ -152,7 +156,7 @@ export function openNewGameDialog(deps: OpenNewGameDialogDeps): void {
                     ),
             };
         })(),
-        onSelect: ({ sizeId, cutStyleId, composableConfig, fractalConfig, wavyConfig, rotationEnabled, imageChoice, imageCategory, vibrant, queryOverride }) => {
+        onSelect: ({ sizeId, cutStyleId, composableConfig, fractalConfig, wavyConfig, rotationEnabled, imageChoice, imageCategory, vibrant, queryOverride, altProxyUrl }) => {
             visit.closed(imageChoice.kind, imageChoice.kind === 'photo' ? imageChoice.slot : -1, { imageCategory, vibrant });
             saveSizePreference(sizeId);
             saveCutStylePreference(cutStyleId);
@@ -171,6 +175,7 @@ export function openNewGameDialog(deps: OpenNewGameDialogDeps): void {
             saveImageSourcePreference(imageChoice.kind === 'blank' ? 'blank' : 'random');
             saveImageCategoryPreference(imageCategory);
             saveVibrantPreference(vibrant);
+            if (devDeploy) saveAltProxyPreference(altProxyUrl ?? '');
 
             const option = getSizeOption(sizeId);
             const cutStyle = cutStyleId as CutStyle;
@@ -189,6 +194,7 @@ export function openNewGameDialog(deps: OpenNewGameDialogDeps): void {
                 imageSource: imageChoice.kind === 'blank' ? 'blank' : 'random',
                 imageCategory,
                 queryOverride,
+                altProxyUrl: devDeploy ? altProxyUrl : undefined,
                 fractalConfig,
                 wavyConfig,
                 vibrant,
