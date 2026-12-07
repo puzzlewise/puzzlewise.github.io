@@ -12,7 +12,7 @@ import { rotationModeForNewGame } from '../game/cut-styles.js';
 import type { ComposableConfig } from '../puzzle/composable-generator.js';
 import type { FractalDialogConfig, WavyDialogConfig } from '../ui/index.js';
 import { showLoadingOverlay, hideLoadingOverlay, yieldForPaint } from '../ui/index.js';
-import { getImageProxyBaseUrl, triggerPhotoDownload, type CandidateImage, type PageDraw } from '../images/index.js';
+import { getImageProxyBaseUrl, resolveImageProxy, triggerPhotoDownload, type CandidateImage, type PageDraw } from '../images/index.js';
 import { createNewGameAsync, GenerationCanceledError } from '../game/index.js';
 import { diagnostics } from '../diagnostics.js';
 import { track } from '../analytics/index.js';
@@ -38,6 +38,7 @@ export interface StartNewGameOptions {
     imageCategory?: string;
     /** Raw Unsplash query from the dev-only override; supersedes `imageCategory`'s query. */
     queryOverride?: string;
+    altProxyUrl?: string;
     fractalConfig?: FractalDialogConfig;
     wavyConfig?: WavyDialogConfig;
     vibrant?: boolean;
@@ -96,6 +97,7 @@ export async function startNewGame(
         imageSource,
         imageCategory,
         queryOverride,
+        altProxyUrl,
         fractalConfig,
         wavyConfig,
         vibrant = false,
@@ -144,13 +146,13 @@ export async function startNewGame(
 
         // Unsplash access is needed for the random fetch and the picked-photo
         // download trigger — not for blank or first-run (bundled defaults above).
-        const proxyBaseUrl =
-            imageSource !== 'blank' && imageSource !== 'first-run'
-                ? getImageProxyBaseUrl()
-                : null;
+        const fetchesPhotos = imageSource !== 'blank' && imageSource !== 'first-run';
+        const proxyBaseUrl = fetchesPhotos ? getImageProxyBaseUrl() : null;
+        const fetchProxy = fetchesPhotos ? resolveImageProxy(altProxyUrl) : undefined;
 
         let downloadLocation: string | undefined;
         let pageDraw: PageDraw | undefined;
+        let fromAlternativeProxy = false;
 
         if (imageSource !== 'blank' && pickedImage) {
             // The player picked a concrete candidate in the dialog — use it
@@ -160,14 +162,16 @@ export async function startNewGame(
             attribution = pickedImage.attribution;
             downloadLocation = pickedImage.downloadLocation;
             pageDraw = pickedImage.pageDraw;
-        } else if (proxyBaseUrl) {
-            const resolved = await resolveUnsplashImage({ baseUrl: proxyBaseUrl, alternative: false }, imageCategory ?? 'any', vibrant, orientation, controller.signal, queryOverride);
+            fromAlternativeProxy = pickedImage.fromAlternativeProxy === true;
+        } else if (fetchProxy) {
+            const resolved = await resolveUnsplashImage(fetchProxy, imageCategory ?? 'any', vibrant, orientation, controller.signal, queryOverride);
             if (resolved) {
                 imageUrl = resolved.imageUrl;
                 imageSize = resolved.imageSize;
                 attribution = resolved.attribution;
                 downloadLocation = resolved.downloadLocation;
                 pageDraw = resolved.pageDraw;
+                fromAlternativeProxy = resolved.fromAlternativeProxy === true;
             }
         }
 
@@ -207,7 +211,7 @@ export async function startNewGame(
         // Unsplash guidelines: report a "download" when a photo is actually
         // used — so only once generation succeeded, never for a failed or
         // canceled start. Fire-and-forget: a failure must never block the game.
-        if (proxyBaseUrl && downloadLocation) {
+        if (proxyBaseUrl && downloadLocation && !fromAlternativeProxy) {
             triggerPhotoDownload(downloadLocation, proxyBaseUrl).catch(() => {});
         }
 
