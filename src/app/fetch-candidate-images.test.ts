@@ -84,13 +84,13 @@ describe('fetchCandidateImages', () => {
         await fetchCandidateImages(REGULAR, 'nature', true, 'portrait');
 
         expect(fetchRandomPhotos).toHaveBeenCalledWith(
-            'https://proxy.example',
+            REGULAR,
             CANDIDATE_IMAGE_COUNT,
             fetch,
             'nature vibrant colorful',
             'portrait',
             { caller: 'picker', imageCategory: 'nature', vibrant: true, custom: false },
-            { onDraw: expect.any(Function), ignorePageCounts: false },
+            { onDraw: expect.any(Function) },
         );
     });
 
@@ -100,13 +100,13 @@ describe('fetchCandidateImages', () => {
         await fetchCandidateImages(REGULAR, 'nature', false, 'landscape', 'red bicycles');
 
         expect(fetchRandomPhotos).toHaveBeenCalledWith(
-            'https://proxy.example',
+            REGULAR,
             CANDIDATE_IMAGE_COUNT,
             fetch,
             'red bicycles',
             'landscape',
             { caller: 'picker', imageCategory: 'nature', vibrant: false, custom: true },
-            { onDraw: expect.any(Function), ignorePageCounts: false },
+            { onDraw: expect.any(Function) },
         );
     });
 
@@ -116,13 +116,13 @@ describe('fetchCandidateImages', () => {
         await fetchCandidateImages(REGULAR, 'nature', true, 'portrait', 'red bicycles');
 
         expect(fetchRandomPhotos).toHaveBeenCalledWith(
-            'https://proxy.example',
+            REGULAR,
             CANDIDATE_IMAGE_COUNT,
             fetch,
             'red bicycles vibrant colorful',
             'portrait',
             { caller: 'picker', imageCategory: 'nature', vibrant: true, custom: true },
-            { onDraw: expect.any(Function), ignorePageCounts: false },
+            { onDraw: expect.any(Function) },
         );
     });
 
@@ -132,13 +132,13 @@ describe('fetchCandidateImages', () => {
         await fetchCandidateImages(REGULAR, 'nature', false, 'landscape', '   ');
 
         expect(fetchRandomPhotos).toHaveBeenCalledWith(
-            'https://proxy.example',
+            REGULAR,
             CANDIDATE_IMAGE_COUNT,
             fetch,
             'nature',
             'landscape',
             { caller: 'picker', imageCategory: 'nature', vibrant: false, custom: false },
-            { onDraw: expect.any(Function), ignorePageCounts: false },
+            { onDraw: expect.any(Function) },
         );
     });
 
@@ -197,23 +197,24 @@ describe('fetchCandidateImages', () => {
         orientation: 'landscape' as const,
     };
 
-    it('fetches through an alternative proxy without page counts and tags the results', async () => {
-        vi.mocked(fetchRandomPhotos).mockResolvedValue([makeResult(1), makeResult(2)]);
+    it('fetches through the given proxy and keeps the tag on its photos', async () => {
+        vi.mocked(fetchRandomPhotos).mockResolvedValue([
+            { ...makeResult(1), fromAlternativeProxy: true },
+            { ...makeResult(2), fromAlternativeProxy: true },
+        ]);
 
         const { candidates } = await fetchCandidateImages(ALT, 'nature', false, 'landscape');
 
-        expect(vi.mocked(fetchRandomPhotos).mock.calls[0][0]).toBe('https://alt.example');
-        expect(vi.mocked(fetchRandomPhotos).mock.calls[0][6]).toMatchObject({ ignorePageCounts: true });
+        expect(vi.mocked(fetchRandomPhotos).mock.calls[0][0]).toEqual(ALT);
         expect(candidates.map((c) => c.fromAlternativeProxy)).toEqual([true, true]);
     });
 
-    it('leaves results from the regular proxy untagged and using page counts', async () => {
-        vi.mocked(fetchRandomPhotos).mockResolvedValue([makeResult(1)]);
+    it('marks the stash fallback when the alternative proxy fails', async () => {
+        vi.mocked(fetchRandomPhotos).mockResolvedValue(undefined);
 
-        const { candidates } = await fetchCandidateImages(REGULAR, 'nature', false, 'landscape');
+        await fetchCandidateImages(ALT, 'nature', false, 'landscape');
 
-        expect(vi.mocked(fetchRandomPhotos).mock.calls[0][6]?.ignorePageCounts).toBeFalsy();
-        expect(candidates[0]).not.toHaveProperty('fromAlternativeProxy');
+        expect(umamiTrack).toHaveBeenCalledWith('image-stash-fallback', expect.objectContaining({ alternativeProxy: true }));
     });
 
     it('leaves stash fallback candidates untagged when the alternative proxy fails', async () => {
@@ -236,6 +237,7 @@ describe('fetchCandidateImages', () => {
         expect(result).toEqual({ candidates: [stashEntry], cause: 'threw', source: 'stash' });
         expect(vi.mocked(stashCandidates)).toHaveBeenCalledWith('landscape', CANDIDATE_IMAGE_COUNT);
         expect(umamiTrack).toHaveBeenCalledWith('image-stash-fallback', {
+            alternativeProxy: false,
             imageCategory: 'nature',
             orientation: 'landscape',
             vibrant: true,
@@ -258,6 +260,7 @@ describe('fetchCandidateImages', () => {
         expect(await fetchCandidateImages(REGULAR, 'any', false, 'portrait'))
             .toEqual({ candidates: [], cause: 'http-error', source: 'none' });
         expect(umamiTrack).toHaveBeenCalledWith('image-stash-fallback', {
+            alternativeProxy: false,
             imageCategory: 'any',
             orientation: 'portrait',
             vibrant: false,

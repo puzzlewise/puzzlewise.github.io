@@ -12,6 +12,7 @@ export interface BatchParams {
     imageCategory: string;
     vibrant: boolean;
     custom: boolean;
+    alternativeProxy: boolean;
     orientation: Orientation;
 }
 
@@ -19,7 +20,7 @@ export interface NewGameDialogVisit {
     batchStarted(trigger: BatchTrigger, params: BatchParams): (result: CandidateFetchResult) => void;
     optionChanged(setting: 'category' | 'vibrant' | 'query', from: string, to: string): void;
     thumbnailLoaded(): void;
-    thumbnailFailed(slot: number, photoId: string, imageCategory: string): void;
+    thumbnailFailed(slot: number, photoId: string, imageCategory: string, alternativeProxy: boolean): void;
     creditOpened(photoId: string): void;
     offlineDownloadUsed(): void;
     closed(outcome: DialogOutcome, pickedSlot: number, final: { imageCategory: string; vibrant: boolean }): void;
@@ -88,6 +89,7 @@ export function createNewGameDialogVisit(opts: {
                     imageCategory: params.imageCategory,
                     vibrant: params.vibrant,
                     custom: params.custom,
+                    alternativeProxy: params.alternativeProxy,
                     orientation: params.orientation,
                     imagePage: draw?.page ?? 0,
                     imagePagesKnown: draw?.knownPages ?? 0,
@@ -107,9 +109,9 @@ export function createNewGameDialogVisit(opts: {
             thumbnailsLoaded++;
             if (firstThumbnailLoadedMs === -1) firstThumbnailLoadedMs = Math.round(now() - openedAt);
         },
-        thumbnailFailed(slot, photoId, imageCategory) {
+        thumbnailFailed(slot, photoId, imageCategory, alternativeProxy) {
             thumbnailsFailed++;
-            track('image-thumbnail-failed', { slot, photoId, imageCategory });
+            track('image-thumbnail-failed', { slot, photoId, imageCategory, alternativeProxy });
         },
         creditOpened(photoId) {
             track('photo-credit-opened', { where: 'picker', link: 'photographer', photoId });

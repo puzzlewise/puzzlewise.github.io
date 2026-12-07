@@ -395,10 +395,29 @@ describe('openNewGameDialog', () => {
             });
         });
 
-        it('reports thumbnail failures with the photo id', () => {
-            open().analytics!.thumbnailFailed(2, makeCandidate(), 'nature');
+        it('marks thumbnail batches fetched through an alternative proxy', async () => {
+            vi.stubEnv('DEV', false);
+            vi.stubEnv('BASE_URL', '/dev/');
+            vi.stubEnv('VITE_IMAGE_PROXY_URL', 'https://proxy.example');
+            vi.mocked(fetchCandidateImages).mockResolvedValue({ candidates: [], cause: 'http-error', source: 'none' });
 
-            expect(events('image-thumbnail-failed')[0]).toEqual({ slot: 2, photoId: 'abc123', imageCategory: 'nature' });
+            const opts = open();
+            await opts.fetchImageCandidates!('nature', false, undefined, 'open', 'https://alt.example');
+            await opts.fetchImageCandidates!('nature', false, undefined, 'refresh', undefined);
+
+            expect(events('image-candidates-loaded').map((e) => (e as { alternativeProxy: boolean }).alternativeProxy))
+                .toEqual([true, false]);
+        });
+
+        it('reports thumbnail failures with the photo id', () => {
+            const analytics = open().analytics!;
+            analytics.thumbnailFailed(2, makeCandidate(), 'nature');
+            analytics.thumbnailFailed(1, { ...makeCandidate(), fromAlternativeProxy: true }, 'nature');
+
+            expect(events('image-thumbnail-failed')).toEqual([
+                { slot: 2, photoId: 'abc123', imageCategory: 'nature', alternativeProxy: false },
+                { slot: 1, photoId: 'abc123', imageCategory: 'nature', alternativeProxy: true },
+            ]);
         });
     });
 

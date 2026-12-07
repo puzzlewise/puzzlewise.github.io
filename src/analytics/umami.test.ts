@@ -274,12 +274,14 @@ describe('track', () => {
         (window as unknown as { umami: { track: typeof umamiTrack } }).umami = { track: umamiTrack };
 
         track('image-fetch-failed', {
+            alternativeProxy: false,
             reason: 'network down',
             orientation: 'portrait',
             imageCategory: 'nature',
         });
 
         expect(umamiTrack).toHaveBeenCalledWith('image-fetch-failed', {
+            alternativeProxy: false,
             reason: 'network down',
             orientation: 'portrait',
             imageCategory: 'nature',
@@ -291,6 +293,7 @@ describe('track', () => {
         (window as unknown as { umami: { track: typeof umamiTrack } }).umami = { track: umamiTrack };
 
         track('image-fetch-http-error', {
+            alternativeProxy: false,
             status: 403,
             source: 'batch',
             sourceKind: 'topic',
@@ -298,6 +301,7 @@ describe('track', () => {
         });
 
         expect(umamiTrack).toHaveBeenCalledWith('image-fetch-http-error', {
+            alternativeProxy: false,
             status: 403,
             source: 'batch',
             sourceKind: 'topic',
@@ -310,6 +314,7 @@ describe('track', () => {
         (window as unknown as { umami: { track: typeof umamiTrack } }).umami = { track: umamiTrack };
 
         track('image-pool-fallback', {
+            alternativeProxy: false,
             imageCategory: 'nature',
             orientation: 'landscape',
             vibrant: true,
@@ -318,6 +323,7 @@ describe('track', () => {
         });
 
         expect(umamiTrack).toHaveBeenCalledWith('image-pool-fallback', {
+            alternativeProxy: false,
             imageCategory: 'nature',
             orientation: 'landscape',
             vibrant: true,
@@ -339,7 +345,7 @@ describe('track', () => {
     it('forwards image-candidates-loaded with the typed payload', () => {
         const umamiTrack = vi.fn();
         (window as unknown as { umami: { track: typeof umamiTrack } }).umami = { track: umamiTrack };
-        const data = { trigger: 'open', outcome: 'shown', cause: 'none', source: 'unsplash', count: 4, ms: 300, imageCategory: 'face', vibrant: false, custom: false, orientation: 'portrait', imagePage: 12, imagePagesKnown: 166, sourceKind: 'topic', topic: 'film', photoIds: 'a,b,c,d' } as const;
+        const data = { trigger: 'open', outcome: 'shown', cause: 'none', source: 'unsplash', count: 4, ms: 300, imageCategory: 'face', vibrant: false, custom: false, alternativeProxy: false, orientation: 'portrait', imagePage: 12, imagePagesKnown: 166, sourceKind: 'topic', topic: 'film', photoIds: 'a,b,c,d' } as const;
 
         track('image-candidates-loaded', data);
 
@@ -359,7 +365,7 @@ describe('track', () => {
     it('forwards image-thumbnail-failed with the typed payload', () => {
         const umamiTrack = vi.fn();
         (window as unknown as { umami: { track: typeof umamiTrack } }).umami = { track: umamiTrack };
-        const data = { slot: 1, photoId: 'b', imageCategory: 'face' } as const;
+        const data = { slot: 1, photoId: 'b', imageCategory: 'face', alternativeProxy: false } as const;
 
         track('image-thumbnail-failed', data);
 

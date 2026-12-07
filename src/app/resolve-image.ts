@@ -13,6 +13,7 @@ async function resolveFromStash(
     imageCategory: string,
     vibrant: boolean,
     orientation: Orientation,
+    alternativeProxy: boolean,
 ): Promise<ResolvedImage | null> {
     const image = await pickStashImage(orientation);
     track('image-stash-fallback', {
@@ -20,6 +21,7 @@ async function resolveFromStash(
         orientation,
         vibrant,
         hit: image !== null,
+        alternativeProxy,
         cause,
     });
     return image;
@@ -37,13 +39,13 @@ export async function resolveUnsplashImage(
         const category = findImageCategory(imageCategory);
         const query = buildImageQuery(resolveQueryOverride(category.query, queryOverride), vibrant);
         const result = await fetchRandomPhotos(
-            proxy.baseUrl,
+            proxy,
             1,
             fetch,
             query,
             orientation,
             { caller: 'surprise', imageCategory, vibrant, custom: isCustomQuery(queryOverride) },
-            { signal, ignorePageCounts: proxy.alternative },
+            { signal },
         );
 
         if (!result || result === 'blocked' || result.length === 0) {
@@ -54,18 +56,16 @@ export async function resolveUnsplashImage(
                 orientation,
                 vibrant,
                 hit: poolImage !== null,
+                alternativeProxy: proxy.alternative,
                 cause: result === undefined ? 'http-error' : result === 'blocked' ? 'blocked' : 'empty',
             });
             if (poolImage) return poolImage;
-            return await resolveFromStash('pool-miss', imageCategory, vibrant, orientation);
+            return await resolveFromStash('pool-miss', imageCategory, vibrant, orientation, proxy.alternative);
         }
 
         const image = toDisplayImage(result[0]);
         if (result[0].pageDraw !== undefined) {
             image.pageDraw = result[0].pageDraw;
-        }
-        if (proxy.alternative) {
-            image.fromAlternativeProxy = true;
         }
         return image;
     } catch (error) {
@@ -78,7 +78,8 @@ export async function resolveUnsplashImage(
             reason: sanitizeErrorReason(error),
             orientation,
             imageCategory,
+            alternativeProxy: proxy.alternative,
         });
-        return await resolveFromStash('fetch-failed', imageCategory, vibrant, orientation);
+        return await resolveFromStash('fetch-failed', imageCategory, vibrant, orientation, proxy.alternative);
     }
 }

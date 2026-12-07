@@ -106,9 +106,9 @@ describe('resolveUnsplashImage', () => {
         await resolveUnsplashImage(REGULAR, 'nature', false, 'landscape', undefined, 'red bicycles');
 
         expect(fetchRandomPhotos).toHaveBeenCalledWith(
-            'https://proxy.example', 1, fetch, 'red bicycles', 'landscape',
+            REGULAR, 1, fetch, 'red bicycles', 'landscape',
             { caller: 'surprise', imageCategory: 'nature', vibrant: false, custom: true },
-            { signal: undefined, ignorePageCounts: false },
+            { signal: undefined },
         );
     });
 
@@ -127,9 +127,9 @@ describe('resolveUnsplashImage', () => {
         await resolveUnsplashImage(REGULAR, 'nature', true, 'portrait', undefined, 'red bicycles');
 
         expect(fetchRandomPhotos).toHaveBeenCalledWith(
-            'https://proxy.example', 1, fetch, 'red bicycles vibrant colorful', 'portrait',
+            REGULAR, 1, fetch, 'red bicycles vibrant colorful', 'portrait',
             { caller: 'surprise', imageCategory: 'nature', vibrant: true, custom: true },
-            { signal: undefined, ignorePageCounts: false },
+            { signal: undefined },
         );
     });
 
@@ -141,7 +141,7 @@ describe('resolveUnsplashImage', () => {
         expect(vi.mocked(resolveFromPool)).toHaveBeenCalledWith('nature', false, 'landscape');
     });
 
-    it('tags a photo fetched through an alternative proxy', async () => {
+    it('fetches through the given proxy and keeps the tag on its photo', async () => {
         vi.mocked(fetchRandomPhotos).mockResolvedValue([{
             imageUrl: 'https://images.example/photo',
             width: 2000,
@@ -151,12 +151,12 @@ describe('resolveUnsplashImage', () => {
             photoUrl: 'https://p.example/1',
             thumbUrl: 'https://images.example/photo?w=400',
             downloadLocation: 'https://alt.example/photos/1/download',
+            fromAlternativeProxy: true,
         }]);
 
         const resolved = await resolveUnsplashImage(ALT, 'any', false, 'landscape');
 
-        expect(vi.mocked(fetchRandomPhotos).mock.calls[0][0]).toBe('https://alt.example');
-        expect(vi.mocked(fetchRandomPhotos).mock.calls[0][6]).toMatchObject({ ignorePageCounts: true });
+        expect(vi.mocked(fetchRandomPhotos).mock.calls[0][0]).toEqual(ALT);
         expect(resolved?.fromAlternativeProxy).toBe(true);
     });
 
@@ -194,6 +194,7 @@ describe('resolveUnsplashImage', () => {
         expect(resolved).toEqual(poolImage);
         expect(vi.mocked(resolveFromPool)).toHaveBeenCalledWith('nature', true, 'landscape');
         expect(umamiTrack).toHaveBeenCalledWith('image-pool-fallback', {
+            alternativeProxy: false,
             imageCategory: 'nature',
             orientation: 'landscape',
             vibrant: true,
@@ -210,6 +211,7 @@ describe('resolveUnsplashImage', () => {
 
         expect(resolved).toBeNull();
         expect(umamiTrack).toHaveBeenCalledWith('image-pool-fallback', {
+            alternativeProxy: false,
             imageCategory: 'face',
             orientation: 'landscape',
             vibrant: false,
@@ -225,6 +227,7 @@ describe('resolveUnsplashImage', () => {
 
         expect(resolved).toBeNull();
         expect(umamiTrack).toHaveBeenCalledWith('image-pool-fallback', {
+            alternativeProxy: false,
             imageCategory: 'face',
             orientation: 'landscape',
             vibrant: false,
@@ -241,6 +244,7 @@ describe('resolveUnsplashImage', () => {
 
         expect(resolved).toBeNull();
         expect(umamiTrack).toHaveBeenCalledWith('image-pool-fallback', {
+            alternativeProxy: false,
             imageCategory: 'astronomy',
             orientation: 'portrait',
             vibrant: false,
@@ -256,6 +260,7 @@ describe('resolveUnsplashImage', () => {
 
         expect(resolved).toBeNull();
         expect(umamiTrack).toHaveBeenCalledWith('image-fetch-failed', {
+            alternativeProxy: false,
             reason: 'network down',
             orientation: 'landscape',
             imageCategory: 'any',
@@ -281,13 +286,31 @@ describe('resolveUnsplashImage', () => {
         expect(resolved?.imageSize).toEqual({ width: 1080, height: 1620 });
     });
 
+    it('marks the pool fallback when the alternative proxy refuses', async () => {
+        vi.mocked(fetchRandomPhotos).mockResolvedValue(undefined);
+
+        await resolveUnsplashImage(ALT, 'nature', false, 'landscape');
+
+        expect(umamiTrack).toHaveBeenCalledWith('image-pool-fallback', expect.objectContaining({ alternativeProxy: true }));
+        expect(umamiTrack).toHaveBeenCalledWith('image-stash-fallback', expect.objectContaining({ alternativeProxy: true }));
+    });
+
+    it('marks the failed fetch and stash fallback when the alternative proxy throws', async () => {
+        vi.mocked(fetchRandomPhotos).mockRejectedValue(new Error('network down'));
+
+        await resolveUnsplashImage(ALT, 'nature', false, 'landscape');
+
+        expect(umamiTrack).toHaveBeenCalledWith('image-fetch-failed', expect.objectContaining({ alternativeProxy: true }));
+        expect(umamiTrack).toHaveBeenCalledWith('image-stash-fallback', expect.objectContaining({ alternativeProxy: true }));
+    });
+
     it('forwards the abort signal to fetchRandomPhotos', async () => {
         vi.mocked(fetchRandomPhotos).mockResolvedValue(undefined);
         const { signal } = new AbortController();
 
         await resolveUnsplashImage(REGULAR, 'any', false, 'landscape', signal);
 
-        expect(vi.mocked(fetchRandomPhotos).mock.calls[0][6]).toEqual({ signal, ignorePageCounts: false });
+        expect(vi.mocked(fetchRandomPhotos).mock.calls[0][6]).toEqual({ signal });
     });
 
     it('throws GenerationCanceledError when the fetch is aborted', async () => {
@@ -332,6 +355,7 @@ describe('resolveUnsplashImage', () => {
         expect(resolved).toBe(stashImage);
         expect(vi.mocked(pickStashImage)).toHaveBeenCalledWith('landscape');
         expect(umamiTrack).toHaveBeenCalledWith('image-stash-fallback', {
+            alternativeProxy: false,
             imageCategory: 'nature',
             orientation: 'landscape',
             vibrant: true,
@@ -348,11 +372,13 @@ describe('resolveUnsplashImage', () => {
 
         expect(resolved).toBe(stashImage);
         expect(umamiTrack).toHaveBeenCalledWith('image-fetch-failed', {
+            alternativeProxy: false,
             reason: 'network down',
             orientation: 'landscape',
             imageCategory: 'any',
         });
         expect(umamiTrack).toHaveBeenCalledWith('image-stash-fallback', {
+            alternativeProxy: false,
             imageCategory: 'any',
             orientation: 'landscape',
             vibrant: false,
@@ -368,6 +394,7 @@ describe('resolveUnsplashImage', () => {
 
         expect(resolved).toBeNull();
         expect(umamiTrack).toHaveBeenCalledWith('image-stash-fallback', {
+            alternativeProxy: false,
             imageCategory: 'any',
             orientation: 'portrait',
             vibrant: false,

@@ -649,11 +649,16 @@ export interface SharedLoadFailedData {
  * a spike here points at Cloudflare — an unreachable Worker, a stale
  * `VITE_IMAGE_PROXY_URL`, or an origin missing from its CORS allowlist — at
  * least as often as it points at Unsplash itself.
+ * `alternativeProxy` marks a request through the dev-only alternative image
+ * proxy, which is neither the Worker nor Unsplash: subtract its `true` rows
+ * from proxy-health and rate-limit counts. Absent on rows predating it, so
+ * subtract rather than filtering on `false`.
  */
 export interface ImageFetchFailedData {
     reason: string;
     orientation: Orientation;
     imageCategory: string;
+    alternativeProxy: boolean;
 }
 
 /**
@@ -663,6 +668,10 @@ export interface ImageFetchFailedData {
  * every player, so one hot hour blanks the picker for everyone. Keep the
  * fields mandatory — rows that all carry the keys never need the
  * absent-property arithmetic {@link SharedLoadFailedData} documents.
+ * `alternativeProxy` marks a request through the dev-only alternative image
+ * proxy, which is neither the Worker nor Unsplash: subtract its `true` rows
+ * from proxy-health and rate-limit counts. Absent on rows predating it, so
+ * subtract rather than filtering on `false`.
  */
 export interface ImageFetchHttpErrorData {
     status: number;
@@ -674,6 +683,7 @@ export interface ImageFetchHttpErrorData {
      */
     sourceKind: 'search' | 'topic';
     topic: string;
+    alternativeProxy: boolean;
 }
 
 /**
@@ -713,6 +723,10 @@ export interface NewGameDialogOpenedData {
  * `photoIds` lists the Unsplash ids offered, comma-separated in tile order
  * (`''` when none).
  * `custom` marks a dev query, whose text is never sent.
+ * `alternativeProxy` marks a request through the dev-only alternative image
+ * proxy, which is neither the Worker nor Unsplash: subtract its `true` rows
+ * from proxy-health and rate-limit counts. Absent on rows predating it, so
+ * subtract rather than filtering on `false`.
  */
 export interface ImageCandidatesLoadedData {
     trigger: 'open' | 'refresh' | 'options';
@@ -724,6 +738,7 @@ export interface ImageCandidatesLoadedData {
     imageCategory: string;
     vibrant: boolean;
     custom: boolean;
+    alternativeProxy: boolean;
     orientation: Orientation;
     imagePage: number;
     imagePagesKnown: number;
@@ -748,11 +763,16 @@ export interface ImageOptionChangedData {
  * Data attached to `image-thumbnail-failed` — a picker thumbnail image failed
  * to load (a CDN failure; the tile stays tappable). `slot` is the 0-based
  * tile; `photoId` is `''` when the candidate had no Unsplash id.
+ * `alternativeProxy` marks a thumbnail from the dev-only alternative image
+ * proxy, whose image host is not Unsplash's CDN: subtract its `true` rows
+ * from CDN-failure counts. Absent on rows predating it, so subtract rather
+ * than filtering on `false`.
  */
 export interface ImageThumbnailFailedData {
     slot: number;
     photoId: string;
     imageCategory: string;
+    alternativeProxy: boolean;
 }
 
 /**
@@ -832,12 +852,17 @@ export interface PuzzleImageLoadedData {
  * never fall back. `hit` is false when the matching bucket was empty and the
  * app dropped to the single offline image; those rows isolate a category
  * whose pool needs refilling.
+ * `alternativeProxy` marks a request through the dev-only alternative image
+ * proxy, which is neither the Worker nor Unsplash: subtract its `true` rows
+ * from proxy-health and rate-limit counts. Absent on rows predating it, so
+ * subtract rather than filtering on `false`.
  */
 export interface ImagePoolFallbackData {
     imageCategory: string;
     orientation: Orientation;
     vibrant: boolean;
     hit: boolean;
+    alternativeProxy: boolean;
     /**
      * Absent on rows predating the blocklist, so split by key presence, not
      * subtraction (same arithmetic {@link SharedLoadFailedData} documents).
@@ -897,12 +922,17 @@ export interface ImagePageEmptyData {
  * stash, or one whose cached blobs the browser had evicted out from under the
  * surviving metadata — so it counts players who hit a dead image path with
  * nothing to fall back on.
+ * `alternativeProxy` marks a request through the dev-only alternative image
+ * proxy, which is neither the Worker nor Unsplash: subtract its `true` rows
+ * from proxy-health and rate-limit counts. Absent on rows predating it, so
+ * subtract rather than filtering on `false`.
  */
 export interface ImageStashFallbackData {
     imageCategory: string;
     orientation: Orientation;
     vibrant: boolean;
     hit: boolean;
+    alternativeProxy: boolean;
     cause: 'fetch-failed' | 'pool-miss' | 'no-candidates';
 }
 

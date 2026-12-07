@@ -17,6 +17,8 @@ import { isBlockedPhotographerUrl } from './blocked-photographers.js';
 import { resolveUpstream } from '../worker/image-proxy.js';
 
 const PROXY = 'https://proxy.example';
+const REGULAR = { baseUrl: PROXY, alternative: false };
+const ALT = { baseUrl: 'https://alt.example', alternative: true };
 const PICKER_CTX = { caller: 'picker', imageCategory: 'nature', vibrant: false, custom: false } as const;
 
 function makeUnsplashResponse() {
@@ -83,6 +85,13 @@ describe('parseUnsplashResponse', () => {
         expect(result.photoUrl).toBe(
             'https://unsplash.com/photos/abc123?utm_source=puzzle&utm_medium=referral',
         );
+    });
+
+    it('leaves photographer and photo URLs untouched without referral params', () => {
+        const result = parseUnsplashResponse(makeUnsplashResponse(), { referralParams: false });
+
+        expect(result.photographerUrl).toBe('https://unsplash.com/@testphotographer');
+        expect(result.photoUrl).toBe('https://unsplash.com/photos/abc123');
     });
 
     it('throws on null response', () => {
@@ -210,14 +219,32 @@ describe('image-fetch-http-error tracking', () => {
             statusText: 'Bad Gateway',
         });
 
-        await fetchRandomPhotos(PROXY, 4, mockFetch as unknown as typeof fetch, 'q', 'landscape', PICKER_CTX);
+        await fetchRandomPhotos(REGULAR, 4, mockFetch as unknown as typeof fetch, 'q', 'landscape', PICKER_CTX);
 
         expect(umamiTrack).toHaveBeenCalledExactlyOnceWith('image-fetch-http-error', {
+            alternativeProxy: false,
             status: 502,
             source: 'batch',
             sourceKind: 'search',
             topic: '',
         });
+    });
+
+    it('marks an alternative proxy\'s error responses', async () => {
+        const mockFetch = vi.fn().mockResolvedValue({ ok: false, status: 404, statusText: 'Not Found' });
+
+        await fetchRandomPhotos(ALT, 4, mockFetch as unknown as typeof fetch, 'q', 'landscape', PICKER_CTX);
+
+        expect(umamiTrack).toHaveBeenCalledWith('image-fetch-http-error', expect.objectContaining({ alternativeProxy: true }));
+    });
+
+    it('names the failing proxy in the local warning', async () => {
+        const mockFetch = vi.fn().mockResolvedValue({ ok: false, status: 404, statusText: 'Not Found' });
+
+        await fetchRandomPhotos(ALT, 4, mockFetch as unknown as typeof fetch, 'q', 'landscape', PICKER_CTX);
+
+        const warned = vi.mocked(console.warn).mock.calls.flat().join(' ');
+        expect(warned).toContain('https://alt.example');
     });
 
     it('reports nothing on a successful fetch', async () => {
@@ -226,7 +253,7 @@ describe('image-fetch-http-error tracking', () => {
             json: () => Promise.resolve({ total: 1, total_pages: 1, results: [makeUnsplashResponse()] }),
         });
 
-        await fetchRandomPhotos(PROXY, 4, mockFetch as unknown as typeof fetch, 'q', 'landscape', PICKER_CTX);
+        await fetchRandomPhotos(REGULAR, 4, mockFetch as unknown as typeof fetch, 'q', 'landscape', PICKER_CTX);
 
         expect(umamiTrack).not.toHaveBeenCalled();
     });
@@ -235,7 +262,7 @@ describe('image-fetch-http-error tracking', () => {
         const mockFetch = vi.fn().mockRejectedValue(new Error('Network error'));
 
         await expect(
-            fetchRandomPhotos(PROXY, 4, mockFetch as unknown as typeof fetch, 'q', 'landscape', PICKER_CTX),
+            fetchRandomPhotos(REGULAR, 4, mockFetch as unknown as typeof fetch, 'q', 'landscape', PICKER_CTX),
         ).rejects.toThrow('Network error');
 
         expect(umamiTrack).not.toHaveBeenCalled();
@@ -402,23 +429,21 @@ describe('fetchRandomPhotos', () => {
     it('fetches page 1 when the page count is unknown, and caches the usable count', async () => {
         const fetchFn = respond(200, searchBody(30, 334));
 
-        await fetchRandomPhotos(PROXY, 4, fetchFn, 'nature', 'landscape', CTX, { random: () => 0.5 });
+        await fetchRandomPhotos(REGULAR, 4, fetchFn, 'nature', 'landscape', CTX, { random: () => 0.5 });
 
         expect(requestedUrl(fetchFn).searchParams.get('page')).toBe('1');
         expect(getPageCount('search:nature|landscape')).toBe(166);
     });
 
-    it('requests page 1 and leaves the page-count cache alone when told to ignore page counts', async () => {
+    it('requests page 1 and leaves the page-count cache alone for an alternative proxy', async () => {
         setPageCount('search:cats|landscape', 100);
         const fetchFn = respond(200, searchBody(30, 5));
 
-        await fetchRandomPhotos('https://alt.example', 4, fetchFn, 'cats', 'landscape', CTX, {
+        await fetchRandomPhotos(ALT, 4, fetchFn, 'cats', 'landscape', CTX, {
             random: () => 0.5,
-            ignorePageCounts: true,
         });
-        await fetchRandomPhotos('https://alt.example', 4, respond(200, searchBody(30, 5)), 'dogs', 'landscape', CTX, {
+        await fetchRandomPhotos(ALT, 4, respond(200, searchBody(30, 5)), 'dogs', 'landscape', CTX, {
             random: () => 0.5,
-            ignorePageCounts: true,
         });
 
         expect(requestedUrl(fetchFn).searchParams.get('page')).toBe('1');
@@ -426,11 +451,30 @@ describe('fetchRandomPhotos', () => {
         expect(getPageCount('search:dogs|landscape')).toBeUndefined();
     });
 
+    it('adds no referral params to photos from an alternative proxy', async () => {
+        const fetchFn = respond(200, searchBody(30, 5));
+
+        const result = await fetchRandomPhotos(ALT, 1, fetchFn, 'cats', 'landscape', CTX, {
+            random: () => 0.5,
+        });
+
+        expect(Array.isArray(result) && result[0].photographerUrl).not.toContain('utm_');
+        expect(Array.isArray(result) && result[0].photoUrl).not.toContain('utm_');
+    });
+
+    it('tags every photo from an alternative proxy, and none from the regular one', async () => {
+        const alt = await fetchRandomPhotos(ALT, 2, respond(200, searchBody(30, 5)), 'cats', 'landscape', CTX, { random: () => 0.5 });
+        const regular = await fetchRandomPhotos(REGULAR, 2, respond(200, searchBody(30, 5)), 'cats', 'landscape', CTX, { random: () => 0.5 });
+
+        expect(Array.isArray(alt) && alt.map((p) => p.fromAlternativeProxy)).toEqual([true, true]);
+        expect(Array.isArray(regular) && regular.every((p) => !('fromAlternativeProxy' in p))).toBe(true);
+    });
+
     it('draws a random page within the cached count', async () => {
         setPageCount('search:nature|landscape', 166);
         const fetchFn = respond(200, searchBody(30, 334));
 
-        await fetchRandomPhotos(PROXY, 4, fetchFn, 'nature', 'landscape', CTX, { random: () => 0.5 });
+        await fetchRandomPhotos(REGULAR, 4, fetchFn, 'nature', 'landscape', CTX, { random: () => 0.5 });
 
         expect(requestedUrl(fetchFn).searchParams.get('page')).toBe('84');
     });
@@ -439,7 +483,7 @@ describe('fetchRandomPhotos', () => {
         setPageCount('search:nature|landscape', 83);
         const fetchFn = respond(200, searchBody(30, 334));
 
-        await fetchRandomPhotos(PROXY, 4, fetchFn, 'nature', 'landscape', CTX, { random: () => 0.5 });
+        await fetchRandomPhotos(REGULAR, 4, fetchFn, 'nature', 'landscape', CTX, { random: () => 0.5 });
 
         expect(getPageCount('search:nature|landscape')).toBe(83);
     });
@@ -448,7 +492,7 @@ describe('fetchRandomPhotos', () => {
         setPageCount('search:nature|landscape', 166);
         const fetchFn = respond(200, searchBody(30, 334));
 
-        const result = await fetchRandomPhotos(PROXY, 2, fetchFn, 'nature', 'landscape', CTX, { random: () => 0.5 });
+        const result = await fetchRandomPhotos(REGULAR, 2, fetchFn, 'nature', 'landscape', CTX, { random: () => 0.5 });
 
         for (const drawn of result as UnsplashImageResult[]) {
             expect(drawn.pageDraw).toEqual({ page: 84, knownPages: 166, sourceKind: 'search', topic: '' });
@@ -458,7 +502,7 @@ describe('fetchRandomPhotos', () => {
     it('tags a first draw with knownPages 0', async () => {
         const fetchFn = respond(200, searchBody(30, 334));
 
-        const result = await fetchRandomPhotos(PROXY, 1, fetchFn, 'nature', 'landscape', CTX);
+        const result = await fetchRandomPhotos(REGULAR, 1, fetchFn, 'nature', 'landscape', CTX);
 
         expect((result as UnsplashImageResult[])[0].pageDraw).toEqual({ page: 1, knownPages: 0, sourceKind: 'search', topic: '' });
     });
@@ -466,7 +510,7 @@ describe('fetchRandomPhotos', () => {
     it('tags a topic draw with its slug', async () => {
         const fetchFn = respond(200, photos(30), { 'x-total': '17898' });
 
-        const result = await fetchRandomPhotos(PROXY, 1, fetchFn, undefined, 'portrait', CTX, { random: () => 0 });
+        const result = await fetchRandomPhotos(REGULAR, 1, fetchFn, undefined, 'portrait', CTX, { random: () => 0 });
 
         expect((result as UnsplashImageResult[])[0].pageDraw).toEqual({
             page: 1, knownPages: 0, sourceKind: 'topic', topic: 'nature',
@@ -477,7 +521,7 @@ describe('fetchRandomPhotos', () => {
         setPageCount('search:q|landscape', 166);
         const fetchFn = respondSequence([200, searchBody(0, 334)], [200, searchBody(30, 334)]);
 
-        const result = await fetchRandomPhotos(PROXY, 1, fetchFn, 'q', 'landscape', CTX, { random: () => 0.5 });
+        const result = await fetchRandomPhotos(REGULAR, 1, fetchFn, 'q', 'landscape', CTX, { random: () => 0.5 });
 
         expect((result as UnsplashImageResult[])[0].pageDraw).toEqual({ page: 42, knownPages: 166, sourceKind: 'search', topic: '' });
     });
@@ -485,7 +529,7 @@ describe('fetchRandomPhotos', () => {
     it('returns count shuffled photos without blocked photographers', async () => {
         const fetchFn = respond(200, searchBody(30, 2, { blocked: 1 }));
 
-        const result = await fetchRandomPhotos(PROXY, 4, fetchFn, 'q', 'landscape', CTX);
+        const result = await fetchRandomPhotos(REGULAR, 4, fetchFn, 'q', 'landscape', CTX);
 
         expect(result).toHaveLength(4);
         expect((result as UnsplashImageResult[]).some((p) => isBlockedPhotographerUrl(p.photographerUrl))).toBe(false);
@@ -494,7 +538,7 @@ describe('fetchRandomPhotos', () => {
     it('skips a malformed photo instead of failing the draw', async () => {
         const fetchFn = respond(200, { total: 30, total_pages: 1, results: [{ id: 'odd' }, ...photos(29)] });
 
-        const result = await fetchRandomPhotos(PROXY, 4, fetchFn, 'q', 'landscape', CTX);
+        const result = await fetchRandomPhotos(REGULAR, 4, fetchFn, 'q', 'landscape', CTX);
 
         expect(result).toHaveLength(4);
     });
@@ -502,7 +546,7 @@ describe('fetchRandomPhotos', () => {
     it('still throws when no photo on the page parses', async () => {
         const fetchFn = respond(200, { total: 2, total_pages: 1, results: [{ id: 'odd' }, { id: 'odder' }] });
 
-        await expect(fetchRandomPhotos(PROXY, 4, fetchFn, 'q', 'landscape', CTX)).rejects.toThrow(
+        await expect(fetchRandomPhotos(REGULAR, 4, fetchFn, 'q', 'landscape', CTX)).rejects.toThrow(
             'Invalid Unsplash API response',
         );
     });
@@ -510,13 +554,13 @@ describe('fetchRandomPhotos', () => {
     it("returns 'blocked' when every photo on the page is by a blocked photographer", async () => {
         const fetchFn = respond(200, searchBody(3, 2, { blocked: 3 }));
 
-        expect(await fetchRandomPhotos(PROXY, 1, fetchFn, 'q', 'landscape', CTX)).toBe('blocked');
+        expect(await fetchRandomPhotos(REGULAR, 1, fetchFn, 'q', 'landscape', CTX)).toBe('blocked');
     });
 
     it('uses a topic for no query', async () => {
         const fetchFn = respond(200, photos(30), { 'x-total': '17898' });
 
-        await fetchRandomPhotos(PROXY, 4, fetchFn, undefined, 'portrait', CTX, { random: () => 0 });
+        await fetchRandomPhotos(REGULAR, 4, fetchFn, undefined, 'portrait', CTX, { random: () => 0 });
 
         expect(requestedUrl(fetchFn).pathname).toBe('/topics/nature/photos');
         expect(getPageCount('topic:nature|portrait')).toBe(596);
@@ -526,7 +570,7 @@ describe('fetchRandomPhotos', () => {
         setPageCount('search:q|landscape', 166);
         const fetchFn = respondSequence([200, searchBody(0, 334)], [200, searchBody(30, 334)]);
 
-        const result = await fetchRandomPhotos(PROXY, 4, fetchFn, 'q', 'landscape', CTX, { random: () => 0.5 });
+        const result = await fetchRandomPhotos(REGULAR, 4, fetchFn, 'q', 'landscape', CTX, { random: () => 0.5 });
 
         expect(getPageCount('search:q|landscape')).toBe(83);
         expect(fetchFn).toHaveBeenCalledTimes(2);
@@ -554,7 +598,7 @@ describe('fetchRandomPhotos', () => {
         setPageCount('search:q|landscape', 166);
         const fetchFn = respondSequence([200, searchBody(0, 334)], second);
 
-        await fetchRandomPhotos(PROXY, 4, fetchFn, 'q', 'landscape', CTX, { random: () => 0.5 });
+        await fetchRandomPhotos(REGULAR, 4, fetchFn, 'q', 'landscape', CTX, { random: () => 0.5 });
 
         expect(umamiTrack).toHaveBeenCalledWith('image-page-empty', expect.objectContaining({ retry }));
     });
@@ -564,7 +608,7 @@ describe('fetchRandomPhotos', () => {
         const fetchFn = respondSequence([200, searchBody(0, 334)], [200, searchBody(30, 334)]);
         const context = { ...CTX, queryText: 'my secret search' } as typeof CTX;
 
-        await fetchRandomPhotos(PROXY, 4, fetchFn, 'q', 'landscape', context, { random: () => 0.5 });
+        await fetchRandomPhotos(REGULAR, 4, fetchFn, 'q', 'landscape', context, { random: () => 0.5 });
 
         const payload = umamiTrack.mock.calls.find(([name]) => name === 'image-page-empty')![1];
         expect(payload).not.toHaveProperty('queryText');
@@ -576,7 +620,7 @@ describe('fetchRandomPhotos', () => {
         fetchFn.mockRejectedValueOnce(new TypeError('Failed to fetch'));
 
         await expect(
-            fetchRandomPhotos(PROXY, 4, fetchFn, 'q', 'landscape', CTX, { random: () => 0.5 }),
+            fetchRandomPhotos(REGULAR, 4, fetchFn, 'q', 'landscape', CTX, { random: () => 0.5 }),
         ).rejects.toThrow('Failed to fetch');
         expect(umamiTrack).toHaveBeenCalledWith('image-page-empty', expect.objectContaining({ retry: 'threw' }));
     });
@@ -589,7 +633,7 @@ describe('fetchRandomPhotos', () => {
         );
 
         const draws = [0, 0.5];
-        await fetchRandomPhotos(PROXY, 4, fetchFn, undefined, 'landscape', CTX, {
+        await fetchRandomPhotos(REGULAR, 4, fetchFn, undefined, 'landscape', CTX, {
             random: () => draws.shift() ?? 0,
         });
 
@@ -602,7 +646,7 @@ describe('fetchRandomPhotos', () => {
     it('does not retry or report an empty first page', async () => {
         const fetchFn = respond(200, searchBody(0, 0));
 
-        expect(await fetchRandomPhotos(PROXY, 4, fetchFn, 'zzqx', 'landscape', CTX)).toEqual([]);
+        expect(await fetchRandomPhotos(REGULAR, 4, fetchFn, 'zzqx', 'landscape', CTX)).toEqual([]);
         expect(fetchFn).toHaveBeenCalledTimes(1);
         expect(umamiTrack).not.toHaveBeenCalledWith('image-page-empty', expect.anything());
     });
@@ -612,7 +656,7 @@ describe('fetchRandomPhotos', () => {
         const onDraw = vi.fn();
         const fetchFn = respond(403, { errors: ['Forbidden'] });
 
-        await fetchRandomPhotos(PROXY, 4, fetchFn, undefined, 'portrait', CTX, {
+        await fetchRandomPhotos(REGULAR, 4, fetchFn, undefined, 'portrait', CTX, {
             random: (() => { const draws = [0, 0.5]; return () => draws.shift() ?? 0; })(),
             onDraw,
         });
@@ -625,7 +669,7 @@ describe('fetchRandomPhotos', () => {
         const onDraw = vi.fn();
         const fetchFn = respondSequence([200, searchBody(0, 334)], [200, searchBody(0, 334)]);
 
-        await fetchRandomPhotos(PROXY, 4, fetchFn, 'q', 'landscape', CTX, { random: () => 0.5, onDraw });
+        await fetchRandomPhotos(REGULAR, 4, fetchFn, 'q', 'landscape', CTX, { random: () => 0.5, onDraw });
 
         expect(onDraw.mock.calls.map(([d]) => (d as { page: number }).page)).toEqual([84, 42]);
     });
@@ -635,10 +679,11 @@ describe('fetchRandomPhotos', () => {
         const fetchFn = respond(403, { errors: ['Forbidden'] });
 
         expect(
-            await fetchRandomPhotos(PROXY, 4, fetchFn, 'q', 'landscape', { ...CTX, caller: 'surprise' }),
+            await fetchRandomPhotos(REGULAR, 4, fetchFn, 'q', 'landscape', { ...CTX, caller: 'surprise' }),
         ).toBeUndefined();
         expect(getPageCount('search:q|landscape')).toBe(166);
         expect(umamiTrack).toHaveBeenCalledWith('image-fetch-http-error', {
+            alternativeProxy: false,
             status: 403,
             source: 'single',
             sourceKind: 'search',
@@ -649,9 +694,10 @@ describe('fetchRandomPhotos', () => {
     it('names the topic on an error status from a topic draw', async () => {
         const fetchFn = respond(404, { errors: ['Not found'] });
 
-        await fetchRandomPhotos(PROXY, 4, fetchFn, undefined, 'portrait', CTX, { random: () => 0 });
+        await fetchRandomPhotos(REGULAR, 4, fetchFn, undefined, 'portrait', CTX, { random: () => 0 });
 
         expect(umamiTrack).toHaveBeenCalledWith('image-fetch-http-error', {
+            alternativeProxy: false,
             status: 404,
             source: 'batch',
             sourceKind: 'topic',
@@ -664,7 +710,7 @@ describe('fetchRandomPhotos', () => {
         const fetchFn = respondSequence([200, searchBody(0, 334)], [200, searchBody(30, 334)]);
         const controller = new AbortController();
 
-        await fetchRandomPhotos(PROXY, 1, fetchFn, 'q', 'landscape', CTX, {
+        await fetchRandomPhotos(REGULAR, 1, fetchFn, 'q', 'landscape', CTX, {
             random: () => 0.5,
             signal: controller.signal,
         });
@@ -684,7 +730,7 @@ describe('fetchRandomPhotos', () => {
         });
         const fetchFn = respond(200, searchBody(30, 334));
 
-        const result = await fetchRandomPhotos(PROXY, 4, fetchFn, 'q', 'landscape', CTX);
+        const result = await fetchRandomPhotos(REGULAR, 4, fetchFn, 'q', 'landscape', CTX);
 
         expect(requestedUrl(fetchFn).searchParams.get('page')).toBe('1');
         expect(result).toHaveLength(4);

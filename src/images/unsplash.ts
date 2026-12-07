@@ -77,9 +77,13 @@ export interface UnsplashImageResult {
     downloadLocation: string;
     description?: string;
     pageDraw?: PageDraw;
+    fromAlternativeProxy?: true;
 }
 
-export function parseUnsplashResponse(data: unknown): UnsplashImageResult {
+export function parseUnsplashResponse(
+    data: unknown,
+    { referralParams = true }: { referralParams?: boolean } = {},
+): UnsplashImageResult {
     if (!isUnsplashPhoto(data)) {
         throw new Error('Invalid Unsplash API response');
     }
@@ -92,14 +96,18 @@ export function parseUnsplashResponse(data: unknown): UnsplashImageResult {
         width: data.width,
         height: data.height,
         photographerName: data.user.name,
-        photographerUrl: `${data.user.links.html}?utm_source=puzzle&utm_medium=referral`,
-        photoUrl: `${data.links.html}?utm_source=puzzle&utm_medium=referral`,
+        photographerUrl: referralParams ? withReferral(data.user.links.html) : data.user.links.html,
+        photoUrl: referralParams ? withReferral(data.links.html) : data.links.html,
         thumbUrl: withAutoFormat(data.urls.small),
         downloadLocation: data.links.download_location,
         description: typeof data.alt_description === 'string' && data.alt_description.length > 0
             ? data.alt_description
             : undefined,
     };
+}
+
+function withReferral(url: string): string {
+    return `${url}?utm_source=puzzle&utm_medium=referral`;
 }
 
 function getAtPath(data: unknown, path: readonly string[]): unknown {
@@ -171,18 +179,20 @@ export function resolveImageProxy(altProxyUrl: string | undefined): ImageProxy |
 }
 
 function reportProxyHttpError(
+    proxy: ImageProxy,
     response: Response,
     source: 'single' | 'batch',
     photoSource: PhotoSource,
 ): void {
     diagnostics.warn(
-        `Image proxy error: ${response.status} ${response.statusText}`,
+        `Image proxy error from ${proxy.baseUrl}: ${response.status} ${response.statusText}`,
     );
     track('image-fetch-http-error', {
         status: response.status,
         source,
         sourceKind: photoSource.kind,
         topic: photoSource.kind === 'topic' ? photoSource.slug : '',
+        alternativeProxy: proxy.alternative,
     });
 }
 
@@ -201,7 +211,6 @@ export interface FetchRandomPhotosOptions {
      * behind the outcome, whatever it is (including an error or empty page).
      */
     onDraw?: (draw: PageDraw) => void;
-    ignorePageCounts?: boolean;
 }
 
 /**
@@ -216,7 +225,7 @@ export interface FetchRandomPhotosOptions {
  * a malformed body or a rejected fetch.
  */
 export async function fetchRandomPhotos(
-    proxyBaseUrl: string,
+    proxy: ImageProxy,
     count: number,
     fetchFn: typeof fetch,
     query: string | undefined,
@@ -224,10 +233,11 @@ export async function fetchRandomPhotos(
     context: PhotoRequestContext,
     options: FetchRandomPhotosOptions = {},
 ): Promise<UnsplashImageResult[] | 'blocked' | undefined> {
-    const { random = Math.random, signal, onDraw, ignorePageCounts = false } = options;
+    const { random = Math.random, signal, onDraw } = options;
+    const alternativeProxy = proxy.alternative;
     const source = pickPhotoSource(query, random);
     const key = pageCacheKey(source, orientation);
-    const known = ignorePageCounts ? undefined : getPageCount(key);
+    const known = alternativeProxy ? undefined : getPageCount(key);
     const page = known === undefined ? 1 : 1 + Math.floor(random() * known);
 
     const drawFor = (pageNumber: number): PageDraw => ({
@@ -239,9 +249,9 @@ export async function fetchRandomPhotos(
 
     const fetchPage = async (pageNumber: number): Promise<ParsedPage | undefined> => {
         onDraw?.(drawFor(pageNumber));
-        const response = await fetchFn(buildPageUrl(proxyBaseUrl, source, orientation, pageNumber), { signal });
+        const response = await fetchFn(buildPageUrl(proxy.baseUrl, source, orientation, pageNumber), { signal });
         if (!response.ok) {
-            reportProxyHttpError(response, context.caller === 'surprise' ? 'single' : 'batch', source);
+            reportProxyHttpError(proxy, response, context.caller === 'surprise' ? 'single' : 'batch', source);
             return undefined;
         }
         return parsePage(source, await response.json(), response.headers);
@@ -251,7 +261,7 @@ export async function fetchRandomPhotos(
     let result = await fetchPage(page);
     if (result === undefined) return undefined;
 
-    if (!ignorePageCounts && known === undefined && result.reportedPages !== undefined) {
+    if (!alternativeProxy && known === undefined && result.reportedPages !== undefined) {
         setPageCount(key, usablePages(source, result.reportedPages));
     }
 
@@ -290,7 +300,7 @@ export async function fetchRandomPhotos(
 
     const parsed = result.photos.flatMap((photo) => {
         try {
-            return [parseUnsplashResponse(photo)];
+            return [parseUnsplashResponse(photo, { referralParams: !alternativeProxy })];
         } catch {
             return [];
         }
@@ -304,7 +314,7 @@ export async function fetchRandomPhotos(
     const pageDraw = drawFor(servedPage);
     return shuffled(usable, random)
         .slice(0, count)
-        .map((photo) => ({ ...photo, pageDraw }));
+        .map((photo) => (alternativeProxy ? { ...photo, pageDraw, fromAlternativeProxy: true } : { ...photo, pageDraw }));
 }
 
 /**

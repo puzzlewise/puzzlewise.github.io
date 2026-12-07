@@ -31,4 +31,8 @@ describe('toDisplayImage', () => {
             downloadLocation: 'https://api.unsplash.com/photos/1/download',
         });
     });
+
+    it('carries the alternative-proxy tag', () => {
+        expect(toDisplayImage({ ...makeResult(), fromAlternativeProxy: true }).fromAlternativeProxy).toBe(true);
+    });
 });

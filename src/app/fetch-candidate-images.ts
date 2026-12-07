@@ -22,6 +22,7 @@ async function candidatesFromStash(
     imageCategory: string,
     vibrant: boolean,
     orientation: Orientation,
+    alternativeProxy: boolean,
 ): Promise<CandidateFetchResult> {
     const stash = await stashCandidates(orientation, CANDIDATE_IMAGE_COUNT);
     track('image-stash-fallback', {
@@ -29,6 +30,7 @@ async function candidatesFromStash(
         orientation,
         vibrant,
         hit: stash.length > 0,
+        alternativeProxy,
         cause: networkCause === 'threw' ? 'fetch-failed' : 'no-candidates',
     });
     return stash.length > 0
@@ -51,23 +53,20 @@ export async function fetchCandidateImages(
         const category = findImageCategory(imageCategory);
         const query = buildImageQuery(resolveQueryOverride(category.query, queryOverride), vibrant);
         const results = await fetchRandomPhotos(
-            proxy.baseUrl,
+            proxy,
             CANDIDATE_IMAGE_COUNT,
             fetchFn,
             query,
             orientation,
             { caller: 'picker', imageCategory, vibrant, custom: isCustomQuery(queryOverride) },
-            {
-                onDraw: (d) => { draw = d; },
-                ignorePageCounts: proxy.alternative,
-            },
+            { onDraw: (d) => { draw = d; } },
         );
 
         if (!results || results === 'blocked' || results.length === 0) {
             const networkCause: CandidateCause = results === undefined
                 ? 'http-error'
                 : results === 'blocked' ? 'blocked' : 'empty-page';
-            return withDraw(await candidatesFromStash(networkCause, imageCategory, vibrant, orientation));
+            return withDraw(await candidatesFromStash(networkCause, imageCategory, vibrant, orientation, proxy.alternative));
         }
 
         const candidates = results.map((result) => {
@@ -81,14 +80,11 @@ export async function fetchCandidateImages(
             if (result.pageDraw !== undefined) {
                 candidate.pageDraw = result.pageDraw;
             }
-            if (proxy.alternative) {
-                candidate.fromAlternativeProxy = true;
-            }
             return candidate;
         });
         return withDraw({ candidates, cause: 'none', source: 'unsplash' });
     } catch (error) {
         diagnostics.warn('Failed to fetch candidate images:', error);
-        return withDraw(await candidatesFromStash('threw', imageCategory, vibrant, orientation));
+        return withDraw(await candidatesFromStash('threw', imageCategory, vibrant, orientation, proxy.alternative));
     }
 }
