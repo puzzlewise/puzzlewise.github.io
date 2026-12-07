@@ -16,6 +16,7 @@ vi.mock('../ui/index.js', async (importOriginal) => ({
 }));
 vi.mock('../images/index.js', () => ({
     getImageProxyBaseUrl: vi.fn(),
+    resolveImageProxy: vi.fn(),
     triggerPhotoDownload: vi.fn(async () => {}),
 }));
 // `createNewGame` runs for real, and its registry imports
@@ -40,7 +41,12 @@ vi.mock('../game/index.js', async (importOriginal) => {
 });
 
 import { showLoadingOverlay, hideLoadingOverlay, yieldForPaint } from '../ui/index.js';
-import { getImageProxyBaseUrl, triggerPhotoDownload } from '../images/index.js';
+import { getImageProxyBaseUrl, resolveImageProxy, triggerPhotoDownload } from '../images/index.js';
+
+function useRegularProxy(): void {
+    vi.mocked(getImageProxyBaseUrl).mockReturnValue('https://proxy.example');
+    vi.mocked(resolveImageProxy).mockReturnValue({ baseUrl: 'https://proxy.example', alternative: false });
+}
 import { preloadTracedTabGenerator } from '../puzzle/topology/traced-tab-loader.js';
 import { CURRENT_TRACE_SET_VERSION } from '../puzzle/composable/traces/trace-set-version.js';
 import { resolveUnsplashImage } from './resolve-image.js';
@@ -89,6 +95,7 @@ describe('startNewGame', () => {
     beforeEach(() => {
         vi.clearAllMocks();
         vi.mocked(getImageProxyBaseUrl).mockReturnValue(undefined);
+        vi.mocked(resolveImageProxy).mockReturnValue(undefined);
         vi.mocked(preloadTracedTabGenerator).mockResolvedValue(undefined);
         vi.mocked(resolveUnsplashImage).mockResolvedValue(null);
         vi.mocked(createNewGameAsync).mockImplementation(realCreateNewGameAsync);
@@ -279,7 +286,7 @@ describe('startNewGame', () => {
     });
 
     it('uses a player-picked photo directly, without a second Unsplash fetch', async () => {
-        vi.mocked(getImageProxyBaseUrl).mockReturnValue('https://proxy.example');
+        useRegularProxy();
         const picked = makeCandidateImage();
 
         await startNewGame(
@@ -295,8 +302,53 @@ describe('startNewGame', () => {
         );
     });
 
+    it('resolves through the alternative proxy and reports no download for its photo', async () => {
+        useRegularProxy();
+        vi.mocked(resolveImageProxy).mockReturnValue({ baseUrl: 'https://alt.example', alternative: true });
+        vi.mocked(resolveUnsplashImage).mockResolvedValue({ ...makeCandidateImage(), fromAlternativeProxy: true });
+
+        await startNewGame(
+            { cols: 2, rows: 2 },
+            noTracedTabsOptions({ imageSource: undefined, altProxyUrl: 'https://alt.example' }),
+            deps,
+        );
+
+        expect(resolveImageProxy).toHaveBeenCalledWith('https://alt.example');
+        expect(vi.mocked(resolveUnsplashImage).mock.calls[0][0])
+            .toEqual({ baseUrl: 'https://alt.example', alternative: true });
+        expect(triggerPhotoDownload).not.toHaveBeenCalled();
+    });
+
+    it('reports no download for a picked alternative-proxy photo even after the field was cleared', async () => {
+        useRegularProxy();
+
+        await startNewGame(
+            { cols: 2, rows: 2 },
+            noTracedTabsOptions({
+                imageSource: undefined,
+                pickedImage: { ...makeCandidateImage(), fromAlternativeProxy: true },
+            }),
+            deps,
+        );
+
+        expect(triggerPhotoDownload).not.toHaveBeenCalled();
+    });
+
+    it('reports an untagged fallback photo to the regular proxy while an alternative is set', async () => {
+        useRegularProxy();
+        const picked = makeCandidateImage();
+
+        await startNewGame(
+            { cols: 2, rows: 2 },
+            noTracedTabsOptions({ imageSource: undefined, pickedImage: picked, altProxyUrl: 'https://alt.example' }),
+            deps,
+        );
+
+        expect(triggerPhotoDownload).toHaveBeenCalledWith(picked.downloadLocation, 'https://proxy.example');
+    });
+
     it("reports the picked photo's id on new-game-started", async () => {
-        vi.mocked(getImageProxyBaseUrl).mockReturnValue('https://proxy.example');
+        useRegularProxy();
 
         await startNewGame(
             { cols: 2, rows: 2 },
@@ -310,7 +362,7 @@ describe('startNewGame', () => {
     });
 
     it("reports a picked photo's page draw on new-game-started", async () => {
-        vi.mocked(getImageProxyBaseUrl).mockReturnValue('https://proxy.example');
+        useRegularProxy();
         const picked = { ...makeCandidateImage(), pageDraw: { page: 9, knownPages: 166, sourceKind: 'search' as const, topic: '' } };
 
         await startNewGame(
@@ -326,7 +378,7 @@ describe('startNewGame', () => {
     });
 
     it("reports a Surprise me photo's page draw on new-game-started", async () => {
-        vi.mocked(getImageProxyBaseUrl).mockReturnValue('https://proxy.example');
+        useRegularProxy();
         vi.mocked(resolveUnsplashImage).mockResolvedValue({
             ...makeCandidateImage(),
             pageDraw: { page: 3, knownPages: 0, sourceKind: 'search', topic: '' },
@@ -352,7 +404,7 @@ describe('startNewGame', () => {
     });
 
     it('prefetches the resolved Unsplash photo', async () => {
-        vi.mocked(getImageProxyBaseUrl).mockReturnValue('https://proxy.example');
+        useRegularProxy();
         vi.mocked(resolveUnsplashImage).mockResolvedValue({ ...makeCandidateImage(), imageUrl: 'https://images.example/resolved.jpg' });
         vi.mocked(createNewGameAsync).mockResolvedValue(makeAsyncGenerationResult());
 
@@ -369,7 +421,7 @@ describe('startNewGame', () => {
     });
 
     it('passes the query override through to the Unsplash resolve', async () => {
-        vi.mocked(getImageProxyBaseUrl).mockReturnValue('https://proxy.example');
+        useRegularProxy();
         vi.mocked(createNewGameAsync).mockResolvedValue(makeAsyncGenerationResult());
 
         await startNewGame(
@@ -455,7 +507,7 @@ describe('startNewGame', () => {
 
         // A player-picked photo, so the state carries a real `https://` URL — a
         // blank puzzle has none, making the redaction assertion unfailable.
-        vi.mocked(getImageProxyBaseUrl).mockReturnValue('https://proxy.example');
+        useRegularProxy();
         await startNewGame(
             { cols: 2, rows: 2 },
             noTracedTabsOptions({ imageSource: undefined, pickedImage: makeCandidateImage() }),
@@ -589,7 +641,7 @@ describe('startNewGame', () => {
     });
 
     it('does not report an Unsplash download when generation fails', async () => {
-        vi.mocked(getImageProxyBaseUrl).mockReturnValue('https://proxy.example');
+        useRegularProxy();
         vi.mocked(createNewGameAsync).mockRejectedValue(new Error('generation boom'));
 
         await expect(
@@ -604,7 +656,7 @@ describe('startNewGame', () => {
     });
 
     it('does not report an Unsplash download when canceled during generation', async () => {
-        vi.mocked(getImageProxyBaseUrl).mockReturnValue('https://proxy.example');
+        useRegularProxy();
         vi.mocked(createNewGameAsync).mockImplementation((_u, _s, _v, _g, _o, signal) =>
             new Promise((_resolve, reject) => {
                 signal!.addEventListener('abort', () => reject(new GenerationCanceledError()));
@@ -626,7 +678,7 @@ describe('startNewGame', () => {
     // Cancels from inside the awaited image resolution, the last async step
     // before generation, so it exercises the real ordering, not a mock.
     it('does not report an Unsplash download when canceled before generation', async () => {
-        vi.mocked(getImageProxyBaseUrl).mockReturnValue('https://proxy.example');
+        useRegularProxy();
         vi.mocked(resolveUnsplashImage).mockImplementation(async () => {
             // `showLoadingOverlay` already ran synchronously in this call, so
             // its `onCancel` is on the mock's record.
@@ -661,7 +713,7 @@ describe('startNewGame', () => {
     // a stalled fetch is observed there (`resolve-image.test.ts` covers the
     // abort → GenerationCanceledError map inside that call).
     it('aborts the signal it hands resolveUnsplashImage when Cancel is clicked', async () => {
-        vi.mocked(getImageProxyBaseUrl).mockReturnValue('https://proxy.example');
+        useRegularProxy();
         let capturedSignal: AbortSignal | undefined;
         vi.mocked(resolveUnsplashImage).mockImplementation(async (_proxy, _category, _vibrant, _orientation, signal) => {
             capturedSignal = signal;
