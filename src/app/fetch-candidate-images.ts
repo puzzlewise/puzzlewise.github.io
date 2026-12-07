@@ -59,7 +59,7 @@ export async function fetchCandidateImages(
             { caller: 'picker', imageCategory, vibrant, custom: isCustomQuery(queryOverride) },
             {
                 onDraw: (d) => { draw = d; },
-                cacheNamespace: proxy.alternative ? proxy.baseUrl : undefined,
+                ignorePageCounts: proxy.alternative,
             },
         );
 

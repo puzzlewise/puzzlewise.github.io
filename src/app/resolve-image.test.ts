@@ -108,7 +108,7 @@ describe('resolveUnsplashImage', () => {
         expect(fetchRandomPhotos).toHaveBeenCalledWith(
             'https://proxy.example', 1, fetch, 'red bicycles', 'landscape',
             { caller: 'surprise', imageCategory: 'nature', vibrant: false, custom: true },
-            { signal: undefined },
+            { signal: undefined, ignorePageCounts: false },
         );
     });
 
@@ -129,7 +129,7 @@ describe('resolveUnsplashImage', () => {
         expect(fetchRandomPhotos).toHaveBeenCalledWith(
             'https://proxy.example', 1, fetch, 'red bicycles vibrant colorful', 'portrait',
             { caller: 'surprise', imageCategory: 'nature', vibrant: true, custom: true },
-            { signal: undefined },
+            { signal: undefined, ignorePageCounts: false },
         );
     });
 
@@ -156,7 +156,7 @@ describe('resolveUnsplashImage', () => {
         const resolved = await resolveUnsplashImage(ALT, 'any', false, 'landscape');
 
         expect(vi.mocked(fetchRandomPhotos).mock.calls[0][0]).toBe('https://alt.example');
-        expect(vi.mocked(fetchRandomPhotos).mock.calls[0][6]).toMatchObject({ cacheNamespace: 'https://alt.example' });
+        expect(vi.mocked(fetchRandomPhotos).mock.calls[0][6]).toMatchObject({ ignorePageCounts: true });
         expect(resolved?.fromAlternativeProxy).toBe(true);
     });
 
@@ -287,7 +287,7 @@ describe('resolveUnsplashImage', () => {
 
         await resolveUnsplashImage(REGULAR, 'any', false, 'landscape', signal);
 
-        expect(vi.mocked(fetchRandomPhotos).mock.calls[0][6]).toEqual({ signal });
+        expect(vi.mocked(fetchRandomPhotos).mock.calls[0][6]).toEqual({ signal, ignorePageCounts: false });
     });
 
     it('throws GenerationCanceledError when the fetch is aborted', async () => {
