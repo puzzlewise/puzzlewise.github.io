@@ -144,13 +144,30 @@ function isUnsplashPhoto(data: unknown): data is UnsplashPhoto {
  * broken one. Strips a trailing slash so callers can append a rooted path.
  */
 export function getImageProxyBaseUrl(): string | undefined {
-    const url = import.meta.env.VITE_IMAGE_PROXY_URL as string | undefined;
+    return normalizeProxyUrl(import.meta.env.VITE_IMAGE_PROXY_URL as string | undefined);
+}
 
-    if (!url || url.trim().length === 0) {
+function normalizeProxyUrl(raw: string | undefined): string | undefined {
+    if (!raw || raw.trim().length === 0) {
         return undefined;
     }
 
-    return url.trim().replace(/\/+$/, '');
+    return raw.trim().replace(/\/+$/, '');
+}
+
+export interface ImageProxy {
+    baseUrl: string;
+    alternative: boolean;
+}
+
+export function resolveImageProxy(altProxyUrl: string | undefined): ImageProxy | undefined {
+    const alternative = normalizeProxyUrl(altProxyUrl);
+    if (alternative !== undefined) {
+        return { baseUrl: alternative, alternative: true };
+    }
+
+    const regular = getImageProxyBaseUrl();
+    return regular === undefined ? undefined : { baseUrl: regular, alternative: false };
 }
 
 function reportProxyHttpError(
@@ -184,6 +201,7 @@ export interface FetchRandomPhotosOptions {
      * behind the outcome, whatever it is (including an error or empty page).
      */
     onDraw?: (draw: PageDraw) => void;
+    cacheNamespace?: string;
 }
 
 /**
@@ -206,9 +224,10 @@ export async function fetchRandomPhotos(
     context: PhotoRequestContext,
     options: FetchRandomPhotosOptions = {},
 ): Promise<UnsplashImageResult[] | 'blocked' | undefined> {
-    const { random = Math.random, signal, onDraw } = options;
+    const { random = Math.random, signal, onDraw, cacheNamespace } = options;
     const source = pickPhotoSource(query, random);
-    const key = pageCacheKey(source, orientation);
+    const baseKey = pageCacheKey(source, orientation);
+    const key = cacheNamespace === undefined ? baseKey : `${cacheNamespace}|${baseKey}`;
     const known = getPageCount(key);
     const page = known === undefined ? 1 : 1 + Math.floor(random() * known);
 

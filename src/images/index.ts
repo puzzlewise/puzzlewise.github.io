@@ -3,6 +3,7 @@ export {
     parseUnsplashResponse,
     triggerPhotoDownload,
     getImageProxyBaseUrl,
+    resolveImageProxy,
     PROXY_DOWNLOAD_PATH,
 } from './unsplash.js';
 export type {
@@ -11,6 +12,7 @@ export type {
     PhotoRequestContext,
     PageDraw,
     FetchRandomPhotosOptions,
+    ImageProxy,
 } from './unsplash.js';
 export { CANDIDATE_COUNT, toDisplayImage } from './unsplash-display-image.js';
 export type {

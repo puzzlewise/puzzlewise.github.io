@@ -7,6 +7,7 @@ import {
     parseUnsplashResponse,
     triggerPhotoDownload,
     getImageProxyBaseUrl,
+    resolveImageProxy,
     PROXY_DOWNLOAD_PATH,
     fetchRandomPhotos,
     type UnsplashImageResult,
@@ -288,6 +289,29 @@ describe('getImageProxyBaseUrl', () => {
     });
 });
 
+describe('resolveImageProxy', () => {
+    afterEach(() => {
+        vi.unstubAllEnvs();
+    });
+
+    it('prefers a normalized alternative URL over the configured proxy', () => {
+        vi.stubEnv('VITE_IMAGE_PROXY_URL', 'https://proxy.example/');
+        expect(resolveImageProxy('  https://alt.example/api/  '))
+            .toEqual({ baseUrl: 'https://alt.example/api', alternative: true });
+    });
+
+    it('falls back to the configured proxy for a blank or absent alternative', () => {
+        vi.stubEnv('VITE_IMAGE_PROXY_URL', 'https://proxy.example/');
+        expect(resolveImageProxy('   ')).toEqual({ baseUrl: 'https://proxy.example', alternative: false });
+        expect(resolveImageProxy(undefined)).toEqual({ baseUrl: 'https://proxy.example', alternative: false });
+    });
+
+    it('returns undefined with neither an alternative nor a configured proxy', () => {
+        vi.stubEnv('VITE_IMAGE_PROXY_URL', '');
+        expect(resolveImageProxy(undefined)).toBeUndefined();
+    });
+});
+
 /**
  * Client and Worker agree on the wire format via two independent sets of
  * string literals; nothing else tests across the boundary, so renaming a route
@@ -382,6 +406,18 @@ describe('fetchRandomPhotos', () => {
 
         expect(requestedUrl(fetchFn).searchParams.get('page')).toBe('1');
         expect(getPageCount('search:nature|landscape')).toBe(166);
+    });
+
+    it('keeps page counts under a cache namespace apart from the default ones', async () => {
+        const fetchFn = respond(200, searchBody(30, 5));
+
+        await fetchRandomPhotos('https://alt.example', 4, fetchFn, 'cats', 'landscape', CTX, {
+            random: () => 0.5,
+            cacheNamespace: 'https://alt.example',
+        });
+
+        expect(getPageCount('search:cats|landscape')).toBeUndefined();
+        expect(getPageCount('https://alt.example|search:cats|landscape')).toBe(4);
     });
 
     it('draws a random page within the cached count', async () => {
