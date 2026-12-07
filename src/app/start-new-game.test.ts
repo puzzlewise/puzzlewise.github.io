@@ -379,7 +379,7 @@ describe('startNewGame', () => {
         );
 
         expect(resolveUnsplashImage).toHaveBeenCalledWith(
-            'https://proxy.example', 'nature', true, expect.any(String), expect.anything(), 'red bicycles',
+            { baseUrl: 'https://proxy.example', alternative: false }, 'nature', true, expect.any(String), expect.anything(), 'red bicycles',
         );
     });
 

@@ -1,6 +1,6 @@
 import { diagnostics } from '../diagnostics.js';
 import { track, sanitizeErrorReason } from '../analytics/index.js';
-import { fetchRandomPhotos, toDisplayImage, type DisplayImage } from '../images/index.js';
+import { fetchRandomPhotos, toDisplayImage, type DisplayImage, type ImageProxy } from '../images/index.js';
 import { pickStashImage } from '../images/offline-stash.js';
 import { GenerationCanceledError } from '../game/index.js';
 import { findImageCategory, buildImageQuery, resolveQueryOverride, isCustomQuery } from '../game/image-categories.js';
@@ -26,7 +26,7 @@ async function resolveFromStash(
 }
 
 export async function resolveUnsplashImage(
-    proxyBaseUrl: string,
+    proxy: ImageProxy,
     imageCategory: string,
     vibrant: boolean,
     orientation: Orientation,
@@ -37,13 +37,13 @@ export async function resolveUnsplashImage(
         const category = findImageCategory(imageCategory);
         const query = buildImageQuery(resolveQueryOverride(category.query, queryOverride), vibrant);
         const result = await fetchRandomPhotos(
-            proxyBaseUrl,
+            proxy.baseUrl,
             1,
             fetch,
             query,
             orientation,
             { caller: 'surprise', imageCategory, vibrant, custom: isCustomQuery(queryOverride) },
-            { signal },
+            { signal, cacheNamespace: proxy.alternative ? proxy.baseUrl : undefined },
         );
 
         if (!result || result === 'blocked' || result.length === 0) {
@@ -63,6 +63,9 @@ export async function resolveUnsplashImage(
         const image = toDisplayImage(result[0]);
         if (result[0].pageDraw !== undefined) {
             image.pageDraw = result[0].pageDraw;
+        }
+        if (proxy.alternative) {
+            image.fromAlternativeProxy = true;
         }
         return image;
     } catch (error) {

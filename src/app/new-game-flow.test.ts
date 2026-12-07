@@ -415,7 +415,7 @@ describe('openNewGameDialog', () => {
 
             await opts.fetchImageCandidates!('nature', true, 'red bicycles', 'open');
             expect(vi.mocked(fetchCandidateImages)).toHaveBeenCalledWith(
-                'https://proxy.example', 'nature', true, expect.any(String), 'red bicycles',
+                { baseUrl: 'https://proxy.example', alternative: false }, 'nature', true, expect.any(String), 'red bicycles',
             );
         });
     });

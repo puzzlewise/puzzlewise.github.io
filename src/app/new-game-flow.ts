@@ -110,7 +110,7 @@ export function openNewGameDialog(deps: OpenNewGameDialogDeps): void {
                     orientation: batchOrientation,
                 });
                 const result = await fetchCandidateImages(
-                    proxyBaseUrl,
+                    { baseUrl: proxyBaseUrl, alternative: false },
                     imageCategory,
                     vibrant,
                     batchOrientation,

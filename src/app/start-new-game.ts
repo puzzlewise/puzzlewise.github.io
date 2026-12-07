@@ -161,7 +161,7 @@ export async function startNewGame(
             downloadLocation = pickedImage.downloadLocation;
             pageDraw = pickedImage.pageDraw;
         } else if (proxyBaseUrl) {
-            const resolved = await resolveUnsplashImage(proxyBaseUrl, imageCategory ?? 'any', vibrant, orientation, controller.signal, queryOverride);
+            const resolved = await resolveUnsplashImage({ baseUrl: proxyBaseUrl, alternative: false }, imageCategory ?? 'any', vibrant, orientation, controller.signal, queryOverride);
             if (resolved) {
                 imageUrl = resolved.imageUrl;
                 imageSize = resolved.imageSize;

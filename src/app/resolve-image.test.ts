@@ -23,6 +23,9 @@ import { pickStashImage } from '../images/offline-stash.js';
 import { GenerationCanceledError } from '../game/index.js';
 import { resolveUnsplashImage } from './resolve-image.js';
 
+const REGULAR = { baseUrl: 'https://proxy.example', alternative: false };
+const ALT = { baseUrl: 'https://alt.example', alternative: true };
+
 describe('resolveUnsplashImage', () => {
     let umamiTrack: ReturnType<typeof vi.fn>;
 
@@ -52,7 +55,7 @@ describe('resolveUnsplashImage', () => {
             downloadLocation: 'https://api.unsplash.com/photos/abc123/download?ixid=xyz',
         }]);
 
-        const resolved = await resolveUnsplashImage('https://proxy.example', 'any', false, 'landscape');
+        const resolved = await resolveUnsplashImage(REGULAR, 'any', false, 'landscape');
 
         expect(resolved).toEqual({
             imageUrl: 'https://images.example/photo',
@@ -83,7 +86,7 @@ describe('resolveUnsplashImage', () => {
             pageDraw: { page: 7, knownPages: 0, sourceKind: 'search', topic: '' },
         }]);
 
-        const resolved = await resolveUnsplashImage('https://proxy.example', 'nature', false, 'landscape');
+        const resolved = await resolveUnsplashImage(REGULAR, 'nature', false, 'landscape');
 
         expect(resolved!.pageDraw).toEqual({ page: 7, knownPages: 0, sourceKind: 'search', topic: '' });
     });
@@ -100,7 +103,7 @@ describe('resolveUnsplashImage', () => {
             downloadLocation: 'https://api.unsplash.com/photos/abc123/download',
         }]);
 
-        await resolveUnsplashImage('https://proxy.example', 'nature', false, 'landscape', undefined, 'red bicycles');
+        await resolveUnsplashImage(REGULAR, 'nature', false, 'landscape', undefined, 'red bicycles');
 
         expect(fetchRandomPhotos).toHaveBeenCalledWith(
             'https://proxy.example', 1, fetch, 'red bicycles', 'landscape',
@@ -121,7 +124,7 @@ describe('resolveUnsplashImage', () => {
             downloadLocation: 'https://api.unsplash.com/photos/abc123/download',
         }]);
 
-        await resolveUnsplashImage('https://proxy.example', 'nature', true, 'portrait', undefined, 'red bicycles');
+        await resolveUnsplashImage(REGULAR, 'nature', true, 'portrait', undefined, 'red bicycles');
 
         expect(fetchRandomPhotos).toHaveBeenCalledWith(
             'https://proxy.example', 1, fetch, 'red bicycles vibrant colorful', 'portrait',
@@ -133,9 +136,43 @@ describe('resolveUnsplashImage', () => {
     it('keys the pool fallback on the selected category, not the override', async () => {
         vi.mocked(fetchRandomPhotos).mockResolvedValue(undefined);
 
-        await resolveUnsplashImage('https://proxy.example', 'nature', false, 'landscape', undefined, 'red bicycles');
+        await resolveUnsplashImage(REGULAR, 'nature', false, 'landscape', undefined, 'red bicycles');
 
         expect(vi.mocked(resolveFromPool)).toHaveBeenCalledWith('nature', false, 'landscape');
+    });
+
+    it('tags a photo fetched through an alternative proxy', async () => {
+        vi.mocked(fetchRandomPhotos).mockResolvedValue([{
+            imageUrl: 'https://images.example/photo',
+            width: 2000,
+            height: 1000,
+            photographerName: 'Ada',
+            photographerUrl: 'https://u.example/ada',
+            photoUrl: 'https://p.example/1',
+            thumbUrl: 'https://images.example/photo?w=400',
+            downloadLocation: 'https://alt.example/photos/1/download',
+        }]);
+
+        const resolved = await resolveUnsplashImage(ALT, 'any', false, 'landscape');
+
+        expect(vi.mocked(fetchRandomPhotos).mock.calls[0][0]).toBe('https://alt.example');
+        expect(vi.mocked(fetchRandomPhotos).mock.calls[0][6]).toMatchObject({ cacheNamespace: 'https://alt.example' });
+        expect(resolved?.fromAlternativeProxy).toBe(true);
+    });
+
+    it('leaves a pool fallback image untagged when the alternative proxy fails', async () => {
+        vi.mocked(fetchRandomPhotos).mockResolvedValue(undefined);
+        vi.mocked(resolveFromPool).mockReturnValue({
+            imageUrl: 'https://images.unsplash.com/photo-pool',
+            imageSize: { width: 1080, height: 720 },
+            attribution: { photographerName: 'Ada', photographerUrl: 'https://u.example/ada', photoUrl: 'https://p.example/1' },
+            downloadLocation: 'https://api.unsplash.com/photos/pool/download',
+        });
+
+        const resolved = await resolveUnsplashImage(ALT, 'nature', false, 'landscape');
+
+        expect(resolved).not.toBeNull();
+        expect(resolved).not.toHaveProperty('fromAlternativeProxy');
     });
 
     it('serves a pool image and reports a hit when the proxy refuses (HTTP error)', async () => {
@@ -152,7 +189,7 @@ describe('resolveUnsplashImage', () => {
         };
         vi.mocked(resolveFromPool).mockReturnValue(poolImage);
 
-        const resolved = await resolveUnsplashImage('https://proxy.example', 'nature', true, 'landscape');
+        const resolved = await resolveUnsplashImage(REGULAR, 'nature', true, 'landscape');
 
         expect(resolved).toEqual(poolImage);
         expect(vi.mocked(resolveFromPool)).toHaveBeenCalledWith('nature', true, 'landscape');
@@ -169,7 +206,7 @@ describe('resolveUnsplashImage', () => {
         vi.mocked(fetchRandomPhotos).mockResolvedValue('blocked');
         vi.mocked(resolveFromPool).mockReturnValue(null);
 
-        const resolved = await resolveUnsplashImage('https://proxy.example', 'face', false, 'landscape');
+        const resolved = await resolveUnsplashImage(REGULAR, 'face', false, 'landscape');
 
         expect(resolved).toBeNull();
         expect(umamiTrack).toHaveBeenCalledWith('image-pool-fallback', {
@@ -184,7 +221,7 @@ describe('resolveUnsplashImage', () => {
     it("reports cause 'empty' when the page held no photos", async () => {
         vi.mocked(fetchRandomPhotos).mockResolvedValue([]);
 
-        const resolved = await resolveUnsplashImage('https://proxy.example', 'face', false, 'landscape');
+        const resolved = await resolveUnsplashImage(REGULAR, 'face', false, 'landscape');
 
         expect(resolved).toBeNull();
         expect(umamiTrack).toHaveBeenCalledWith('image-pool-fallback', {
@@ -200,7 +237,7 @@ describe('resolveUnsplashImage', () => {
         vi.mocked(fetchRandomPhotos).mockResolvedValue(undefined);
         vi.mocked(resolveFromPool).mockReturnValue(null);
 
-        const resolved = await resolveUnsplashImage('https://proxy.example', 'astronomy', false, 'portrait');
+        const resolved = await resolveUnsplashImage(REGULAR, 'astronomy', false, 'portrait');
 
         expect(resolved).toBeNull();
         expect(umamiTrack).toHaveBeenCalledWith('image-pool-fallback', {
@@ -215,7 +252,7 @@ describe('resolveUnsplashImage', () => {
     it('reports image-fetch-failed and returns null when the fetch throws', async () => {
         vi.mocked(fetchRandomPhotos).mockRejectedValue(new Error('network down'));
 
-        const resolved = await resolveUnsplashImage('https://proxy.example', 'any', false, 'landscape');
+        const resolved = await resolveUnsplashImage(REGULAR, 'any', false, 'landscape');
 
         expect(resolved).toBeNull();
         expect(umamiTrack).toHaveBeenCalledWith('image-fetch-failed', {
@@ -237,7 +274,7 @@ describe('resolveUnsplashImage', () => {
             downloadLocation: 'https://api.unsplash.com/photos/abc123/download?ixid=xyz',
         }]);
 
-        const resolved = await resolveUnsplashImage('https://proxy.example', 'any', false, 'portrait');
+        const resolved = await resolveUnsplashImage(REGULAR, 'any', false, 'portrait');
 
         expect(vi.mocked(fetchRandomPhotos).mock.calls[0][4]).toBe('portrait');
         // 1080 wide, height derived from the 2:3 portrait aspect.
@@ -248,7 +285,7 @@ describe('resolveUnsplashImage', () => {
         vi.mocked(fetchRandomPhotos).mockResolvedValue(undefined);
         const { signal } = new AbortController();
 
-        await resolveUnsplashImage('https://proxy.example', 'any', false, 'landscape', signal);
+        await resolveUnsplashImage(REGULAR, 'any', false, 'landscape', signal);
 
         expect(vi.mocked(fetchRandomPhotos).mock.calls[0][6]).toEqual({ signal });
     });
@@ -259,7 +296,7 @@ describe('resolveUnsplashImage', () => {
         vi.mocked(fetchRandomPhotos).mockRejectedValue(new DOMException('Aborted', 'AbortError'));
 
         await expect(
-            resolveUnsplashImage('https://proxy.example', 'any', false, 'landscape', controller.signal),
+            resolveUnsplashImage(REGULAR, 'any', false, 'landscape', controller.signal),
         ).rejects.toBeInstanceOf(GenerationCanceledError);
     });
 
@@ -269,7 +306,7 @@ describe('resolveUnsplashImage', () => {
         vi.mocked(fetchRandomPhotos).mockRejectedValue(new Error('network down'));
 
         await expect(
-            resolveUnsplashImage('https://proxy.example', 'any', false, 'landscape', controller.signal),
+            resolveUnsplashImage(REGULAR, 'any', false, 'landscape', controller.signal),
         ).rejects.toBeInstanceOf(GenerationCanceledError);
     });
 
@@ -290,7 +327,7 @@ describe('resolveUnsplashImage', () => {
         vi.mocked(fetchRandomPhotos).mockResolvedValue(undefined);
         vi.mocked(pickStashImage).mockResolvedValue(stashImage);
 
-        const resolved = await resolveUnsplashImage('https://proxy.example', 'nature', true, 'landscape');
+        const resolved = await resolveUnsplashImage(REGULAR, 'nature', true, 'landscape');
 
         expect(resolved).toBe(stashImage);
         expect(vi.mocked(pickStashImage)).toHaveBeenCalledWith('landscape');
@@ -307,7 +344,7 @@ describe('resolveUnsplashImage', () => {
         vi.mocked(fetchRandomPhotos).mockRejectedValue(new Error('network down'));
         vi.mocked(pickStashImage).mockResolvedValue(stashImage);
 
-        const resolved = await resolveUnsplashImage('https://proxy.example', 'any', false, 'landscape');
+        const resolved = await resolveUnsplashImage(REGULAR, 'any', false, 'landscape');
 
         expect(resolved).toBe(stashImage);
         expect(umamiTrack).toHaveBeenCalledWith('image-fetch-failed', {
@@ -327,7 +364,7 @@ describe('resolveUnsplashImage', () => {
     it('reports a stash miss when the fetch throws and the stash is empty', async () => {
         vi.mocked(fetchRandomPhotos).mockRejectedValue(new Error('network down'));
 
-        const resolved = await resolveUnsplashImage('https://proxy.example', 'any', false, 'portrait');
+        const resolved = await resolveUnsplashImage(REGULAR, 'any', false, 'portrait');
 
         expect(resolved).toBeNull();
         expect(umamiTrack).toHaveBeenCalledWith('image-stash-fallback', {
@@ -352,7 +389,7 @@ describe('resolveUnsplashImage', () => {
             downloadLocation: 'https://api.unsplash.com/photos/pool/download',
         });
 
-        await resolveUnsplashImage('https://proxy.example', 'nature', true, 'landscape');
+        await resolveUnsplashImage(REGULAR, 'nature', true, 'landscape');
 
         expect(vi.mocked(pickStashImage)).not.toHaveBeenCalled();
     });
@@ -362,7 +399,7 @@ describe('resolveUnsplashImage', () => {
         controller.abort();
         vi.mocked(fetchRandomPhotos).mockRejectedValue(new DOMException('Aborted', 'AbortError'));
 
-        await resolveUnsplashImage('https://proxy.example', 'any', false, 'landscape', controller.signal)
+        await resolveUnsplashImage(REGULAR, 'any', false, 'landscape', controller.signal)
             .catch(() => {});
 
         expect(umamiTrack).not.toHaveBeenCalled();
