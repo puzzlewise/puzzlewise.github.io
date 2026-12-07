@@ -7,6 +7,7 @@ import {
     type CandidateCause,
     type CandidateFetchResult,
     type CandidateImage,
+    type ImageProxy,
     type PageDraw,
 } from '../images/index.js';
 import { stashCandidates } from '../images/offline-stash.js';
@@ -36,7 +37,7 @@ async function candidatesFromStash(
 }
 
 export async function fetchCandidateImages(
-    proxyBaseUrl: string,
+    proxy: ImageProxy,
     imageCategory: string,
     vibrant: boolean,
     orientation: Orientation,
@@ -50,13 +51,16 @@ export async function fetchCandidateImages(
         const category = findImageCategory(imageCategory);
         const query = buildImageQuery(resolveQueryOverride(category.query, queryOverride), vibrant);
         const results = await fetchRandomPhotos(
-            proxyBaseUrl,
+            proxy.baseUrl,
             CANDIDATE_IMAGE_COUNT,
             fetchFn,
             query,
             orientation,
             { caller: 'picker', imageCategory, vibrant, custom: isCustomQuery(queryOverride) },
-            { onDraw: (d) => { draw = d; } },
+            {
+                onDraw: (d) => { draw = d; },
+                cacheNamespace: proxy.alternative ? proxy.baseUrl : undefined,
+            },
         );
 
         if (!results || results === 'blocked' || results.length === 0) {
@@ -76,6 +80,9 @@ export async function fetchCandidateImages(
             }
             if (result.pageDraw !== undefined) {
                 candidate.pageDraw = result.pageDraw;
+            }
+            if (proxy.alternative) {
+                candidate.fromAlternativeProxy = true;
             }
             return candidate;
         });

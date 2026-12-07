@@ -17,6 +17,9 @@ import { fetchRandomPhotos } from '../images/index.js';
 import { stashCandidates } from '../images/offline-stash.js';
 import { fetchCandidateImages, CANDIDATE_IMAGE_COUNT } from './fetch-candidate-images.js';
 
+const REGULAR = { baseUrl: 'https://proxy.example', alternative: false };
+const ALT = { baseUrl: 'https://alt.example', alternative: true };
+
 function makeResult(n: number) {
     return {
         imageUrl: `https://images.unsplash.com/photo-${n}?w=1080`,
@@ -48,7 +51,7 @@ describe('fetchCandidateImages', () => {
     it('maps results into candidates with 1080-scaled display size', async () => {
         vi.mocked(fetchRandomPhotos).mockResolvedValue([makeResult(1), makeResult(2)]);
 
-        const { candidates, cause, source } = await fetchCandidateImages('https://proxy.example', 'nature', false, 'landscape');
+        const { candidates, cause, source } = await fetchCandidateImages(REGULAR, 'nature', false, 'landscape');
 
         expect(candidates).toHaveLength(2);
         expect(cause).toBe('none');
@@ -70,7 +73,7 @@ describe('fetchCandidateImages', () => {
     it('keeps the page draw on each candidate', async () => {
         vi.mocked(fetchRandomPhotos).mockResolvedValue([{ ...makeResult(1), pageDraw: { page: 12, knownPages: 166, sourceKind: 'search', topic: '' } }]);
 
-        const { candidates } = await fetchCandidateImages('https://proxy.example', 'nature', false, 'landscape');
+        const { candidates } = await fetchCandidateImages(REGULAR, 'nature', false, 'landscape');
 
         expect(candidates[0].pageDraw).toEqual({ page: 12, knownPages: 166, sourceKind: 'search', topic: '' });
     });
@@ -78,7 +81,7 @@ describe('fetchCandidateImages', () => {
     it('passes the category query, count, and orientation through', async () => {
         vi.mocked(fetchRandomPhotos).mockResolvedValue([makeResult(1)]);
 
-        await fetchCandidateImages('https://proxy.example', 'nature', true, 'portrait');
+        await fetchCandidateImages(REGULAR, 'nature', true, 'portrait');
 
         expect(fetchRandomPhotos).toHaveBeenCalledWith(
             'https://proxy.example',
@@ -94,7 +97,7 @@ describe('fetchCandidateImages', () => {
     it('uses the query override in place of the category query', async () => {
         vi.mocked(fetchRandomPhotos).mockResolvedValue([makeResult(1)]);
 
-        await fetchCandidateImages('https://proxy.example', 'nature', false, 'landscape', 'red bicycles');
+        await fetchCandidateImages(REGULAR, 'nature', false, 'landscape', 'red bicycles');
 
         expect(fetchRandomPhotos).toHaveBeenCalledWith(
             'https://proxy.example',
@@ -110,7 +113,7 @@ describe('fetchCandidateImages', () => {
     it('appends the vibrant terms to the query override', async () => {
         vi.mocked(fetchRandomPhotos).mockResolvedValue([makeResult(1)]);
 
-        await fetchCandidateImages('https://proxy.example', 'nature', true, 'portrait', 'red bicycles');
+        await fetchCandidateImages(REGULAR, 'nature', true, 'portrait', 'red bicycles');
 
         expect(fetchRandomPhotos).toHaveBeenCalledWith(
             'https://proxy.example',
@@ -126,7 +129,7 @@ describe('fetchCandidateImages', () => {
     it('falls back to the category query when the override is blank', async () => {
         vi.mocked(fetchRandomPhotos).mockResolvedValue([makeResult(1)]);
 
-        await fetchCandidateImages('https://proxy.example', 'nature', false, 'landscape', '   ');
+        await fetchCandidateImages(REGULAR, 'nature', false, 'landscape', '   ');
 
         expect(fetchRandomPhotos).toHaveBeenCalledWith(
             'https://proxy.example',
@@ -146,28 +149,28 @@ describe('fetchCandidateImages', () => {
             return undefined;
         });
 
-        expect(await fetchCandidateImages('https://proxy.example', 'any', false, 'landscape'))
+        expect(await fetchCandidateImages(REGULAR, 'any', false, 'landscape'))
             .toEqual({ candidates: [], cause: 'http-error', source: 'none', draw });
     });
 
     it('reports an http-error cause when the fetch yields nothing', async () => {
         vi.mocked(fetchRandomPhotos).mockResolvedValue(undefined);
 
-        expect(await fetchCandidateImages('https://proxy.example', 'any', false, 'landscape'))
+        expect(await fetchCandidateImages(REGULAR, 'any', false, 'landscape'))
             .toEqual({ candidates: [], cause: 'http-error', source: 'none' });
     });
 
     it('reports an empty-page cause when the fetch returns an empty array', async () => {
         vi.mocked(fetchRandomPhotos).mockResolvedValue([]);
 
-        expect(await fetchCandidateImages('https://proxy.example', 'any', false, 'landscape'))
+        expect(await fetchCandidateImages(REGULAR, 'any', false, 'landscape'))
             .toEqual({ candidates: [], cause: 'empty-page', source: 'none' });
     });
 
     it("reports a blocked cause when the page's photos were all blocked", async () => {
         vi.mocked(fetchRandomPhotos).mockResolvedValue('blocked');
 
-        expect(await fetchCandidateImages('https://proxy.example', 'any', false, 'landscape'))
+        expect(await fetchCandidateImages(REGULAR, 'any', false, 'landscape'))
             .toEqual({ candidates: [], cause: 'blocked', source: 'none' });
     });
 
@@ -175,7 +178,7 @@ describe('fetchCandidateImages', () => {
         vi.mocked(fetchRandomPhotos).mockRejectedValue(new Error('network down'));
 
         const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-        expect(await fetchCandidateImages('https://proxy.example', 'any', false, 'landscape'))
+        expect(await fetchCandidateImages(REGULAR, 'any', false, 'landscape'))
             .toEqual({ candidates: [], cause: 'threw', source: 'none' });
         expect(warnSpy).toHaveBeenCalled();
         warnSpy.mockRestore();
@@ -194,12 +197,41 @@ describe('fetchCandidateImages', () => {
         orientation: 'landscape' as const,
     };
 
+    it('fetches through an alternative proxy under its own page-count namespace and tags the results', async () => {
+        vi.mocked(fetchRandomPhotos).mockResolvedValue([makeResult(1), makeResult(2)]);
+
+        const { candidates } = await fetchCandidateImages(ALT, 'nature', false, 'landscape');
+
+        expect(vi.mocked(fetchRandomPhotos).mock.calls[0][0]).toBe('https://alt.example');
+        expect(vi.mocked(fetchRandomPhotos).mock.calls[0][6]).toMatchObject({ cacheNamespace: 'https://alt.example' });
+        expect(candidates.map((c) => c.fromAlternativeProxy)).toEqual([true, true]);
+    });
+
+    it('leaves results from the regular proxy untagged and un-namespaced', async () => {
+        vi.mocked(fetchRandomPhotos).mockResolvedValue([makeResult(1)]);
+
+        const { candidates } = await fetchCandidateImages(REGULAR, 'nature', false, 'landscape');
+
+        expect(vi.mocked(fetchRandomPhotos).mock.calls[0][6]?.cacheNamespace).toBeUndefined();
+        expect(candidates[0]).not.toHaveProperty('fromAlternativeProxy');
+    });
+
+    it('leaves stash fallback candidates untagged when the alternative proxy fails', async () => {
+        vi.mocked(fetchRandomPhotos).mockResolvedValue(undefined);
+        vi.mocked(stashCandidates).mockResolvedValue([stashEntry]);
+
+        const { candidates } = await fetchCandidateImages(ALT, 'nature', false, 'landscape');
+
+        expect(candidates).toEqual([stashEntry]);
+        expect(candidates[0]).not.toHaveProperty('fromAlternativeProxy');
+    });
+
     it('serves stash candidates when the fetch throws', async () => {
         vi.mocked(fetchRandomPhotos).mockRejectedValue(new Error('network down'));
         vi.mocked(stashCandidates).mockResolvedValue([stashEntry]);
         vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-        const result = await fetchCandidateImages('https://proxy.example', 'nature', true, 'landscape');
+        const result = await fetchCandidateImages(REGULAR, 'nature', true, 'landscape');
 
         expect(result).toEqual({ candidates: [stashEntry], cause: 'threw', source: 'stash' });
         expect(vi.mocked(stashCandidates)).toHaveBeenCalledWith('landscape', CANDIDATE_IMAGE_COUNT);
@@ -216,14 +248,14 @@ describe('fetchCandidateImages', () => {
         vi.mocked(fetchRandomPhotos).mockResolvedValue(undefined);
         vi.mocked(stashCandidates).mockResolvedValue([stashEntry]);
 
-        expect(await fetchCandidateImages('https://proxy.example', 'any', false, 'landscape'))
+        expect(await fetchCandidateImages(REGULAR, 'any', false, 'landscape'))
             .toEqual({ candidates: [stashEntry], cause: 'http-error', source: 'stash' });
     });
 
     it('reports a stash miss when the fetch fails and the stash is empty', async () => {
         vi.mocked(fetchRandomPhotos).mockResolvedValue(undefined);
 
-        expect(await fetchCandidateImages('https://proxy.example', 'any', false, 'portrait'))
+        expect(await fetchCandidateImages(REGULAR, 'any', false, 'portrait'))
             .toEqual({ candidates: [], cause: 'http-error', source: 'none' });
         expect(umamiTrack).toHaveBeenCalledWith('image-stash-fallback', {
             imageCategory: 'any',
@@ -237,7 +269,7 @@ describe('fetchCandidateImages', () => {
     it('does not consult the stash when the fetch succeeds', async () => {
         vi.mocked(fetchRandomPhotos).mockResolvedValue([makeResult(1)]);
 
-        await fetchCandidateImages('https://proxy.example', 'any', false, 'landscape');
+        await fetchCandidateImages(REGULAR, 'any', false, 'landscape');
 
         expect(vi.mocked(stashCandidates)).not.toHaveBeenCalled();
     });

@@ -19,6 +19,7 @@ export interface DisplayImage {
     downloadLocation: string;
     /** Set only on fresh page draws, never on stash or pool images. */
     pageDraw?: PageDraw;
+    fromAlternativeProxy?: true;
 }
 
 /**
