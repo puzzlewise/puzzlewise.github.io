@@ -3,12 +3,18 @@ import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import { createManifestConfig } from './src/pwa/manifest.js';
 import { BUNDLED_IMAGE_URL, BUNDLED_PORTRAIT_IMAGE_URL } from './src/images/bundled-image-urls.js';
+import { relaxImageCspForDev } from './src/build/dev-image-csp.js';
 
 const BASE_PATH = process.env.VITE_BASE_PATH ?? '/';
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
   base: BASE_PATH,
   plugins: [
+    // Mirrors `isDevDeploy()`: the dev-only alternative image proxy serves
+    // images from hosts the production CSP cannot name in advance.
+    ...(command === 'serve' || BASE_PATH.includes('/dev/')
+      ? [{ name: 'dev-image-csp', transformIndexHtml: relaxImageCspForDev }]
+      : []),
     // We use the `injectManifest` strategy (custom worker at src/pwa/sw.ts)
     // rather than `generateSW` so the worker can register its own `error` /
     // `unhandledrejection` listeners (#430). The navigation fallback — which
@@ -49,4 +55,4 @@ export default defineConfig({
     css: { include: [/palette\.css/, /style\.css/] },
     setupFiles: ['src/test-helpers/vitest-setup.ts'],
   },
-});
+}));
