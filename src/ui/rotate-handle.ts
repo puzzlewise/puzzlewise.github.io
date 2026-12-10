@@ -211,7 +211,7 @@ export function createRotateHandle(
 
         // Force a reflow so the browser registers the base-rule opacity:0
         // before the fade-in class lands (mirrors rotate-buttons.ts).
-        void button.offsetHeight;
+        button.getBoundingClientRect();
         button.classList.add('rotate-handle--fade-in');
 
         active = {
