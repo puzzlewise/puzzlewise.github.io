@@ -117,7 +117,7 @@ export function createRotateButtons(
 
         // Force a layout pass so the browser paints opacity:0 before --fade-in
         // lands; otherwise it sees both classes at once and skips the transition.
-        void ccw.offsetHeight;
+        ccw.getBoundingClientRect();
 
         ccw.classList.add('rotate-button--fade-in');
         cw.classList.add('rotate-button--fade-in');
