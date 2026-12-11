@@ -112,8 +112,11 @@ export class TransitionController {
     /** A rotation override outlives its spin until the caller's next model sync releases it. */
     private readonly overridden = new Set<number>();
 
-    constructor(targets: TransitionTargets) {
+    private readonly reducedMotion: () => boolean;
+
+    constructor(targets: TransitionTargets, reducedMotion: () => boolean = systemPrefersReducedMotion) {
         this.targets = targets;
+        this.reducedMotion = reducedMotion;
     }
 
     transitionViewport(from: ViewportValue, to: ViewportValue, now: number): Promise<void> {
@@ -172,6 +175,10 @@ export class TransitionController {
 
     private start(key: string, now: number, apply: (progress: number) => void): Promise<void> {
         this.cancel(key);
+        if (this.reducedMotion()) {
+            apply(1);
+            return Promise.resolve();
+        }
         return new Promise((resolve) => {
             const running: Running = {
                 tween: new Tween(VIEWPORT_TRANSITION_MS, now),
@@ -197,6 +204,10 @@ export class TransitionController {
         this.running.delete(key);
         running.resolve();
     }
+}
+
+function systemPrefersReducedMotion(): boolean {
+    return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
 function rotationKey(groupId: number): string {

@@ -71,10 +71,10 @@ describe('TransitionController', () => {
     const FROM = { scale: 1, offsetX: 0, offsetY: 0 };
     const TO = { scale: 3, offsetX: 100, offsetY: -50 };
 
-    function controller() {
+    function controller(reducedMotion = () => false) {
         const viewport = vi.fn<(v: ViewportValue) => void>();
         const rotation = vi.fn<(groupId: number, deg: number, pivot: Point) => void>();
-        return { viewport, rotation, transitions: new TransitionController({ viewport, rotation }) };
+        return { viewport, rotation, transitions: new TransitionController({ viewport, rotation }, reducedMotion) };
     }
 
     function settledFlag(promise: Promise<void>): { settled: boolean } {
@@ -232,5 +232,57 @@ describe('TransitionController', () => {
         await vi.advanceTimersByTimeAsync(VIEWPORT_TRANSITION_MS + SETTLE_GRACE_MS);
         expect(zoom.settled).toBe(true);
         expect(viewport).not.toHaveBeenCalled();
+    });
+
+    test('with reduced motion, a viewport transition applies the target at once and resolves', async () => {
+        const { viewport, transitions } = controller(() => true);
+        const done = settledFlag(transitions.transitionViewport(FROM, TO, 1000));
+
+        expect(viewport.mock.calls).toEqual([[TO]]);
+        expect(transitions.tick(1000)).toBe(false);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(done.settled).toBe(true);
+    });
+
+    test('with reduced motion, a rotation lands at once and is released on the next sync', async () => {
+        const { rotation, transitions } = controller(() => true);
+        const pivot = { x: 5, y: 6 };
+        const done = settledFlag(transitions.animateGroupRotation(4, 90, 0, pivot, 0));
+
+        expect(rotation).toHaveBeenLastCalledWith(4, 0, pivot);
+        expect(transitions.isRotating(4)).toBe(false);
+        expect(transitions.takeSettledRotations()).toEqual([4]);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(done.settled).toBe(true);
+    });
+
+    test('the reduced-motion preference is read per transition, so a change mid-session applies', () => {
+        let reduce = false;
+        const { viewport, transitions } = controller(() => reduce);
+
+        void transitions.transitionViewport(FROM, TO, 0);
+        expect(viewport).not.toHaveBeenCalled();
+
+        reduce = true;
+        void transitions.transitionViewport(TO, FROM, 100);
+        expect(viewport).toHaveBeenLastCalledWith(FROM);
+        expect(transitions.tick(200)).toBe(false);
+    });
+
+    test('by default, the system prefers-reduced-motion query decides', () => {
+        const matchMedia = vi.fn((query: string) => ({ matches: query === '(prefers-reduced-motion: reduce)' }));
+        vi.stubGlobal('matchMedia', matchMedia);
+        try {
+            const viewport = vi.fn<(v: ViewportValue) => void>();
+            const transitions = new TransitionController({ viewport, rotation: vi.fn() });
+
+            void transitions.transitionViewport(FROM, TO, 0);
+
+            expect(matchMedia).toHaveBeenCalledWith('(prefers-reduced-motion: reduce)');
+            expect(viewport).toHaveBeenLastCalledWith(TO);
+            expect(transitions.tick(0)).toBe(false);
+        } finally {
+            vi.unstubAllGlobals();
+        }
     });
 });

@@ -411,11 +411,6 @@ html, body {
   }
 }
 
-@keyframes shimmer {
-  0% { background-position: -200% center; }
-  100% { background-position: 200% center; }
-}
-
 .image-attribution {
   position: absolute;
   bottom: 8px;
@@ -1604,4 +1599,16 @@ details.info-section[open] > .info-section-summary {
 }
 @keyframes loading-overlay-spin {
   to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  @keyframes pop-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
+  @keyframes app-toast-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
 }
