@@ -7,6 +7,7 @@ import {
     createSwatch,
     createSwatchGrid,
     createSwatchPicker,
+    fitPanelToClip,
     type SwatchEntry,
 } from './swatch-picker.js';
 
@@ -102,6 +103,47 @@ describe('createSwatchPicker', () => {
         ) as HTMLButtonElement;
         return { button, picker, onSelect };
     }
+
+    function makeGridScroll(): HTMLStyleElement {
+        const style = document.createElement('style');
+        style.textContent = '.swatch-grid { overflow-y: auto; }';
+        document.head.appendChild(style);
+        return style;
+    }
+
+    it('leaves the panel uncapped and unscrolled when the stylesheet does not make the grid scroll', () => {
+        vi.stubGlobal('matchMedia', () => ({ matches: true }));
+        const spy = vi.fn();
+        Element.prototype.scrollIntoView = spy;
+        try {
+            const { button, picker } = open();
+            button.click();
+            expect((container.querySelector('.swatch-grid') as HTMLElement).style.maxHeight).toBe('');
+            expect(spy).not.toHaveBeenCalled();
+            picker.dispose();
+        } finally {
+            delete (Element.prototype as Partial<Element>).scrollIntoView;
+            vi.unstubAllGlobals();
+        }
+    });
+
+    it('caps the panel and scrolls the selected swatch into view when the stylesheet makes the grid scroll', () => {
+        const style = makeGridScroll();
+        const spy = vi.fn();
+        Element.prototype.scrollIntoView = spy;
+        try {
+            const { button, picker } = open();
+            button.click();
+            expect((container.querySelector('.swatch-grid') as HTMLElement).style.maxHeight).not.toBe('');
+            expect(spy).toHaveBeenCalledTimes(1);
+            expect(spy.mock.contexts[0]).toBe(container.querySelector('[data-swatch-id="a"]'));
+            expect(spy).toHaveBeenCalledWith({ block: 'nearest' });
+            picker.dispose();
+        } finally {
+            delete (Element.prototype as Partial<Element>).scrollIntoView;
+            style.remove();
+        }
+    });
 
     it('appends a button and toggles the grid open/closed on click', () => {
         const { button, picker } = open();
@@ -206,5 +248,96 @@ describe('setSelected', () => {
         picker.setSelected('b');
         expect(document.querySelector('.swatch-grid')).toBeNull();
         picker.dispose();
+    });
+});
+
+describe('fitPanelToClip', () => {
+    afterEach(() => {
+        vi.restoreAllMocks();
+        vi.unstubAllGlobals();
+        document.body.replaceChildren();
+    });
+
+    function panelAt(
+        top: number,
+        parent: HTMLElement = document.body,
+        contentHeight = 0,
+    ): HTMLDivElement {
+        const panel = document.createElement('div');
+        parent.appendChild(panel);
+        vi.spyOn(panel, 'getBoundingClientRect').mockReturnValue({ top } as DOMRect);
+        Object.defineProperty(panel, 'scrollHeight', { value: contentHeight });
+        Object.defineProperty(panel, 'clientHeight', { value: 0 });
+        Object.defineProperty(panel, 'offsetHeight', { value: 2 });
+        return panel;
+    }
+
+    function scrollContainer(top: number, bottom: number): HTMLDivElement {
+        const body = document.createElement('div');
+        body.style.overflowY = 'auto';
+        document.body.appendChild(body);
+        vi.spyOn(body, 'getBoundingClientRect').mockReturnValue({ top, bottom } as DOMRect);
+        return body;
+    }
+
+    it('caps the panel at the viewport bottom minus the margin', () => {
+        vi.stubGlobal('innerHeight', 390);
+        const panel = panelAt(100);
+        fitPanelToClip(panel, 8);
+        expect(panel.style.maxHeight).toBe('282px');
+    });
+
+    it('caps the panel at its scroll container when that ends above the viewport', () => {
+        vi.stubGlobal('innerHeight', 844);
+        const panel = panelAt(400, scrollContainer(0, 600));
+        fitPanelToClip(panel, 8);
+        expect(panel.style.maxHeight).toBe('192px');
+    });
+
+    it('never goes below one swatch row', () => {
+        vi.stubGlobal('innerHeight', 390);
+        const panel = panelAt(380);
+        fitPanelToClip(panel, 8);
+        expect(panel.style.maxHeight).toBe('44px');
+    });
+
+    it('stays below its button when the content fits there', () => {
+        vi.stubGlobal('innerHeight', 390);
+        const panel = panelAt(249, scrollContainer(100, 344), 50);
+        fitPanelToClip(panel, 8);
+        expect(panel.style.translate).toBe('');
+        expect(panel.style.maxHeight).toBe('87px');
+    });
+
+    it('grows upward only as far as the content needs', () => {
+        vi.stubGlobal('innerHeight', 390);
+        const panel = panelAt(249, scrollContainer(100, 344), 150);
+        fitPanelToClip(panel, 8);
+        expect(panel.style.translate).toBe('0px -65px');
+        expect(panel.style.maxHeight).toBe('152px');
+    });
+
+    it('counts the border when deciding whether the content fits below', () => {
+        vi.stubGlobal('innerHeight', 390);
+        const panel = panelAt(249, scrollContainer(100, 344), 86);
+        fitPanelToClip(panel, 8);
+        expect(panel.style.translate).toBe('0px -1px');
+        expect(panel.style.maxHeight).toBe('88px');
+    });
+
+    it('grows upward no further than the top of its scroll container', () => {
+        vi.stubGlobal('innerHeight', 390);
+        const panel = panelAt(249, scrollContainer(100, 344), 972);
+        fitPanelToClip(panel, 8);
+        expect(panel.style.translate).toBe('0px -141px');
+        expect(panel.style.maxHeight).toBe('228px');
+    });
+
+    it('grows upward no further than the top of the viewport', () => {
+        vi.stubGlobal('innerHeight', 390);
+        const panel = panelAt(96, document.body, 972);
+        fitPanelToClip(panel, 8);
+        expect(panel.style.translate).toBe('0px -88px');
+        expect(panel.style.maxHeight).toBe('374px');
     });
 });
