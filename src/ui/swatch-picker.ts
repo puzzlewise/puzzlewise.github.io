@@ -85,6 +85,35 @@ export function createSwatchGrid(
     return grid;
 }
 
+const PANEL_MARGIN_PX = 8;
+const MIN_PANEL_HEIGHT_PX = 44;
+const CLIPPING_OVERFLOW = new Set(['auto', 'scroll', 'hidden', 'clip']);
+
+function clippingBounds(panel: HTMLElement): { top: number; bottom: number } {
+    for (let el = panel.parentElement; el; el = el.parentElement) {
+        if (CLIPPING_OVERFLOW.has(getComputedStyle(el).overflowY)) {
+            const rect = el.getBoundingClientRect();
+            return {
+                top: Math.max(0, rect.top),
+                bottom: Math.min(window.innerHeight, rect.bottom),
+            };
+        }
+    }
+    return { top: 0, bottom: window.innerHeight };
+}
+
+export function fitPanelToClip(panel: HTMLElement, marginPx: number): void {
+    const clip = clippingBounds(panel);
+    const { top } = panel.getBoundingClientRect();
+    const below = clip.bottom - top - marginPx;
+    const needed = panel.scrollHeight + panel.offsetHeight - panel.clientHeight;
+    const lift = Math.max(0, Math.min(needed - below, top - clip.top - marginPx));
+    if (lift > 0) {
+        panel.style.translate = `0px ${-lift}px`;
+    }
+    panel.style.maxHeight = `${Math.max(MIN_PANEL_HEIGHT_PX, below + lift)}px`;
+}
+
 export interface SwatchPickerHandle {
     /**
      * Update the highlighted swatch for an external selection change. Does NOT fire
@@ -141,6 +170,10 @@ export function createSwatchPicker(options: SwatchPickerOptions): SwatchPickerHa
         );
 
         button.after(grid);
+        if (getComputedStyle(grid).overflowY === 'auto') {
+            fitPanelToClip(grid, PANEL_MARGIN_PX);
+            grid.querySelector<HTMLElement>('.swatch--selected')?.scrollIntoView({ block: 'nearest' });
+        }
 
         const handle = attachDismissablePopover({
             panel: grid,
