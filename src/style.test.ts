@@ -160,6 +160,12 @@ function mediaBody(query: string): string {
 describe('right-hand toolbar', () => {
     const shortScreen = mediaBody('(max-height: 400px)');
 
+    const px = (body: string, property: string): number => {
+        const matches = [...body.matchAll(new RegExp(`(?:^|[\\s;])${property}:\\s*(\\d+)px`, 'g'))];
+        expect(matches.length, property).toBeGreaterThan(0);
+        return Number(matches.at(-1)![1]);
+    };
+
     it('wraps into new columns to the left instead of overlapping', () => {
         const body = declarationsFor(styleCss, '.right-toolbar');
         expect(body).toMatch(/flex-direction:\s*column/);
@@ -192,39 +198,68 @@ describe('right-hand toolbar', () => {
         expect(body).toMatch(/position:\s*relative/);
     });
 
+    const squares = [
+        '.new-game-button',
+        '.gather-pieces-button',
+        '.bg-color-button',
+        '.help-button',
+        '.settings-button',
+        '.select-tool-button',
+        '.marquee-tool-button',
+    ];
+    const sharedRule = (css: string, suffix: string): string => {
+        const selectors = squares.map((selector) => selector + suffix);
+        const rule = [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+            .find(([, prelude]) => {
+                const listed = prelude.split(',').map((part) => part.trim());
+                return selectors.every((selector) => listed.includes(selector));
+            });
+        expect(rule, `one rule for every square${suffix}`).toBeDefined();
+        return rule![2];
+    };
+
     it('styles all seven toolbar squares with shared rules, at any screen height', () => {
-        const squares = [
-            '.new-game-button',
-            '.gather-pieces-button',
-            '.bg-color-button',
-            '.help-button',
-            '.settings-button',
-            '.select-tool-button',
-            '.marquee-tool-button',
-        ];
-        const sharedRule = (css: string, suffix: string): string => {
-            const selectors = squares.map((selector) => selector + suffix);
-            const rule = [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)]
-                .find(([, prelude]) => {
-                    const listed = prelude.split(',').map((part) => part.trim());
-                    return selectors.every((selector) => listed.includes(selector));
-                });
-            expect(rule, `one rule for every square${suffix}`).toBeDefined();
-            return rule![2];
-        };
         expect(sharedRule(styleCss, '')).toMatch(/width:\s*40px/);
         expect(sharedRule(styleCss, '')).toMatch(/background:\s*var\(--ui-control-scrim\)/);
         expect(sharedRule(styleCss, ':hover')).toMatch(/--ui-control-scrim-hover/);
         expect(sharedRule(styleCss, ':active')).toMatch(/--ui-control-scrim-active/);
-        expect(sharedRule(shortScreen, '')).toMatch(/width:\s*34px/);
+        expect(sharedRule(shortScreen, '')).toMatch(/width:\s*40px/);
+    });
+
+    it('extends every toolbar square to a 44px tap area without overlapping its neighbors, at any screen height', () => {
+        const hit = sharedRule(styleCss, '::before');
+        expect(hit).toMatch(/content:\s*''/);
+        expect(hit).toMatch(/position:\s*absolute/);
+        expect(hit, '2px beyond the 1px border').toMatch(/inset:\s*-3px/);
+        for (const css of [styleCss, shortScreen]) {
+            const size = px(sharedRule(css, ''), 'width');
+            const gap = px(declarationsFor(css, '.right-toolbar'), 'gap');
+            expect(size + 2 * 2).toBeGreaterThanOrEqual(44);
+            expect(gap).toBeGreaterThanOrEqual(2 * 2);
+        }
+    });
+
+    it.each([
+        '.new-game-button', '.gather-pieces-button', '.help-button', '.settings-button',
+    ])('makes %s a containing block for its tap area', (selector) => {
+        expect(declarationsFor(styleCss, selector)).toMatch(/position:\s*relative/);
+    });
+
+    it('extends the outline color button, rotate buttons and deselect button to 44px tap areas', () => {
+        expect(declarationsFor(styleCss, '.outline-color-button')).toMatch(/position:\s*relative/);
+        for (const [css, selector, inset] of [
+            [styleCss, '.outline-color-button::before', -5],
+            [shortScreen, '.rotate-button::before', -5],
+            [shortScreen, '.deselect-button::before', -3],
+        ] as const) {
+            const hit = declarationsFor(css, selector);
+            expect(hit, selector).toMatch(/content:\s*''/);
+            expect(hit, selector).toMatch(/position:\s*absolute/);
+            expect(hit, selector).toMatch(new RegExp(`inset:\\s*${inset}px`));
+        }
     });
 
     it('spaces the left tool buttons as far apart as the right toolbar buttons, at any screen height', () => {
-        const px = (body: string, property: string): number => {
-            const matches = [...body.matchAll(new RegExp(`(?:^|[\\s;])${property}:\\s*(\\d+)px`, 'g'))];
-            expect(matches.length, property).toBeGreaterThan(0);
-            return Number(matches.at(-1)![1]);
-        };
         for (const css of [styleCss, shortScreen]) {
             const select = declarationsFor(css, '.select-tool-button');
             const marquee = declarationsFor(css, '.marquee-tool-button');
