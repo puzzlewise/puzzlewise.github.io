@@ -282,3 +282,27 @@ describe('right-hand toolbar', () => {
         }
     });
 });
+
+describe('swatch grid on touch devices', () => {
+    const coarse = mediaBody('(pointer: coarse)');
+
+    it('lays tones out as 44px columns and hues as rows, scrolling vertically', () => {
+        const grid = declarationsFor(coarse, '.swatch-grid');
+        expect(grid).toMatch(/grid-auto-flow:\s*column/);
+        expect(grid).toMatch(/grid-template-rows:\s*repeat\(var\(--swatch-columns\),\s*44px\)/);
+        expect(grid).toMatch(/grid-auto-columns:\s*44px/);
+        expect(grid).toMatch(/overflow-y:\s*auto/);
+    });
+
+    it('sizes both picker panels to the grid instead of the desktop width', () => {
+        for (const panel of ['.bg-color-panel', '.outline-color-panel']) {
+            expect(declarationsFor(coarse, panel)).toMatch(/width:\s*max-content/);
+        }
+    });
+
+    it('keeps the desktop grid at 20 fluid columns', () => {
+        expect(declarationsFor(styleCss, '.swatch-grid')).toMatch(
+            /grid-template-columns:\s*repeat\(var\(--swatch-columns, 20\),\s*minmax\(0, 1fr\)\)/,
+        );
+    });
+});
