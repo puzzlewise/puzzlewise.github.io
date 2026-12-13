@@ -117,6 +117,7 @@ html, body {
 .settings-button,
 .select-tool-button,
 .marquee-tool-button {
+  position: relative;
   z-index: 9999;
   width: 40px;
   height: 40px;
@@ -135,6 +136,18 @@ html, body {
   touch-action: manipulation;
   user-select: none;
   -webkit-user-select: none;
+}
+
+.new-game-button::before,
+.gather-pieces-button::before,
+.bg-color-button::before,
+.help-button::before,
+.settings-button::before,
+.select-tool-button::before,
+.marquee-tool-button::before {
+  content: '';
+  position: absolute;
+  inset: -3px;
 }
 
 .new-game-button:hover,
@@ -156,10 +169,6 @@ html, body {
 .select-tool-button:active,
 .marquee-tool-button:active {
   background: var(--ui-control-scrim-active);
-}
-
-.bg-color-button {
-  position: relative;
 }
 
 .inline-icon {
@@ -993,6 +1002,7 @@ html, body {
 }
 
 .outline-color-button {
+  position: relative;
   width: 36px;
   height: 36px;
   padding: 0;
@@ -1004,6 +1014,12 @@ html, body {
   touch-action: manipulation;
   user-select: none;
   -webkit-user-select: none;
+}
+
+.outline-color-button::before {
+  content: '';
+  position: absolute;
+  inset: -5px;
 }
 
 .outline-color-button:hover {
@@ -1334,8 +1350,8 @@ details.info-section[open] > .info-section-summary {
   .settings-button,
   .select-tool-button,
   .marquee-tool-button {
-    width: 34px;
-    height: 34px;
+    width: 40px;
+    height: 40px;
   }
 
   .select-tool-button {
@@ -1344,7 +1360,7 @@ details.info-section[open] > .info-section-summary {
   }
 
   .marquee-tool-button {
-    top: 46px;
+    top: 52px;
     left: 8px;
   }
 
@@ -1357,6 +1373,18 @@ details.info-section[open] > .info-section-summary {
   .rotate-button {
     width: 36px;
     height: 36px;
+  }
+
+  .rotate-button::before {
+    content: '';
+    position: absolute;
+    inset: -5px;
+  }
+
+  .deselect-button::before {
+    content: '';
+    position: absolute;
+    inset: -3px;
   }
 }
 
