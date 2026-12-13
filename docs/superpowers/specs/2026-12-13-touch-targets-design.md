@@ -43,6 +43,15 @@ regardless of pointer type, because it changes nothing visible. The outline
 colour button in Settings is 36×36 and gets the same treatment with
 `inset: -4px`.
 
+**Short screens (`max-height: 400px`, phone landscape).** The toolbar and tool
+buttons grow from 34×34 to 40×40. The 4 px gap and 8 px inset stay. Each tap
+area is then exactly 44 px, so neighbours touch but do not overlap (the player
+chose this over dropping the short-screen sizing). The marquee button moves to
+`top: 52px`. The rotate buttons (36 px) and deselect button (40 px) also shrink
+on short screens, so they get invisible borders that bring them to 44 px. The
+rotate buttons sit 8 px from the piece, so their extra tap area stays clear of
+it.
+
 **Swatch grid, under `@media (pointer: coarse)`:**
 - 7 columns of 44 px; rows are hues.
 - Pure CSS, with no change to the DOM order. `PALETTE_SWATCHES` is tone-major,
