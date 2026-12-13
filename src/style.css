@@ -1036,6 +1036,22 @@ html, body {
   z-index: 10000;
 }
 
+@media (pointer: coarse) {
+  .swatch-grid {
+    grid-template-columns: none;
+    grid-template-rows: repeat(var(--swatch-columns), 44px);
+    grid-auto-flow: column;
+    grid-auto-columns: 44px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .bg-color-panel,
+  .outline-color-panel {
+    width: max-content;
+  }
+}
+
 .info-modal-overlay {
   position: absolute;
   inset: 0;
