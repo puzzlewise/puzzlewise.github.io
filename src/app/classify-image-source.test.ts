@@ -28,9 +28,15 @@ describe('classifyImageSource', () => {
         expect(classifyImageSource('puzzle-image.jpg')).toBe('fallback');
     });
 
-    it('classifies other hosts and malformed URLs as fallback', () => {
-        expect(classifyImageSource('https://example.com/x.jpg')).toBe('fallback');
+    it('classifies another http(s) host as remote', () => {
+        expect(classifyImageSource('https://upload.wikimedia.org/a.jpg')).toBe('remote');
+        expect(classifyImageSource('http://example.com/x.jpg')).toBe('remote');
+    });
+
+    it('classifies malformed URLs and same-origin unknown images as fallback', () => {
         expect(classifyImageSource('http://[malformed')).toBe('fallback');
+        expect(classifyImageSource('/puzzle-image.jpg')).toBe('fallback');
+        expect(classifyImageSource(`${window.location.origin}/other.jpg`)).toBe('fallback');
     });
 
     it('classifies a null imageUrl as blank', () => {

@@ -168,6 +168,8 @@ export interface NewGameData {
      * exception is `first-run`, honored as a request sentinel because that
      * puzzle legitimately uses the bundled image and would otherwise be
      * indistinguishable from a failure (`resolveNewGameImageSource`).
+     * `remote` is a photo from an image host other than Unsplash; such
+     * photos reported `fallback` before that value existed.
      *
      * That exception is what makes the bundled:unsplash ratio the health check
      * for the offline/pool-miss image path — pool-covered rate-limits report
