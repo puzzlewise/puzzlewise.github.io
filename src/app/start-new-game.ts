@@ -153,6 +153,7 @@ export async function startNewGame(
         let downloadLocation: string | undefined;
         let pageDraw: PageDraw | undefined;
         let fromAlternativeProxy = false;
+        let servedBy: string | undefined;
 
         if (imageSource !== 'blank' && pickedImage) {
             // The player picked a concrete candidate in the dialog — use it
@@ -163,6 +164,7 @@ export async function startNewGame(
             downloadLocation = pickedImage.downloadLocation;
             pageDraw = pickedImage.pageDraw;
             fromAlternativeProxy = pickedImage.fromAlternativeProxy === true;
+            servedBy = pickedImage.servedBy;
         } else if (fetchProxy) {
             const resolved = await resolveUnsplashImage(fetchProxy, imageCategory ?? 'any', vibrant, orientation, controller.signal, queryOverride);
             if (resolved) {
@@ -172,6 +174,7 @@ export async function startNewGame(
                 downloadLocation = resolved.downloadLocation;
                 pageDraw = resolved.pageDraw;
                 fromAlternativeProxy = resolved.fromAlternativeProxy === true;
+                servedBy = resolved.servedBy;
             }
         }
 
@@ -211,8 +214,12 @@ export async function startNewGame(
         // Unsplash guidelines: report a "download" when a photo is actually
         // used — so only once generation succeeded, never for a failed or
         // canceled start. Fire-and-forget: a failure must never block the game.
-        if (proxyBaseUrl && downloadLocation && !fromAlternativeProxy) {
-            triggerPhotoDownload(downloadLocation, proxyBaseUrl).catch(() => {});
+        // The report goes to the proxy that served the photo, so Unsplash never
+        // hears about a photo from another source. An alternative-proxy photo
+        // with no known server is not reported at all.
+        const reportTo = servedBy ?? (fromAlternativeProxy ? undefined : proxyBaseUrl);
+        if (reportTo && downloadLocation) {
+            triggerPhotoDownload(downloadLocation, reportTo).catch(() => {});
         }
 
         if (attribution) {

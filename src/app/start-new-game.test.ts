@@ -302,10 +302,11 @@ describe('startNewGame', () => {
         );
     });
 
-    it('resolves through the alternative proxy and reports no download for its photo', async () => {
+    it('resolves through the alternative proxy and reports its photo to that proxy only', async () => {
         useRegularProxy();
         vi.mocked(resolveImageProxy).mockReturnValue({ baseUrl: 'https://alt.example', alternative: true });
-        vi.mocked(resolveUnsplashImage).mockResolvedValue({ ...makeCandidateImage(), fromAlternativeProxy: true });
+        const resolved = { ...makeCandidateImage(), fromAlternativeProxy: true as const, servedBy: 'https://alt.example' };
+        vi.mocked(resolveUnsplashImage).mockResolvedValue(resolved);
 
         await startNewGame(
             { cols: 2, rows: 2 },
@@ -316,7 +317,47 @@ describe('startNewGame', () => {
         expect(resolveImageProxy).toHaveBeenCalledWith('https://alt.example');
         expect(vi.mocked(resolveUnsplashImage).mock.calls[0][0])
             .toEqual({ baseUrl: 'https://alt.example', alternative: true });
-        expect(triggerPhotoDownload).not.toHaveBeenCalled();
+        expect(vi.mocked(triggerPhotoDownload).mock.calls).toEqual([[resolved.downloadLocation, 'https://alt.example']]);
+    });
+
+    it('reports a picked alternative-proxy photo to that proxy only', async () => {
+        useRegularProxy();
+        const picked = { ...makeCandidateImage(), fromAlternativeProxy: true as const, servedBy: 'https://alt.example' };
+
+        await startNewGame(
+            { cols: 2, rows: 2 },
+            noTracedTabsOptions({ imageSource: undefined, pickedImage: picked }),
+            deps,
+        );
+
+        expect(vi.mocked(triggerPhotoDownload).mock.calls).toEqual([[picked.downloadLocation, 'https://alt.example']]);
+    });
+
+    it('reports a picked regular-proxy photo to the proxy that served it', async () => {
+        useRegularProxy();
+        const picked = { ...makeCandidateImage(), servedBy: 'https://proxy.example' };
+
+        await startNewGame(
+            { cols: 2, rows: 2 },
+            noTracedTabsOptions({ imageSource: undefined, pickedImage: picked, altProxyUrl: 'https://alt.example' }),
+            deps,
+        );
+
+        expect(vi.mocked(triggerPhotoDownload).mock.calls).toEqual([[picked.downloadLocation, 'https://proxy.example']]);
+    });
+
+    it('never sends the serving proxy URL to analytics', async () => {
+        useRegularProxy();
+        const picked = { ...makeCandidateImage(), fromAlternativeProxy: true as const, servedBy: 'https://alt.example' };
+
+        await startNewGame(
+            { cols: 2, rows: 2 },
+            noTracedTabsOptions({ imageSource: undefined, pickedImage: picked }),
+            deps,
+        );
+
+        expect(JSON.stringify(onGameAnalytics.mock.calls)).not.toContain('alt.example');
+        expect(JSON.stringify(umamiTrack.mock.calls)).not.toContain('alt.example');
     });
 
     it('reports no download for a picked alternative-proxy photo even after the field was cleared', async () => {
