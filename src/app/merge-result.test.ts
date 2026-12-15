@@ -9,7 +9,10 @@ import { RotationFocus } from '../interaction/index.js';
 import { createFakeRenderer, type FakeRenderer } from '../test-helpers/fake-renderer.js';
 import { makeGameState, makeCenteredGroup, makeRectPiece } from '../test-helpers/fixtures.js';
 import { reorderGroupsAfterDrop } from '../game/z-order.js';
+import { playSnapHaptic } from '../ui/snap-haptic.js';
 import { applyMergeResult } from './merge-result.js';
+
+vi.mock('../ui/snap-haptic.js', () => ({ playSnapHaptic: vi.fn() }));
 
 // Plain `vi.spyOn` can't intercept a cross-module call under Vite; wrap the
 // real `reorderGroupsAfterDrop` via `vi.mock` passthrough so the "remaps
@@ -81,6 +84,7 @@ describe('applyMergeResult', () => {
         // The z-order mock is module-scoped, so clear its call history or a
         // later test sees earlier tests' `reorderGroupsAfterDrop` calls.
         vi.mocked(reorderGroupsAfterDrop).mockClear();
+        vi.mocked(playSnapHaptic).mockClear();
     });
 
     afterEach(() => {
@@ -98,6 +102,15 @@ describe('applyMergeResult', () => {
             onCompleted,
         };
     }
+
+    it('plays the snap haptic once per merge', () => {
+        const state = makeTwoGroupState();
+        const survivor = state.groups[0];
+
+        applyMergeResult(state, { group: survivor, mergeCount: 1 }, [survivor.id], deps());
+
+        expect(playSnapHaptic).toHaveBeenCalledOnce();
+    });
 
     it('prunes absorbed groups from the selection', () => {
         const state = makeTwoGroupState();

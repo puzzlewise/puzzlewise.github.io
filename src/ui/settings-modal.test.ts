@@ -789,4 +789,34 @@ describe('createSettingsModal — analytics', () => {
 
         expect(trackedData('setting-changed')).toEqual([{ setting, from: false, to: true }]);
     });
+
+    describe('snap haptic', () => {
+        afterEach(() => {
+            delete (navigator as { vibrate?: unknown }).vibrate;
+            vi.unstubAllGlobals();
+        });
+
+        it('hides the toggle when the Vibration API is missing', () => {
+            createSettingsModal({ container });
+
+            expect(container.querySelector('[data-testid="snap-haptic-toggle"]')).toBeNull();
+        });
+
+        it('shows the toggle and sends setting-changed when supported', () => {
+            Object.defineProperty(navigator, 'vibrate', { value: vi.fn(() => true), configurable: true });
+            vi.stubGlobal('matchMedia', () => ({ matches: true }));
+            createSettingsModal({ container });
+            const checkbox = container.querySelector<HTMLInputElement>('[data-testid="snap-haptic-toggle"]')!;
+
+            expect(checkbox.checked).toBe(true);
+
+            checkbox.checked = false;
+            checkbox.dispatchEvent(new Event('change'));
+
+            expect(localStorage.getItem('puzzle-snap-haptic')).toBe('false');
+            expect(trackedData('setting-changed')).toEqual([
+                { setting: 'snap-haptic', from: true, to: false },
+            ]);
+        });
+    });
 });

@@ -9,6 +9,7 @@ import type { MergeResult } from '../game/group-merging.js';
 import { checkAndMarkWin } from '../game/index.js';
 import { reorderGroupsAfterDrop } from '../game/z-order.js';
 import { track } from '../analytics/index.js';
+import { playSnapHaptic } from '../ui/snap-haptic.js';
 import type { NewGameData } from '../analytics/index.js';
 import { buildPuzzleCompletedData } from './completed-payload.js';
 import { elapsedMsSince } from './game-clock.js';
@@ -59,6 +60,8 @@ export function applyMergeResult(
     if (focused !== null && !validIds.has(focused)) {
         rotationFocus.setFocus(result.group.id);
     }
+
+    playSnapHaptic();
 
     renderer.renderState(state);
     for (const selectedId of selectionManager.selectedGroupIds) {
