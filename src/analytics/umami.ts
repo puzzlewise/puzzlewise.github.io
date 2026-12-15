@@ -443,7 +443,12 @@ export interface SettingsModalClosedData {
 export type SettingChangedData =
     | { setting: 'snap-distance' | 'piece-outline' | 'outline-color'; from: string; to: string }
     | {
-        setting: 'offset-drag' | 'enclose-to-select' | 'outline-constant-width' | 'outline-inside';
+        setting:
+            | 'offset-drag'
+            | 'enclose-to-select'
+            | 'outline-constant-width'
+            | 'outline-inside'
+            | 'snap-haptic';
         from: boolean;
         to: boolean;
     };

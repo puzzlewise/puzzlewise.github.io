@@ -14,6 +14,11 @@ import {
     saveMarqueeContainPreference,
 } from './marquee-contain.js';
 import {
+    isSnapHapticSupported,
+    loadSnapHapticPreference,
+    saveSnapHapticPreference,
+} from './snap-haptic.js';
+import {
     PIECE_OUTLINE_PRESETS,
     loadPieceOutlinePreference,
     savePieceOutlinePreference,
@@ -60,6 +65,9 @@ function buildSettingsSection(): HTMLElement {
     section.appendChild(buildPieceOutlineSetting());
     section.appendChild(buildOffsetDragSetting());
     section.appendChild(buildMarqueeContainSetting());
+    if (isSnapHapticSupported()) {
+        section.appendChild(buildSnapHapticSetting());
+    }
 
     return section;
 }
@@ -254,6 +262,17 @@ function buildMarqueeContainSetting(): HTMLElement {
         setting: 'enclose-to-select',
         load: loadMarqueeContainPreference,
         save: saveMarqueeContainPreference,
+    });
+}
+
+function buildSnapHapticSetting(): HTMLElement {
+    return buildCheckboxSetting({
+        testid: 'snap-haptic-toggle',
+        label: 'Click on snap',
+        description: 'Haptic feedback when pieces snap together, on compatible devices.',
+        setting: 'snap-haptic',
+        load: loadSnapHapticPreference,
+        save: saveSnapHapticPreference,
     });
 }
 
