@@ -215,8 +215,7 @@ export async function startNewGame(
         // used — so only once generation succeeded, never for a failed or
         // canceled start. Fire-and-forget: a failure must never block the game.
         // The report goes to the proxy that served the photo, so Unsplash never
-        // hears about a photo from another source. An alternative-proxy photo
-        // with no known server is not reported at all.
+        // hears about a photo from another source.
         const reportTo = servedBy ?? (fromAlternativeProxy ? undefined : proxyBaseUrl);
         if (reportTo && downloadLocation) {
             triggerPhotoDownload(downloadLocation, reportTo).catch(() => {});
