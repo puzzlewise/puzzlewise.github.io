@@ -11,4 +11,13 @@ describe('withAutoFormat', () => {
         expect(withAutoFormat('https://images.unsplash.com/photo-abc'))
             .toBe('https://images.unsplash.com/photo-abc?auto=format');
     });
+
+    it('leaves other hosts alone', () => {
+        expect(withAutoFormat('https://upload.wikimedia.org/a.jpg')).toBe('https://upload.wikimedia.org/a.jpg');
+        expect(withAutoFormat('https://cdn.example/a.jpg?sig=abc')).toBe('https://cdn.example/a.jpg?sig=abc');
+    });
+
+    it('leaves an unparseable URL alone', () => {
+        expect(withAutoFormat('not a url')).toBe('not a url');
+    });
 });
