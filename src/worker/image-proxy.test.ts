@@ -7,6 +7,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import {
     ALLOWED_ORIGINS,
+    addCredits,
     handleRequest,
     resolveUpstream,
     type Env,
@@ -775,5 +776,58 @@ describe('handleRequest', () => {
 
         expect(response.status).toBe(500);
         expect(fetchFn).not.toHaveBeenCalled();
+    });
+});
+
+describe('addCredits', () => {
+    const photo = {
+        urls: {},
+        user: { name: 'Ada', links: { html: 'https://unsplash.com/@ada' } },
+        links: { html: 'https://unsplash.com/photos/x', download_location: DOWNLOAD_LOCATION },
+    };
+    const expected = [
+        { text: 'Photo by ' },
+        { text: 'Ada', href: 'https://unsplash.com/@ada?utm_source=puzzle&utm_medium=referral', role: 'photographer' },
+        { text: ' on ' },
+        { text: 'Unsplash', href: 'https://unsplash.com/photos/x?utm_source=puzzle&utm_medium=referral', role: 'photo' },
+    ];
+
+    it.each([
+        ['/random single', '/random', photo, (o: any) => o.credit],
+        ['/random array', '/random', [photo], (o: any) => o[0].credit],
+        ['/search', '/search', { total: 1, total_pages: 1, results: [photo] }, (o: any) => o.results[0].credit],
+        ['/photos', '/photos', [photo], (o: any) => o[0].credit],
+        ['/topics/<slug>/photos', '/topics/nature/photos', [photo], (o: any) => o[0].credit],
+    ])('adds credit on %s', (_, path, body, pick) => {
+        const out = JSON.parse(addCredits(path, JSON.stringify(body)));
+        expect(pick(out)).toEqual(expected);
+    });
+
+    it('leaves the raw profile and photo links untouched', () => {
+        const out = JSON.parse(addCredits('/photos', JSON.stringify([photo])));
+        expect(out[0].user.links.html).toBe('https://unsplash.com/@ada');
+        expect(out[0].links.html).toBe('https://unsplash.com/photos/x');
+    });
+
+    it.each([
+        ['topic list', '/topics', JSON.stringify([{ slug: 'nature', user: photo.user, links: photo.links }])],
+        ['download', '/download', JSON.stringify({ url: 'x' })],
+        ['non-JSON', '/photos', '<html>oops</html>'],
+        ['JSON null', '/photos', 'null'],
+        ['photo missing user', '/photos', JSON.stringify([{ links: { html: 'h' } }])],
+        ['search without results', '/search', JSON.stringify({ total: 0 })],
+    ])('passes %s through unchanged', (_, path, body) => {
+        expect(addCredits(path, body)).toBe(body);
+    });
+
+    it('does not touch an error body', async () => {
+        const body = JSON.stringify([photo]);
+        const response = await handleRequest(get('/photos'), ENV, stubFetch(new Response(body, { status: 403 })));
+        expect(await response.text()).toBe(body);
+    });
+
+    it('adds credits to a 200 photo response', async () => {
+        const response = await handleRequest(get('/photos'), ENV, stubFetch(new Response(JSON.stringify([photo]), { status: 200 })));
+        expect((await response.json())[0].credit).toEqual(expected);
     });
 });

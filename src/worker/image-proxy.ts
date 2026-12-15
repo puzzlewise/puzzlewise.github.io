@@ -254,6 +254,80 @@ export function resolveUpstream(url: URL): Resolution {
 }
 
 /**
+ * Must equal the client's `withReferral` suffix: the client derives the stored
+ * photographer/photo URLs from these hrefs, and a share link omits the credit
+ * only when it matches the client-built Unsplash fallback exactly.
+ */
+const REFERRAL = '?utm_source=puzzle&utm_medium=referral';
+
+interface CreditSegment {
+    text: string;
+    href?: string;
+    role?: 'photographer' | 'photo';
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+    return typeof value === 'object' && value !== null;
+}
+
+function creditFor(photo: unknown): CreditSegment[] | undefined {
+    if (!isRecord(photo) || !isRecord(photo.user) || !isRecord(photo.user.links) || !isRecord(photo.links)) {
+        return undefined;
+    }
+    const name = photo.user.name;
+    const profile = photo.user.links.html;
+    const page = photo.links.html;
+    if (typeof name !== 'string' || typeof profile !== 'string' || typeof page !== 'string') {
+        return undefined;
+    }
+    return [
+        { text: 'Photo by ' },
+        { text: name, href: `${profile}${REFERRAL}`, role: 'photographer' },
+        { text: ' on ' },
+        { text: 'Unsplash', href: `${page}${REFERRAL}`, role: 'photo' },
+    ];
+}
+
+function isPhotoRoute(pathname: string): boolean {
+    return pathname === '/random'
+        || pathname === '/search'
+        || pathname === '/photos'
+        || TOPIC_PHOTOS_PATH.test(pathname);
+}
+
+/**
+ * The proxy, not the client, owns how its photos are credited. Only adds a
+ * field, so precached older clients (which ignore it) keep working. The raw
+ * `user.links.html`/`links.html` stay untouched because older clients append
+ * the referral to them themselves.
+ */
+export function addCredits(pathname: string, body: string): string {
+    if (!isPhotoRoute(pathname)) return body;
+
+    let data: unknown;
+    try {
+        data = JSON.parse(body);
+    } catch {
+        return body;
+    }
+
+    const photos: unknown[] = pathname === '/search'
+        ? (isRecord(data) && Array.isArray(data.results) ? data.results : [])
+        : Array.isArray(data) ? data : [data];
+
+    let changed = false;
+    for (const photo of photos) {
+        const credit = creditFor(photo);
+        if (credit !== undefined && isRecord(photo)) {
+            photo.credit = credit;
+            changed = true;
+        }
+    }
+
+    return changed ? JSON.stringify(data) : body;
+}
+
+/**
  * Upstream status codes pass through unchanged — a 403 reaches the client as a
  * 403, which makes the #533 rate-limit telemetry work without touching this
  * Worker again.
@@ -330,6 +404,10 @@ export async function handleRequest(
         if (value !== null) {
             headers[name] = value;
         }
+    }
+
+    if (upstream.ok) {
+        body = addCredits(new URL(request.url).pathname, body);
     }
 
     return new Response(
