@@ -6,6 +6,7 @@ export {
     buildShareUrl,
     parseLocationHash,
     gameStateToPayload,
+    decodeShareCredit,
     hasShareableProgress,
     isCutStyle,
     shareCfToComposableConfig,
