@@ -367,6 +367,11 @@ describe('deserializeState', () => {
                 photographerName: 'Jane Doe',
                 photographerUrl: 'https://unsplash.com/@jane',
                 photoUrl: 'https://unsplash.com/photos/xyz',
+                credit: [
+                    { text: 'Photo: ' },
+                    { text: 'Jane Doe', href: 'https://e.org/jane', role: 'photographer' },
+                    { text: ', CC BY 4.0', href: 'https://creativecommons.org/licenses/by/4.0/' },
+                ],
             },
         });
 

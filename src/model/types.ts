@@ -100,11 +100,22 @@ export interface PieceGroup {
     rotation: number;
 }
 
+export type CreditRole = 'photographer' | 'photo';
+
+export interface CreditSegment {
+    text: string;
+    href?: string;
+    /** Which analytics link a click on this segment counts as. */
+    role?: CreditRole;
+}
+
 export interface ImageAttribution {
     photographerName: string;
     photographerUrl: string;
     /** Link to the original photo page. */
     photoUrl: string;
+    /** Proxy-supplied credit line; absent means the Unsplash fallback. */
+    credit?: CreditSegment[];
 }
 
 export interface GridSize {
