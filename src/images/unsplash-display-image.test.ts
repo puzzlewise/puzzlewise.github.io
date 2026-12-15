@@ -35,4 +35,17 @@ describe('toDisplayImage', () => {
     it('carries the alternative-proxy tag', () => {
         expect(toDisplayImage({ ...makeResult(), fromAlternativeProxy: true }).fromAlternativeProxy).toBe(true);
     });
+
+    it('carries the credit and the serving proxy', () => {
+        const credit = [{ text: 'Photo: Bo' }];
+        const display = toDisplayImage({ ...makeResult(), credit, servedBy: 'https://alt.example' });
+        expect(display.attribution.credit).toEqual(credit);
+        expect(display.servedBy).toBe('https://alt.example');
+    });
+
+    it('adds no credit or servedBy key when absent', () => {
+        const display = toDisplayImage(makeResult());
+        expect('credit' in display.attribution).toBe(false);
+        expect('servedBy' in display).toBe(false);
+    });
 });

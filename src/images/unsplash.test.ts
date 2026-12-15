@@ -14,7 +14,9 @@ import {
 } from './unsplash.js';
 import { getPageCount, setPageCount } from './page-count-cache.js';
 import { isBlockedPhotographerUrl } from './blocked-photographers.js';
-import { resolveUpstream } from '../worker/image-proxy.js';
+import { addCredits, resolveUpstream } from '../worker/image-proxy.js';
+import { creditsEqual, fallbackCredit } from './credit.js';
+import { diagnostics } from '../diagnostics.js';
 
 const PROXY = 'https://proxy.example';
 const REGULAR = { baseUrl: PROXY, alternative: false };
@@ -43,6 +45,53 @@ function makeUnsplashResponse() {
         alt_description: 'a mountain lake at dawn',
     };
 }
+
+describe('parseUnsplashResponse with a proxy credit', () => {
+    it('takes the photographer and photo URLs from the credit', () => {
+        const r = parseUnsplashResponse({ ...makeUnsplashResponse(), credit: [
+            { text: 'X', href: 'https://e.org/p', role: 'photographer' },
+            { text: 'Y', href: 'https://e.org/ph', role: 'photo' },
+        ] });
+        expect(r.photographerUrl).toBe('https://e.org/p');
+        expect(r.photoUrl).toBe('https://e.org/ph');
+        expect(r.credit).toHaveLength(2);
+    });
+
+    it('uses raw URLs without referral when the credit lacks role links', () => {
+        const raw = makeUnsplashResponse();
+        const r = parseUnsplashResponse({ ...raw, credit: [{ text: 'Photo: Bo' }] });
+        expect(r.photographerUrl).toBe(raw.user.links.html);
+        expect(r.photoUrl).toBe(raw.links.html);
+    });
+
+    it('ignores an invalid credit and keeps the referral rule', () => {
+        const raw = makeUnsplashResponse();
+        const r = parseUnsplashResponse({ ...raw, credit: [{ text: 'a', href: 'javascript:x' }] });
+        expect(r.credit).toBeUndefined();
+        expect(r.photographerUrl).toBe(`${raw.user.links.html}?utm_source=puzzle&utm_medium=referral`);
+    });
+
+    it('warns when a proxy-sent credit is rejected, and only then', () => {
+        const warn = vi.spyOn(diagnostics, 'warn').mockImplementation(() => {});
+        parseUnsplashResponse(makeUnsplashResponse());
+        parseUnsplashResponse({ ...makeUnsplashResponse(), credit: [{ text: 'ok' }] });
+        expect(warn).not.toHaveBeenCalled();
+
+        parseUnsplashResponse({ ...makeUnsplashResponse(), credit: [{ text: 'a', href: 'javascript:x' }] });
+        expect(warn).toHaveBeenCalledOnce();
+        warn.mockRestore();
+    });
+
+    it('parses a Worker-credited photo to the same URLs as before and an equal fallback', () => {
+        const raw = makeUnsplashResponse();
+        const [withCredit] = JSON.parse(addCredits('/photos', JSON.stringify([raw])));
+        const before = parseUnsplashResponse(raw);
+        const after = parseUnsplashResponse(withCredit);
+        expect(after.photographerUrl).toBe(before.photographerUrl);
+        expect(after.photoUrl).toBe(before.photoUrl);
+        expect(creditsEqual(after.credit!, fallbackCredit(after))).toBe(true);
+    });
+});
 
 describe('parseUnsplashResponse', () => {
     it('requests the regular image in a negotiated format', () => {
@@ -462,6 +511,14 @@ describe('fetchRandomPhotos', () => {
         expect(Array.isArray(result) && result[0].photoUrl).not.toContain('utm_');
     });
 
+    it('tags every photo with the proxy that served it', async () => {
+        const alt = await fetchRandomPhotos(ALT, 2, respond(200, searchBody(30, 5)), 'cats', 'landscape', CTX, { random: () => 0.5 });
+        const regular = await fetchRandomPhotos(REGULAR, 2, respond(200, searchBody(30, 5)), 'cats', 'landscape', CTX, { random: () => 0.5 });
+
+        expect(Array.isArray(alt) && alt.map((p) => p.servedBy)).toEqual([ALT.baseUrl, ALT.baseUrl]);
+        expect(Array.isArray(regular) && regular.map((p) => p.servedBy)).toEqual([PROXY, PROXY]);
+    });
+
     it('tags every photo from an alternative proxy, and none from the regular one', async () => {
         const alt = await fetchRandomPhotos(ALT, 2, respond(200, searchBody(30, 5)), 'cats', 'landscape', CTX, { random: () => 0.5 });
         const regular = await fetchRandomPhotos(REGULAR, 2, respond(200, searchBody(30, 5)), 'cats', 'landscape', CTX, { random: () => 0.5 });
@@ -553,6 +610,16 @@ describe('fetchRandomPhotos', () => {
 
     it("returns 'blocked' when every photo on the page is by a blocked photographer", async () => {
         const fetchFn = respond(200, searchBody(3, 2, { blocked: 3 }));
+
+        expect(await fetchRandomPhotos(REGULAR, 1, fetchFn, 'q', 'landscape', CTX)).toBe('blocked');
+    });
+
+    it('blocks by the API profile URL even when the credit links the photographer elsewhere', async () => {
+        const blocked = {
+            ...photo(0, true),
+            credit: [{ text: 'Photo by ' }, { text: 'X', href: 'https://elsewhere.example/x', role: 'photographer' }],
+        };
+        const fetchFn = respond(200, { total: 3, total_pages: 1, results: [blocked, blocked, blocked] });
 
         expect(await fetchRandomPhotos(REGULAR, 1, fetchFn, 'q', 'landscape', CTX)).toBe('blocked');
     });

@@ -780,6 +780,7 @@ describe('handleRequest', () => {
 });
 
 describe('addCredits', () => {
+    interface Credited { credit?: unknown }
     const photo = {
         urls: {},
         user: { name: 'Ada', links: { html: 'https://unsplash.com/@ada' } },
@@ -793,11 +794,11 @@ describe('addCredits', () => {
     ];
 
     it.each([
-        ['/random single', '/random', photo, (o: any) => o.credit],
-        ['/random array', '/random', [photo], (o: any) => o[0].credit],
-        ['/search', '/search', { total: 1, total_pages: 1, results: [photo] }, (o: any) => o.results[0].credit],
-        ['/photos', '/photos', [photo], (o: any) => o[0].credit],
-        ['/topics/<slug>/photos', '/topics/nature/photos', [photo], (o: any) => o[0].credit],
+        ['/random single', '/random', photo, (o: unknown) => (o as Credited).credit],
+        ['/random array', '/random', [photo], (o: unknown) => (o as Credited[])[0].credit],
+        ['/search', '/search', { total: 1, total_pages: 1, results: [photo] }, (o: unknown) => (o as { results: Credited[] }).results[0].credit],
+        ['/photos', '/photos', [photo], (o: unknown) => (o as Credited[])[0].credit],
+        ['/topics/<slug>/photos', '/topics/nature/photos', [photo], (o: unknown) => (o as Credited[])[0].credit],
     ])('adds credit on %s', (_, path, body, pick) => {
         const out = JSON.parse(addCredits(path, JSON.stringify(body)));
         expect(pick(out)).toEqual(expected);
