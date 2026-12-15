@@ -10,6 +10,7 @@ import { legacyDisableTabsToTabGenerator } from '../game/composable-config.js';
 import { CURRENT_TRACE_SET_VERSION, normalizeTraceSetVersion } from '../puzzle/composable/traces/trace-set-version.js';
 import { PUZZLE_SIZE_OPTIONS } from '../game/puzzle-sizes.js';
 import { isSafeHttpUrl, isSafeImageUrl } from './safe-url.js';
+import { creditsEqual, fallbackCredit, normalizeCredit, type CreditSegment } from '../images/credit.js';
 
 export interface SharePayload {
     /** Schema version; bumped on breaking changes. */
@@ -19,7 +20,7 @@ export interface SharePayload {
     /** Image size [width, height]. */
     is: [number, number];
     /** Attribution. */
-    a?: { n: string; u: string; p: string };
+    a?: { n: string; u: string; p: string; c?: unknown };
     /** Grid size [cols, rows]. */
     g: [number, number];
     /** Cut style. */
@@ -594,6 +595,39 @@ export function applyStyleConfigs(payload: SharePayload, source: StyleConfigSour
     }
 }
 
+/** Compact keys: `t` text, `h` href, `r` role (`g` photographer, `o` photo). */
+export interface ShareCreditSegment {
+    t: string;
+    h?: string;
+    r?: 'g' | 'o';
+}
+
+const ROLE_TO_SHARE = { photographer: 'g', photo: 'o' } as const;
+
+export function encodeShareCredit(credit: readonly CreditSegment[]): ShareCreditSegment[] {
+    return credit.map((s) => {
+        const out: ShareCreditSegment = { t: s.text };
+        if (s.href !== undefined) out.h = s.href;
+        if (s.role !== undefined) out.r = ROLE_TO_SHARE[s.role];
+        return out;
+    });
+}
+
+/**
+ * An invalid `c` yields `undefined` rather than refusing the link: the credit
+ * then falls back to the Unsplash line built from `n`/`u`/`p`.
+ */
+export function decodeShareCredit(c: unknown): CreditSegment[] | undefined {
+    if (!Array.isArray(c)) return undefined;
+    const segments: unknown[] = c.map((item: unknown) => {
+        if (typeof item !== 'object' || item === null) return item;
+        const { t, h, r } = item as Record<string, unknown>;
+        const role = r === 'g' ? 'photographer' : r === 'o' ? 'photo' : r;
+        return { text: t, href: h, role };
+    });
+    return normalizeCredit(segments);
+}
+
 export function gameStateToPayload(
     state: GameState,
     options: EncodeOptions,
@@ -621,6 +655,10 @@ export function gameStateToPayload(
             u: state.attribution.photographerUrl,
             p: state.attribution.photoUrl,
         };
+        const credit = normalizeCredit(state.attribution.credit);
+        if (credit !== undefined && !creditsEqual(credit, fallbackCredit(state.attribution))) {
+            payload.a.c = encodeShareCredit(credit);
+        }
     }
 
     applyStyleConfigs(payload, state);

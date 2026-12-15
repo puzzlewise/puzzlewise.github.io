@@ -8,8 +8,10 @@ import {
     hasShareableProgress,
     shareCfToComposableConfig,
     applyStyleConfigs,
+    decodeShareCredit,
     type SharePayload,
 } from './share-link.js';
+import { fallbackCredit, type CreditSegment } from '../images/credit.js';
 import type { GameState } from '../model/types.js';
 import type { CutStyle } from '../game/cut-styles.js';
 import { makeGameState } from '../test-helpers/fixtures.js';
@@ -1949,5 +1951,52 @@ describe('share-link limits match what the app can write (#759)', () => {
                 }
             });
         }
+    });
+});
+
+describe('share-link codec — image credit', () => {
+    const attr = {
+        photographerName: 'Ada',
+        photographerUrl: 'https://unsplash.com/@ada?utm_source=puzzle&utm_medium=referral',
+        photoUrl: 'https://unsplash.com/photos/x?utm_source=puzzle&utm_medium=referral',
+    };
+    const base: SharePayload = {
+        v: 1, i: 'https://images.unsplash.com/photo-1?w=1080', is: [1080, 720], g: [4, 3], c: 'classic', s: 1, r: 'none',
+    };
+
+    it('omits c when the credit equals the Unsplash fallback (byte-identical link)', () => {
+        const plain = gameStateToPayload(buildState({ attribution: { ...attr } }), { includeProgress: false });
+        const credited = gameStateToPayload(
+            buildState({ attribution: { ...attr, credit: fallbackCredit(attr) } }),
+            { includeProgress: false },
+        );
+        expect(credited.a).toEqual(plain.a);
+        expect(encodePayload(credited)).toBe(encodePayload(plain));
+    });
+
+    it('round-trips a non-default credit', () => {
+        const credit: CreditSegment[] = [
+            { text: 'Photo by ' },
+            { text: 'Bo', href: 'https://e.org/bo', role: 'photographer' },
+            { text: ' on Pexels' },
+            { text: 'page', href: 'https://e.org/p', role: 'photo' },
+        ];
+        const payload = gameStateToPayload(buildState({ attribution: { ...attr, credit } }), { includeProgress: false });
+        expect(decodeShareCredit(decodePayload(encodePayload(payload))!.a!.c)).toEqual(credit);
+    });
+
+    it.each([
+        ['not an array', 'x'],
+        ['unsafe href', [{ t: 'a', h: 'javascript:alert(1)' }]],
+        ['too many', Array.from({ length: 50 }, () => ({ t: 'a' }))],
+        ['bad role', [{ t: 'a', r: 'z' }]],
+        ['null entry', [null]],
+    ])('a link with a bad c (%s) still decodes, without a credit', (_, c) => {
+        const decoded = decodePayload(encodePayload({
+            ...base,
+            a: { n: 'x', u: 'https://u.example', p: 'https://p.example', c },
+        }));
+        expect(decoded).not.toBeNull();
+        expect(decodeShareCredit(decoded!.a!.c)).toBeUndefined();
     });
 });

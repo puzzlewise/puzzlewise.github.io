@@ -201,6 +201,20 @@ describe('loadSharedPuzzle', () => {
         });
     });
 
+    it('applies a credit the link carried', async () => {
+        await loadSharedPuzzle(payload({
+            a: {
+                n: 'Bo', u: 'https://e.org/bo', p: 'https://e.org/p',
+                c: [{ t: 'Photo: ' }, { t: 'Bo', h: 'https://e.org/bo', r: 'g' }],
+            },
+        }), undefined, deps);
+
+        expect(install.mock.calls[0][0].attribution?.credit).toEqual([
+            { text: 'Photo: ' },
+            { text: 'Bo', href: 'https://e.org/bo', role: 'photographer' },
+        ]);
+    });
+
     it('toasts when progress in the link could not be applied', async () => {
         // A single-id merge entry is structurally invalid (a merge needs ≥2
         // pieces), so `applyProgress` rejects it regardless of geometry.

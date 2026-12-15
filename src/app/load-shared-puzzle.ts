@@ -14,7 +14,7 @@
  */
 
 import type { GameState } from '../model/types.js';
-import type { SharePayload } from '../sharing/index.js';
+import { decodeShareCredit, type SharePayload } from '../sharing/index.js';
 import { isDataUrl } from '../sharing/safe-url.js';
 import { showLoadingOverlay, hideLoadingOverlay, yieldForPaint, showToast } from '../ui/index.js';
 import { createNewGameAsync, GenerationCanceledError } from '../game/index.js';
@@ -114,6 +114,8 @@ export async function loadSharedPuzzle(
                 photographerUrl: payload.a.u,
                 photoUrl: payload.a.p,
             };
+            const credit = decodeShareCredit(payload.a.c);
+            if (credit !== undefined) state.attribution.credit = credit;
         }
 
         if (payload.pr) {
