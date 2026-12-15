@@ -140,3 +140,49 @@ describe('createAttributionElement link taps', () => {
         expect(event.defaultPrevented).toBe(false);
     });
 });
+
+describe('createAttributionElement with a proxy-supplied credit', () => {
+    it('renders the credit verbatim', () => {
+        const el = createAttributionElement({ ...testAttribution, credit: [
+            { text: 'Photo by ' },
+            { text: 'Bo', href: 'https://commons.wikimedia.org/wiki/User:Bo', role: 'photographer' },
+            { text: ', ' },
+            { text: 'CC BY-SA 4.0', href: 'https://creativecommons.org/licenses/by-sa/4.0/' },
+            { text: ', via Wikimedia Commons' },
+        ] });
+        expect(el.textContent).toBe('Photo by Bo, CC BY-SA 4.0, via Wikimedia Commons');
+        const links = el.querySelectorAll('a');
+        expect(links).toHaveLength(2);
+        expect(links[1].getAttribute('href')).toBe('https://creativecommons.org/licenses/by-sa/4.0/');
+        expect(links[1].target).toBe('_blank');
+        expect(links[1].rel).toBe('noopener noreferrer');
+    });
+
+    it('reports clicks only for segments with a role', () => {
+        const onLinkOpen = vi.fn();
+        const el = createAttributionElement({ ...testAttribution, credit: [
+            { text: 'Bo', href: 'https://e.org/bo', role: 'photographer' },
+            { text: 'license', href: 'https://e.org/l' },
+        ] }, onLinkOpen);
+        const [a, b] = el.querySelectorAll('a');
+        a.click();
+        b.click();
+        expect(onLinkOpen.mock.calls).toEqual([['photographer']]);
+    });
+
+    it('renders markup in credit text as text', () => {
+        const el = createAttributionElement({ ...testAttribution, credit: [{ text: '<img src=x onerror=alert(1)>' }] });
+        expect(el.querySelector('img')).toBeNull();
+        expect(el.textContent).toBe('<img src=x onerror=alert(1)>');
+    });
+
+    it('falls back to the Unsplash line for an invalid credit', () => {
+        const el = createAttributionElement({ ...testAttribution, credit: [{ text: 'x', href: 'javascript:alert(1)' }] });
+        expect(el.textContent).toBe('Photo by Jane Doe on Unsplash');
+    });
+
+    it('formatAttributionText joins the credit text', () => {
+        expect(formatAttributionText({ ...testAttribution, credit: [{ text: 'Photo: Bo / Pexels' }] }))
+            .toBe('Photo: Bo / Pexels');
+    });
+});
