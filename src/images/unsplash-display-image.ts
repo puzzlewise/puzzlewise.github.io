@@ -6,20 +6,18 @@
  */
 
 import type { PageDraw, UnsplashImageResult } from './unsplash.js';
+import type { ImageAttribution } from '../model/types.js';
 
 export interface DisplayImage {
     imageUrl: string;
     imageSize: { width: number; height: number };
-    attribution: {
-        photographerName: string;
-        photographerUrl: string;
-        photoUrl: string;
-    };
+    attribution: ImageAttribution;
     /** Unsplash download-reporting endpoint, triggered when the game starts. */
     downloadLocation: string;
     /** Set only on fresh page draws, never on stash or pool images. */
     pageDraw?: PageDraw;
     fromAlternativeProxy?: true;
+    servedBy?: string;
 }
 
 /**
@@ -65,5 +63,7 @@ export function toDisplayImage(result: UnsplashImageResult): DisplayImage {
         downloadLocation: result.downloadLocation,
     };
     if (result.fromAlternativeProxy) image.fromAlternativeProxy = true;
+    if (result.credit !== undefined) image.attribution.credit = result.credit;
+    if (result.servedBy !== undefined) image.servedBy = result.servedBy;
     return image;
 }

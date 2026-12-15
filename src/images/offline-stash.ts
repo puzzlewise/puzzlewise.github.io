@@ -257,8 +257,9 @@ export async function downloadOfflineImages(
                 }
                 triggerPhotoDownload(result.downloadLocation, proxyBaseUrl, fetchFn)
                     .catch(() => {});
+                const { servedBy: _servedBy, ...display } = toDisplayImage(result);
                 const entry: StashedImage = {
-                    ...toDisplayImage(result),
+                    ...display,
                     thumbUrl: result.thumbUrl,
                     orientation,
                 };

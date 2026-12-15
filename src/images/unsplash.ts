@@ -24,6 +24,7 @@ import {
 } from './photo-source.js';
 import { shuffled } from './shuffled.js';
 import { withAutoFormat } from './unsplash-auto-format.js';
+import { normalizeCredit, type CreditRole, type CreditSegment } from './credit.js';
 import type { Orientation } from '../model/types.js';
 
 /** Proxy route that forwards a photo's `download_location`. */
@@ -51,6 +52,8 @@ export interface UnsplashPhoto {
     };
     /** Alt text; null when the photographer set none. */
     alt_description?: string | null;
+    /** Proxy-supplied credit line, validated by `normalizeCredit`. */
+    credit?: unknown;
 }
 
 /**
@@ -78,6 +81,9 @@ export interface UnsplashImageResult {
     description?: string;
     pageDraw?: PageDraw;
     fromAlternativeProxy?: true;
+    credit?: CreditSegment[];
+    /** Base URL of the proxy that served the photo. In memory only: never persisted or sent to analytics. */
+    servedBy?: string;
 }
 
 export function parseUnsplashResponse(
@@ -90,20 +96,32 @@ export function parseUnsplashResponse(
 
     // "regular" (1080px) balances quality and load time.
     const imageUrl = withAutoFormat(data.urls.regular);
+    const credit = normalizeCredit(data.credit);
+    if (credit === undefined && data.credit !== undefined) {
+        diagnostics.warn('Ignoring an invalid credit from the image proxy:', data.credit);
+    }
+    const linkFor = (role: CreditRole, raw: string): string => {
+        if (credit !== undefined) {
+            return credit.find((s) => s.role === role && s.href !== undefined)?.href ?? raw;
+        }
+        return referralParams ? withReferral(raw) : raw;
+    };
 
-    return {
+    const result: UnsplashImageResult = {
         imageUrl,
         width: data.width,
         height: data.height,
         photographerName: data.user.name,
-        photographerUrl: referralParams ? withReferral(data.user.links.html) : data.user.links.html,
-        photoUrl: referralParams ? withReferral(data.links.html) : data.links.html,
+        photographerUrl: linkFor('photographer', data.user.links.html),
+        photoUrl: linkFor('photo', data.links.html),
         thumbUrl: withAutoFormat(data.urls.small),
         downloadLocation: data.links.download_location,
         description: typeof data.alt_description === 'string' && data.alt_description.length > 0
             ? data.alt_description
             : undefined,
     };
+    if (credit !== undefined) result.credit = credit;
+    return result;
 }
 
 function withReferral(url: string): string {
@@ -300,7 +318,7 @@ export async function fetchRandomPhotos(
 
     const parsed = result.photos.flatMap((photo) => {
         try {
-            return [parseUnsplashResponse(photo, { referralParams: !alternativeProxy })];
+            return [{ photo: parseUnsplashResponse(photo, { referralParams: !alternativeProxy }), raw: photo as UnsplashPhoto }];
         } catch {
             return [];
         }
@@ -308,13 +326,19 @@ export async function fetchRandomPhotos(
     if (result.photos.length > 0 && parsed.length === 0) {
         throw new Error('Invalid Unsplash API response');
     }
-    const usable = parsed.filter((photo) => !isBlockedPhotographerUrl(photo.photographerUrl));
+    // The raw profile URL, not `photographerUrl`: with a credit present the
+    // latter is whatever link the proxy chose.
+    const usable = parsed
+        .filter(({ raw }) => !isBlockedPhotographerUrl(raw.user.links.html))
+        .map(({ photo }) => photo);
     if (parsed.length > 0 && usable.length === 0) return 'blocked';
 
     const pageDraw = drawFor(servedPage);
     return shuffled(usable, random)
         .slice(0, count)
-        .map((photo) => (alternativeProxy ? { ...photo, pageDraw, fromAlternativeProxy: true } : { ...photo, pageDraw }));
+        .map((photo) => (alternativeProxy
+            ? { ...photo, pageDraw, servedBy: proxy.baseUrl, fromAlternativeProxy: true }
+            : { ...photo, pageDraw, servedBy: proxy.baseUrl }));
 }
 
 /**
