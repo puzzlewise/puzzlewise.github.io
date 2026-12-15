@@ -52,7 +52,6 @@ export interface UnsplashPhoto {
     };
     /** Alt text; null when the photographer set none. */
     alt_description?: string | null;
-    /** Proxy-supplied credit line, validated by `normalizeCredit`. */
     credit?: unknown;
 }
 
