@@ -1214,13 +1214,9 @@ export interface PieceCountMismatchData {
      *   topology pipeline.
      * - legacy `classic` (no `classicConfig`) — runs `generateProceduralPuzzle`
      *   and produces no topology result to check.
-     * - `composable` with `baseCutGenerator: 'triangular'` — same exemption as
-     *   Triangles.
-     * - `composable` with `baseCutGenerator: 'venn'` — the other registered
-     *   base cut that declares no expected count (`generator.test.ts` pins
-     *   both). Reachable from `__startVennPuzzle` (`dev-hooks.ts`, so
-     *   `source: 'dev'`) and from a share link, since the decoder's
-     *   `isValidComposableCf` accepts any registered base-cut id.
+     * - `composable` on any base cut but `'sine'` — no other registered base
+     *   cut declares an expected count. Such games reach production through
+     *   share links: the decoder accepts any registered base-cut id.
      */
     baseCut: string;
     /** Faces the base cut intended to produce. Pre-strip, generation-grid. */

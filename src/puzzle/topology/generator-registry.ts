@@ -3,6 +3,7 @@ import { sineCutGenerator } from './sine-cut-generator.js';
 import { classicTabGenerator } from './classic-tab-generator.js';
 import { vennCutGenerator } from './venn-cut-generator.js';
 import { triangularCutGenerator } from './triangular-cut-generator.js';
+import { ripplesCutGenerator } from './ripples-cut-generator.js';
 import { noneTabGenerator } from './none-tab-generator.js';
 import { tracedTabGeneratorStub } from './traced-tab-loader.js';
 
@@ -42,6 +43,7 @@ registerTabGenerator(classicTabGenerator);
 
 registerBaseCutGenerator(vennCutGenerator);
 registerBaseCutGenerator(triangularCutGenerator);
+registerBaseCutGenerator(ripplesCutGenerator);
 registerTabGenerator(noneTabGenerator);
 // Traced tabs register as a stub that throws until
 // preloadTracedTabGenerator() is awaited. See traced-tab-loader.ts.
