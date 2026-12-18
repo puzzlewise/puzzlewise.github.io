@@ -15,9 +15,10 @@ import {
     type NewGameImageChoice,
 } from './image-picker.js';
 import type { CandidateFetchResult, CandidateImage } from '../images/index.js';
+import { RIPPLES_DEFAULTS, RIPPLES_LIMITS } from '../puzzle/topology/ripples-config.js';
 
 export interface ComposableSliderConfig {
-    baseCut: 'sine' | 'triangular';
+    baseCut: 'sine' | 'triangular' | 'ripples';
     horizontalAmplitude: number;
     horizontalFrequency: number;
     verticalAmplitude: number;
@@ -26,6 +27,10 @@ export interface ComposableSliderConfig {
     borderless: boolean;
     jitter: number;
     smooth: boolean;
+    ripplesCenters: number;
+    ripplesSpacing: number;
+    ripplesProportion: number;
+    ripplesSeam: number;
 }
 
 export const SINE_AMPLITUDE_MAX = 0.5;
@@ -404,22 +409,29 @@ function buildComposableSlidersSection(args: {
     const triangularControls = document.createElement('div');
     triangularControls.dataset.testid = 'composable-triangular-controls';
 
+    const ripplesControls = document.createElement('div');
+    ripplesControls.dataset.testid = 'composable-ripples-controls';
+
     // Created up front so the visibility helper can toggle it; appended below in DOM order.
     const borderlessWrap = document.createElement('div');
 
-    const applyBaseCutVisibility = (baseCut: 'sine' | 'triangular'): void => {
-        const tri = baseCut === 'triangular';
-        sineControls.style.display = tri ? 'none' : 'block';
-        triangularControls.style.display = tri ? 'block' : 'none';
-        borderlessWrap.style.display = tri ? 'none' : 'block';
+    const applyBaseCutVisibility = (baseCut: ComposableSliderConfig['baseCut']): void => {
+        const show = (element: HTMLElement, visible: boolean) => {
+            element.style.display = visible ? 'block' : 'none';
+        };
+        show(sineControls, baseCut === 'sine');
+        show(triangularControls, baseCut === 'triangular');
+        show(ripplesControls, baseCut === 'ripples');
+        show(borderlessWrap, baseCut === 'sine');
     };
 
-    const baseCutRow = appendSegmentedRow<'sine' | 'triangular'>(
+    const baseCutRow = appendSegmentedRow<ComposableSliderConfig['baseCut']>(
         section,
         'Base cut',
         [
             { value: 'sine', label: 'Sine' },
             { value: 'triangular', label: 'Triangular' },
+            { value: 'ripples', label: 'Ripples' },
         ],
         args.saved?.baseCut ?? 'sine',
         (value) => applyBaseCutVisibility(value),
@@ -508,6 +520,40 @@ function buildComposableSlidersSection(args: {
 
     section.appendChild(triangularControls);
 
+    const ripplesCentersRow = appendSegmentedRow<'1' | '2' | '3'>(
+        ripplesControls,
+        'Centres',
+        [
+            { value: '1', label: '1' },
+            { value: '2', label: '2' },
+            { value: '3', label: '3' },
+        ],
+        String(args.saved?.ripplesCenters ?? RIPPLES_DEFAULTS.centers) as '1' | '2' | '3',
+    );
+    const ripplesSpacingInput = appendRangeRow(ripplesControls, {
+        label: 'Centre spacing',
+        testId: 'composable-ripples-spacing',
+        ...RIPPLES_LIMITS.spacing,
+        step: 2,
+        value: args.saved?.ripplesSpacing ?? RIPPLES_DEFAULTS.spacing,
+    });
+    const ripplesProportionInput = appendRangeRow(ripplesControls, {
+        label: 'Piece proportion',
+        testId: 'composable-ripples-proportion',
+        ...RIPPLES_LIMITS.proportion,
+        step: 0.125,
+        value: args.saved?.ripplesProportion ?? RIPPLES_DEFAULTS.proportion,
+    });
+    const ripplesSeamInput = appendRangeRow(ripplesControls, {
+        label: 'Seam piece size',
+        testId: 'composable-ripples-seam',
+        ...RIPPLES_LIMITS.seam,
+        step: 0.1,
+        value: args.saved?.ripplesSeam ?? RIPPLES_DEFAULTS.seam,
+    });
+
+    section.appendChild(ripplesControls);
+
     // Traced has no gate of its own — it inherits Composable's visibility via
     // `getVisibleCutStyleOptions()`, so promoting Composable ships Traced too.
     const tabGeneratorRow = appendSegmentedRow<'classic' | 'traced' | 'none'>(
@@ -521,7 +567,6 @@ function buildComposableSlidersSection(args: {
         args.saved?.tabGenerator ?? 'classic',
     );
 
-    // Hidden for triangular cut since borderless doesn't apply there.
     section.appendChild(borderlessWrap);
     const borderlessCheckbox = args.showBorderless
         ? appendCheckboxRow(borderlessWrap, 'Borderless', args.saved?.borderless ?? false)
@@ -545,6 +590,10 @@ function buildComposableSlidersSection(args: {
             borderless: borderlessCheckbox?.checked ?? false,
             jitter: parseFloat(jitterInput.value),
             smooth: smoothCheckbox.checked,
+            ripplesCenters: Number(ripplesCentersRow.getValue()),
+            ripplesSpacing: parseFloat(ripplesSpacingInput.value),
+            ripplesProportion: parseFloat(ripplesProportionInput.value),
+            ripplesSeam: parseFloat(ripplesSeamInput.value),
         }),
         setVisible: (visible) => {
             section.style.display = visible ? 'block' : 'none';
@@ -619,6 +668,38 @@ function appendSegmentedRow<T extends string>(
             return (checked ? (checked.value as T) : initialValue);
         },
     };
+}
+
+function appendRangeRow(
+    parent: HTMLElement,
+    options: { label: string; testId: string; min: number; max: number; step: number; value: number },
+): HTMLInputElement {
+    const row = document.createElement('div');
+    row.className = 'dialog-row';
+
+    const label = document.createElement('label');
+    label.className = 'dialog-row-label';
+    label.textContent = options.label;
+
+    const input = document.createElement('input');
+    input.type = 'range';
+    input.className = 'dialog-row-input';
+    input.dataset.testid = options.testId;
+    input.min = String(options.min);
+    input.max = String(options.max);
+    input.step = String(options.step);
+    input.value = String(options.value);
+
+    const valueDisplay = document.createElement('span');
+    valueDisplay.className = 'dialog-row-value';
+    valueDisplay.textContent = input.value;
+    input.addEventListener('input', () => { valueDisplay.textContent = input.value; });
+
+    row.appendChild(label);
+    row.appendChild(input);
+    row.appendChild(valueDisplay);
+    parent.appendChild(row);
+    return input;
 }
 
 function appendCheckboxRow(

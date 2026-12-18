@@ -14,6 +14,7 @@ import { orientationForViewport, orientGridSize } from '../app/orientation.js';
 import { registerTabGenerator } from '../puzzle/topology/generator-registry.js';
 import { tracedTabGenerator } from '../puzzle/topology/traced-tab-generator.js';
 import { CURRENT_TRACE_SET_VERSION } from '../puzzle/composable/traces/trace-set-version.js';
+import { RIPPLES_DEFAULTS } from '../puzzle/topology/ripples-config.js';
 import { JITTER_MAX, SINE_AMPLITUDE_MAX, SINE_FREQUENCY_MAX } from '../ui/new-game-dialog.js';
 import { composableGeneratorConfigForNewGame, type ComposableSliderPreference } from '../game/composable-config.js';
 import { runGeneration, type GenerationRequest } from '../game/generation-core.js';
@@ -38,6 +39,10 @@ function composable(slider: Partial<ComposableSliderPreference>, traceSetVersion
         borderless: false,
         jitter: JITTER_MAX,
         smooth: false,
+        ripplesCenters: RIPPLES_DEFAULTS.centers,
+        ripplesSpacing: RIPPLES_DEFAULTS.spacing,
+        ripplesProportion: RIPPLES_DEFAULTS.proportion,
+        ripplesSeam: RIPPLES_DEFAULTS.seam,
         ...slider,
     });
     return {
@@ -100,6 +105,8 @@ export const CASES = {
         'triangular traced tabs': { style: composable({ baseCut: 'triangular', tabGenerator: 'traced' }, 1), images: [LANDSCAPE, PHONE], seeds: ONE_SEED },
         'triangular traced tabs v2': { style: composable({ baseCut: 'triangular', tabGenerator: 'traced' }, 2), images: [LANDSCAPE, PHONE], seeds: ONE_SEED },
         'triangular smooth classic tabs': { style: composable({ baseCut: 'triangular', smooth: true }), images: [LANDSCAPE, PHONE], seeds: ONE_SEED },
+        'ripples traced tabs v2': { style: composable({ baseCut: 'ripples', tabGenerator: 'traced' }, 2), images: [LANDSCAPE, PHONE], seeds: ONE_SEED },
+        'ripples three centers classic tabs': { style: composable({ baseCut: 'ripples', ripplesCenters: 3 }), images: [LANDSCAPE, PHONE], seeds: ONE_SEED },
     },
 } satisfies { [S in CutStyle]: Record<string, Case<S>> };
 

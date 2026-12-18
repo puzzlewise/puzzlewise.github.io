@@ -11,6 +11,8 @@ import {
 } from './composable-config.js';
 import { CURRENT_TRACE_SET_VERSION } from '../puzzle/composable/traces/trace-set-version.js';
 
+const RIPPLES_DEFAULTS = { ripplesCenters: 2, ripplesSpacing: 9, ripplesProportion: 1.875, ripplesSeam: 1 };
+
 describe('saveComposableConfigPreference / loadComposableConfigPreference', () => {
     beforeEach(() => {
         localStorage.clear();
@@ -26,6 +28,7 @@ describe('saveComposableConfigPreference / loadComposableConfigPreference', () =
         borderless: false,
         jitter: 0.15,
         smooth: false,
+        ...RIPPLES_DEFAULTS,
     };
 
     it('returns undefined when nothing is saved', () => {
@@ -109,7 +112,7 @@ describe('composable borderless preference', () => {
             baseCut: 'sine', jitter: 0.15, smooth: false,
             horizontalAmplitude: 0.15, horizontalFrequency: 1.5,
             verticalAmplitude: 0.15, verticalFrequency: 1.5,
-            tabGenerator: 'classic', borderless: true,
+            tabGenerator: 'classic', borderless: true, ...RIPPLES_DEFAULTS,
         });
         expect(loadComposableConfigPreference()?.borderless).toBe(true);
     });
@@ -178,6 +181,7 @@ describe('composable base-cut + jitter', () => {
             borderless: false,
             jitter: 0.3,
             smooth: false,
+            ...RIPPLES_DEFAULTS,
         };
         saveComposableConfigPreference(tri);
         expect(loadComposableConfigPreference()).toEqual(tri);
@@ -194,6 +198,7 @@ describe('composable base-cut + jitter', () => {
             borderless: true,
             jitter: 0.3,
             smooth: false,
+            ...RIPPLES_DEFAULTS,
         });
         expect(cfg).toEqual({
             baseCutGenerator: 'sine',
@@ -215,6 +220,7 @@ describe('composable base-cut + jitter', () => {
             borderless: true,
             jitter: 0.3,
             smooth: false,
+            ...RIPPLES_DEFAULTS,
         });
         expect(cfg).toEqual({
             baseCutGenerator: 'triangular',
@@ -229,7 +235,7 @@ describe('composable base-cut + jitter', () => {
         const cfg = composableGeneratorConfigForNewGame({
             baseCut: 'sine', horizontalAmplitude: 0.15, horizontalFrequency: 1.5,
             verticalAmplitude: 0.15, verticalFrequency: 1.5, tabGenerator: 'traced',
-            borderless: false, jitter: 0.3, smooth: false,
+            borderless: false, jitter: 0.3, smooth: false, ...RIPPLES_DEFAULTS,
         });
         expect(cfg.tabConfig).toEqual({ traceSetVersion: CURRENT_TRACE_SET_VERSION });
     });
@@ -247,7 +253,7 @@ describe('composable base-cut + jitter', () => {
         saveComposableConfigPreference({
             baseCut: 'triangular', horizontalAmplitude: 0.15, horizontalFrequency: 1.5,
             verticalAmplitude: 0.15, verticalFrequency: 1.5, tabGenerator: 'classic',
-            borderless: false, jitter: 0.3, smooth: true,
+            borderless: false, jitter: 0.3, smooth: true, ...RIPPLES_DEFAULTS,
         });
         expect(loadComposableConfigPreference()?.smooth).toBe(true);
     });
@@ -256,8 +262,59 @@ describe('composable base-cut + jitter', () => {
         const cfg = composableGeneratorConfigForNewGame({
             baseCut: 'triangular', horizontalAmplitude: 0.15, horizontalFrequency: 1.5,
             verticalAmplitude: 0.15, verticalFrequency: 1.5, tabGenerator: 'classic',
-            borderless: false, jitter: 0.3, smooth: true,
+            borderless: false, jitter: 0.3, smooth: true, ...RIPPLES_DEFAULTS,
         });
         expect(cfg.baseCutConfig).toEqual({ jitter: 0.3, smooth: true });
+    });
+});
+
+describe('composable ripples preference', () => {
+    beforeEach(() => localStorage.clear());
+
+    const sampleConfig = {
+        baseCut: 'sine' as const,
+        horizontalAmplitude: 0.25,
+        horizontalFrequency: 3.0,
+        verticalAmplitude: 0.1,
+        verticalFrequency: 5.0,
+        tabGenerator: 'none' as const,
+        borderless: false,
+        jitter: 0.15,
+        smooth: false,
+        ...RIPPLES_DEFAULTS,
+    };
+
+    it('loads a preference stored before the ripples fields existed', () => {
+        localStorage.setItem(COMPOSABLE_CONFIG_KEY, JSON.stringify({
+            baseCut: 'triangular', horizontalAmplitude: 0.25, horizontalFrequency: 3, verticalAmplitude: 0.1,
+            verticalFrequency: 5, tabGenerator: 'traced', borderless: false, jitter: 0.2, smooth: true,
+        }));
+        expect(loadComposableConfigPreference()).toMatchObject({
+            baseCut: 'triangular', jitter: 0.2, smooth: true,
+            ripplesCenters: 2, ripplesSpacing: 9, ripplesProportion: 1.875, ripplesSeam: 1,
+        });
+    });
+
+    it('keeps a stored ripples selection and clamps its values', () => {
+        localStorage.setItem(COMPOSABLE_CONFIG_KEY, JSON.stringify({
+            ...sampleConfig, baseCut: 'ripples',
+            ripplesCenters: 7, ripplesSpacing: 8, ripplesProportion: 0, ripplesSeam: 'big',
+        }));
+        expect(loadComposableConfigPreference()).toMatchObject({
+            baseCut: 'ripples', ripplesCenters: 3, ripplesSpacing: 9, ripplesProportion: 1, ripplesSeam: 1,
+        });
+    });
+
+    it('emits the ripples generator config and never borderless', () => {
+        expect(composableGeneratorConfigForNewGame({
+            ...sampleConfig, baseCut: 'ripples', tabGenerator: 'traced', borderless: true,
+            ripplesCenters: 3, ripplesSpacing: 7, ripplesProportion: 2, ripplesSeam: 1.5,
+        })).toEqual({
+            baseCutGenerator: 'ripples',
+            baseCutConfig: { centers: 3, spacing: 7, proportion: 2, seam: 1.5 },
+            tabGenerator: 'traced',
+            tabConfig: { traceSetVersion: CURRENT_TRACE_SET_VERSION },
+            borderless: false,
+        });
     });
 });

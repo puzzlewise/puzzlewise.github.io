@@ -212,6 +212,10 @@ describe('runBootSequence', () => {
             borderless: true,
             jitter: 0.15,
             smooth: false,
+            ripplesCenters: 2,
+            ripplesSpacing: 9,
+            ripplesProportion: 1.875,
+            ripplesSeam: 1,
         });
         await runBootSequence(deps());
         expect(start.mock.calls[0][1].composableConfig).toEqual({
@@ -237,6 +241,10 @@ describe('runBootSequence', () => {
             borderless: true,
             jitter: 0.15,
             smooth: false,
+            ripplesCenters: 2,
+            ripplesSpacing: 9,
+            ripplesProportion: 1.875,
+            ripplesSeam: 1,
         });
         await runBootSequence(deps());
         expect(start.mock.calls[0][1].composableConfig).toBeUndefined();
