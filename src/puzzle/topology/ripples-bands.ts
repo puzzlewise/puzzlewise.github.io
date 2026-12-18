@@ -115,6 +115,51 @@ export function placeCuts(
     return cuts;
 }
 
+/**
+ * Faces of the planar graph the frame, the ring chains and the cuts form:
+ * every chain closes one face, and a cut closes another unless it is the
+ * first link between two parts that were not yet connected.
+ */
+export function countPieces(rings: Rings, cuts: readonly RadialCut[]): number {
+    const FRAME_SET = -1;
+    const parent = new Map<number, number>([[FRAME_SET, FRAME_SET]]);
+    const find = (i: number): number => {
+        const p = parent.get(i) ?? i;
+        if (p === i) return i;
+        const root = find(p);
+        parent.set(i, root);
+        return root;
+    };
+    const union = (a: number, b: number) => parent.set(find(a), find(b));
+
+    for (const arc of rings.arcs) {
+        if (!parent.has(arc.chain)) parent.set(arc.chain, arc.chain);
+        if (arc.reachesFrame) union(arc.chain, FRAME_SET);
+    }
+    const chainAt = (center: number, k: number, theta: number) => rings.arcs.find(arc =>
+        arc.center === center && arc.k === k && (arc.interval === 'all' || angleInInterval(theta, arc.interval)))?.chain;
+
+    let pieces = 1 + new Set(rings.arcs.map(arc => arc.chain)).size;
+    for (const cut of cuts) {
+        const inner = chainAt(cut.center, cut.k, cut.theta);
+        const outer = cut.endsOnFrame ? FRAME_SET : chainAt(cut.center, cut.k + 1, cut.theta);
+        if (inner === undefined || outer === undefined) continue;
+        if (find(inner) === find(outer)) pieces++;
+        else union(inner, outer);
+    }
+    return pieces;
+}
+
+export interface RipplesPlan { rings: Rings; cuts: RadialCut[]; pieceCount: number }
+
+export function planRipples(
+    centers: readonly Point[], frame: Size, params: RipplesParams, rng: () => number, maxRings: number,
+): RipplesPlan {
+    const rings = buildRings(centers, frame, params.w, params.w * params.s, maxRings);
+    const cuts = placeCuts(centers, rings, params, rng);
+    return { rings, cuts, pieceCount: countPieces(rings, cuts) };
+}
+
 const SAMPLE_STEP = 0.004;
 const JOIN_TOLERANCE_PX = 0.5;
 /** A cut ending on ring k+1 needs the ring this far inside the region, or it would meet it at a dividing line. */
