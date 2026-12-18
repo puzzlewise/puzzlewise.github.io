@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { Point } from '../../model/types.js';
 import { createSeededRandom as seeded } from '../seeded-random.js';
-import { buildRings, placeCuts, type RadialCut } from './ripples-bands.js';
+import { buildRings, countPieces, placeCuts, planRipples, type RadialCut } from './ripples-bands.js';
 import { pointOnRing, type Interval } from './ripples-geometry.js';
 
 const FRAME = { width: 1200, height: 900 };
@@ -123,5 +123,40 @@ describe('placeCuts', () => {
         expect(Math.abs(perBand(1) - 5)).toBeLessThanOrEqual(1);
         expect(Math.abs(perBand(2) - 8)).toBeLessThanOrEqual(1);
         expect(Math.abs(perBand(3) - 12)).toBeLessThanOrEqual(1);
+    });
+});
+
+describe('countPieces', () => {
+    const w = 190;
+    const rings = buildRings([{ x: 600, y: 450 }], FRAME, w, w * 356, 160);
+    const cut = (k: number, theta: number): RadialCut =>
+        ({ center: 0, k, theta, endRadius: (k + 1) * w, endsOnFrame: false });
+
+    it('counts the disc, the bands and the two side regions when nothing is cut', () => {
+        expect(rings.arcs.map(a => a.k).sort((p, q) => p - q)).toEqual([1, 2, 3, 3]);
+        expect(countPieces(rings, [])).toBe(5);
+    });
+    it('adds nothing for the first cut between two loose circles, one for the next', () => {
+        expect(countPieces(rings, [cut(1, 0.1)])).toBe(5);
+        expect(countPieces(rings, [cut(1, 0.1), cut(1, 3)])).toBe(6);
+    });
+    it('treats arcs that end on the frame as connected to it', () => {
+        const band1 = [cut(1, 0.1), cut(1, 3)];
+        expect(countPieces(rings, [...band1, cut(2, 0.2)])).toBe(6);
+        expect(countPieces(rings, [...band1, cut(2, 0.2), cut(2, 3.3)])).toBe(7);
+    });
+    it('counts a cut that ends on the frame', () => {
+        const toFrame: RadialCut = { center: 0, k: 3, theta: 0, endRadius: 600, endsOnFrame: true };
+        expect(countPieces(rings, [toFrame])).toBe(6);
+    });
+});
+
+describe('planRipples', () => {
+    it('returns rings, cuts and a count for two centers', () => {
+        const centers = [{ x: 300, y: 450 }, { x: 1020, y: 450 }];
+        const plan = planRipples(centers, FRAME, { w: 80, s: 150, seam: 1 }, seeded(1), 160);
+        expect(plan.cuts.length).toBeGreaterThan(40);
+        expect(plan.pieceCount).toBeGreaterThan(70);
+        expect(plan.pieceCount).toBeLessThan(110);
     });
 });
