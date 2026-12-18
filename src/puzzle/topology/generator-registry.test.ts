@@ -43,9 +43,10 @@ describe('generator-registry', () => {
      * Base cuts that deliberately declare no `expectedPieceCount`, exempt
      * from the piece-count invariant (#512). Reasons in plugin-types.ts:
      * Venn's count isn't tied to cols×rows; triangular's is derivable only
-     * for `jitter: 0, smooth: false`.
+     * for `jitter: 0, smooth: false`. Ripples' depends on the frame and the
+     * seed, which `expectedPieceCount(config)` never sees.
      */
-    const PIECE_COUNT_EXEMPT = ['triangular', 'venn'];
+    const PIECE_COUNT_EXEMPT = ['ripples', 'triangular', 'venn'];
 
     it('every registered base cut declares an expected piece count or is listed exempt', () => {
         // `expectedPieceCount` is optional, so absence is ambiguous ("can't

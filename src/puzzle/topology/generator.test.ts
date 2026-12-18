@@ -530,7 +530,7 @@ describe('generateTopologyPuzzle piece-count invariant', () => {
         expect(pieceCountMismatch).toBeUndefined();
     });
 
-    it.each(['venn', 'triangular'])(
+    it.each(['venn', 'triangular', 'ripples'])(
         'exempts the real %s generator, which declares no count',
         (baseCutGeneratorId) => {
             // These legitimately produce counts unrelated to cols x rows;
