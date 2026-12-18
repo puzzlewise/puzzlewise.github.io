@@ -14,6 +14,7 @@
 
 import type { Size, Point } from '../../model/types.js';
 import { Curve } from './curve.js';
+import { VERTEX_MERGE_TOLERANCE } from './dcel.js';
 import type { BaseCutGenerator } from './plugin-types.js';
 import { createSeededRandom } from '../seeded-random.js';
 
@@ -112,12 +113,11 @@ export function estimateTriangleFaceCount(rows: number, frame: Size): number {
 
 /**
  * Border / jitter inset margin, in pixels, on top of the jitter reach. Must stay
- * ≥ the DCEL's VERTEX_MERGE_TOLERANCE (3px, private in dcel.ts) so a jittered node
+ * ≥ the DCEL's VERTEX_MERGE_TOLERANCE so a jittered node
  * or clipped border endpoint can't land within merge distance of the frame edge —
  * which would fuse a lattice vertex onto the border curve and corrupt the face set.
- * Kept in sync by hand; if dcel.ts raises it, raise this too.
  */
-const BORDER_MERGE_MARGIN_PX = 3;
+const BORDER_MERGE_MARGIN_PX = VERTEX_MERGE_TOLERANCE;
 
 /**
  * Liang–Barsky clip of segment a→b to the rectangle [0,w]×[0,h]. Returns the

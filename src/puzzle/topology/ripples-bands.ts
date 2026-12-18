@@ -1,4 +1,5 @@
 import type { Point, Size } from '../../model/types.js';
+import { ENDPOINT_ON_CURVE_TOLERANCE } from './dcel.js';
 import {
     angleInInterval,
     buildCells,
@@ -11,6 +12,7 @@ import {
     type EdgeKind,
     type Interval,
 } from './ripples-geometry.js';
+import { DEFAULT_TAB_PLACEMENT, minTabEdgeLength } from './tab-generator-helpers.js';
 
 /**
  * An emitted ring arc. `chain` is shared by arcs that join end to end across
@@ -97,7 +99,7 @@ export function placeCuts(
         let previousBand: number[] = [];
         for (let k = 1; k <= region.lastRing; k++) {
             const band: number[] = [];
-            const crossBandGap = (CUT_CLEARANCE * s) / (k * w);
+            const crossBandGap = cutClearance(s) / (k * w);
             const sameBandGap = (MIN_PIECE * s) / ((k + 0.5) * w);
             for (const arc of region.arcsOf(k)) {
                 for (const target of stretchTargets(region, k, arc.interval, params, rng)) {
@@ -163,12 +165,16 @@ export function planRipples(
 const SAMPLE_STEP = 0.004;
 const JOIN_TOLERANCE_PX = 0.5;
 /** A cut ending on ring k+1 needs the ring this far inside the region, or it would meet it at a dividing line. */
-const RING_END_MARGIN_PX = 6;
+const RING_END_MARGIN_PX = ENDPOINT_ON_CURVE_TOLERANCE;
 /** In band widths: a cut to the frame is at least MIN long, and at most MAX where ring k+1 also exists there. */
 const FRAME_CUT_MIN = 0.35;
 const FRAME_CUT_MAX = 0.88;
 /** In piece lengths, along the ring: distance a cut keeps from ring kinks, frame crossings and the next band's cuts. */
 const CUT_CLEARANCE = 0.25;
+/** Px. Just over the shortest edge the tab generators give a knob. */
+const KNOB_EDGE_PX = minTabEdgeLength(DEFAULT_TAB_PLACEMENT) + 2;
+/** In piece lengths: pieces too short to hold KNOB_EDGE_PX within this share keep the plain clearance. */
+const KNOB_CLEARANCE_MAX = 0.4;
 /** In normal pieces: how far a cut may move from its even-area position to reach a clear spot. */
 const SNAP_REACH = 0.6;
 /** In normal pieces (area) or piece lengths (angle): cuts closer than this would leave a sliver. */
@@ -245,7 +251,7 @@ function stretchTargets(
     const closed = interval === 'all';
     const [a0, a1] = closed ? [0, TAU] : interval;
     const samples = sampleBand(region, k, a0, a1, w);
-    markClear(samples, Math.ceil((CUT_CLEARANCE * s) / ((k + 1) * w) / ((a1 - a0) / samples.length)), closed);
+    markClear(samples, Math.ceil(cutClearance(s) / ((k + 1) * w) / ((a1 - a0) / samples.length)), closed);
 
     const zones = blockedZones(samples);
     const seamZones = zones.filter(zone => isSeamZone(samples, zone));
@@ -300,6 +306,11 @@ function stretchTargets(
         thetas.push(...snapToClear(samples, sub.indices, targets, normal, false));
     }
     return thetas;
+}
+
+function cutClearance(s: number): number {
+    const knobFits = KNOB_EDGE_PX <= KNOB_CLEARANCE_MAX * s;
+    return Math.max(CUT_CLEARANCE * s, knobFits ? KNOB_EDGE_PX : 0);
 }
 
 function sampleBand(region: RegionView, k: number, a0: number, a1: number, w: number): Sample[] {

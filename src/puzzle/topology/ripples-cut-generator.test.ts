@@ -3,6 +3,7 @@ import { createSeededRandom as seeded } from '../seeded-random.js';
 import { buildDCEL } from './dcel.js';
 import { getBaseCutGenerator } from './generator-registry.js';
 import { generateRipples, MAX_TARGET_PIECES, ripplesCutGenerator } from './ripples-cut-generator.js';
+import { HAZARD_ALLOWED_PX, layoutHazard } from './ripples-layout.js';
 
 const FRAME = { width: 1600, height: 1200 };
 
@@ -67,6 +68,15 @@ describe('ripplesCutGenerator', () => {
             const faces = buildDCEL({ curves }).faces.filter(f => !f.isOuter);
             expect(faces).toHaveLength(pieceCount);
         }
+    });
+
+    it.each([
+        [{ width: 720, height: 1080 }, 39598, { cols: 12, rows: 16, centers: 3 }],
+        [{ width: 1080, height: 722 }, 542005208, { cols: 16, rows: 12, centers: 3 }],
+        [{ width: 1080, height: 135 }, 387146578, { cols: 12, rows: 8, centers: 3 }],
+    ])('settles on a layout whose rings stay clear of region corners (%j, seed %i)', (frame, seed, config) => {
+        const { centers, bandWidth } = generateRipples(frame, seeded(seed), config);
+        expect(layoutHazard(centers, bandWidth, frame)).toBeLessThanOrEqual(HAZARD_ALLOWED_PX);
     });
 
     it('lands near the requested count', () => {
