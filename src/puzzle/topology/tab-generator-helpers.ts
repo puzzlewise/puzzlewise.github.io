@@ -171,8 +171,7 @@ export function computeTabPlacement(
         return null;
     }
 
-    // Too short for the tab fraction — the tab would consume most of the edge.
-    if (length < config.minEdgeLength * 1.5) {
+    if (length < minTabEdgeLength(config)) {
         return null;
     }
 
@@ -180,6 +179,11 @@ export function computeTabPlacement(
     const isTab = random() > 0.5;
 
     return { tCenter, isTab };
+}
+
+/** Px. On a shorter edge the tab would consume most of the edge. */
+export function minTabEdgeLength(config: TabPlacementConfig): number {
+    return config.minEdgeLength * 1.5;
 }
 
 function joinCurves(curves: Curve[]): Curve {

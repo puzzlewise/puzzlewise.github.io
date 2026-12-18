@@ -4,6 +4,7 @@ import { createSeededRandom } from '../seeded-random.js';
 import { classicTabTemplate } from '../composable/tab-shapes.js';
 import {
     computeTabPlacement,
+    minTabEdgeLength,
     prepareTab,
     commitTab,
     smoothedTabSplicer,
@@ -37,6 +38,13 @@ describe('computeTabPlacement', () => {
         const random = createSeededRandom(1);
         const shortEdge = Curve.line({ x: 0, y: 0 }, { x: 10, y: 0 });
         expect(computeTabPlacement(shortEdge, DEFAULT_TAB_PLACEMENT, random)).toBeNull();
+    });
+
+    it('gives a tab from minTabEdgeLength up and none below it', () => {
+        const edge = (length: number) => Curve.line({ x: 0, y: 0 }, { x: length, y: 0 });
+        const shortest = minTabEdgeLength(DEFAULT_TAB_PLACEMENT);
+        expect(computeTabPlacement(edge(shortest - 0.01), DEFAULT_TAB_PLACEMENT, createSeededRandom(1))).toBeNull();
+        expect(computeTabPlacement(edge(shortest + 0.01), DEFAULT_TAB_PLACEMENT, createSeededRandom(1))).not.toBeNull();
     });
 
     it('returns tCenter and isTab for a long edge', () => {

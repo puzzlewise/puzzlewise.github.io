@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { Point } from '../../model/types.js';
 import { createSeededRandom as seeded } from '../seeded-random.js';
-import { chooseLayout, layoutPenalty } from './ripples-layout.js';
+import { chooseLayout, HAZARD_ALLOWED_PX, layoutHazard, layoutPenalty } from './ripples-layout.js';
 
 const FRAME = { width: 1200, height: 900 };
 
@@ -23,7 +23,43 @@ describe('layoutPenalty', () => {
     });
 });
 
+describe('layoutHazard', () => {
+    it('is clear when every ring crossing is far from the frame corners', () => {
+        expect(layoutHazard([{ x: 600, y: 450 }], 100, FRAME)).toBeLessThanOrEqual(0);
+    });
+    it('reports a ring that leaves the frame 2 px from a corner', () => {
+        const w = Math.hypot(598, 450) / 7;
+        expect(layoutHazard([{ x: 600, y: 450 }], w, FRAME)).toBeCloseTo(4, 1);
+    });
+    it('is clear when two centers keep their rings off the ends of the dividing line', () => {
+        expect(layoutHazard([{ x: 400, y: 450 }, { x: 800, y: 450 }], 90, FRAME)).toBeLessThanOrEqual(0);
+    });
+    it('reports rings that join on a dividing line 2 px inside the frame', () => {
+        const w = Math.hypot(200, 448) / 5;
+        expect(layoutHazard([{ x: 400, y: 450 }, { x: 800, y: 450 }], w, FRAME)).toBeCloseTo(4, 1);
+    });
+    it('reports a ring through the point where three regions meet', () => {
+        const centers = [{ x: 300, y: 200 }, { x: 700, y: 200 }, { x: 500, y: 500 }];
+        const meetingDistance = Math.hypot(200, 250 / 3);
+        expect(layoutHazard(centers, meetingDistance / 2, { width: 1000, height: 600 })).toBeGreaterThanOrEqual(5.9);
+    });
+});
+
 describe('chooseLayout', () => {
+    it.each([1, 2, 3, 4, 5, 6, 7, 8])('keeps rings clear of region corners at the app image size (seed %i)', (seed) => {
+        const frame = { width: 1080, height: 722 };
+        const { centers } = chooseLayout({ frame, w: 45, count: 3, spacing: 9 }, seeded(seed));
+        expect(centers).toHaveLength(3);
+        expect(layoutHazard(centers, 45, frame)).toBeLessThanOrEqual(0);
+    });
+
+    it('keeps the asked spacing for a layout that is within the allowed hazard', () => {
+        const frame = { width: 1080, height: 360 };
+        const { centers, sides } = chooseLayout({ frame, w: 80, count: 3, spacing: 9 }, seeded(21));
+        expect(sides[0]).toBe(9);
+        expect(layoutHazard(centers, 80, frame)).toBeLessThanOrEqual(HAZARD_ALLOWED_PX);
+    });
+
     const inset = (p: Point, w: number) =>
         p.x >= 0.5 * w && p.x <= FRAME.width - 0.5 * w && p.y >= 0.5 * w && p.y <= FRAME.height - 0.5 * w;
 

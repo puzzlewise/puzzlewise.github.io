@@ -17,7 +17,7 @@ import type { BaseCutGenerator } from './plugin-types.js';
 import { planRipples, type RipplesPlan } from './ripples-bands.js';
 import { resolveRipplesConfig } from './ripples-config.js';
 import { arcCurve, pointOnRing, TAU } from './ripples-geometry.js';
-import { chooseLayout } from './ripples-layout.js';
+import { chooseLayout, HAZARD_ALLOWED_PX, layoutHazard } from './ripples-layout.js';
 
 /**
  * Bounds a crafted link or save: above the largest real puzzle (192) and the
@@ -37,7 +37,8 @@ export const MIN_BAND_WIDTH_PX = 8;
 /**
  * The area formula for the band width undershoots the piece count by a
  * frame- and layout-dependent amount (merged caps, the bridge, bands cut
- * short by borders), so each width is tried and the nearest count wins.
+ * short by borders), so each width is tried and the nearest count wins among
+ * the widths whose layout is safe to cut (`layoutHazard`).
  * Ordered by distance from 1: an earlier factor wins a tie.
  */
 export const BAND_WIDTH_FACTORS = [1, 1.03, 0.97, 1.06, 0.94, 1.09, 0.91, 0.88, 0.85, 0.82, 0.79, 0.76];
@@ -56,17 +57,19 @@ export function generateRipples(frame: Size, random: () => number, config: unkno
     const target = Math.min(cols * rows, MAX_TARGET_PIECES);
     const baseWidth = Math.sqrt((width * height) / (target * proportion));
 
-    let best: { plan: RipplesPlan; centers: Point[]; w: number } | undefined;
+    let best: { plan: RipplesPlan; centers: Point[]; w: number; safe: boolean; miss: number } | undefined;
     for (const factor of BAND_WIDTH_FACTORS) {
         const w = Math.max(MIN_BAND_WIDTH_PX, baseWidth * factor);
         if (!(width > w && height > w)) continue;
         const local = createSeededRandom(subSeed);
         const { centers } = chooseLayout({ frame, w, count, spacing }, local);
         const plan = planRipples(centers, frame, { w, s: proportion * w, seam }, local, MAX_RINGS_PER_CENTER);
-        if (!best || Math.abs(plan.pieceCount - target) < Math.abs(best.plan.pieceCount - target)) {
-            best = { plan, centers, w };
+        const safe = layoutHazard(centers, w, frame) <= HAZARD_ALLOWED_PX;
+        const miss = Math.abs(plan.pieceCount - target);
+        if (!best || (safe && !best.safe) || (safe === best.safe && miss < best.miss)) {
+            best = { plan, centers, w, safe, miss };
         }
-        if (plan.pieceCount === target) break;
+        if (safe && miss === 0) break;
     }
     if (!best) return { curves: borders, pieceCount: 1, centers: [], bandWidth: 0 };
 

@@ -80,7 +80,10 @@ export interface TopologyGraph {
 }
 
 /** Distance threshold for merging nearby vertices. */
-const VERTEX_MERGE_TOLERANCE = 3;
+export const VERTEX_MERGE_TOLERANCE = 3;
+
+/** Distance threshold for an endpoint of one curve to lie on another curve (a T-junction). */
+export const ENDPOINT_ON_CURVE_TOLERANCE = 2 * VERTEX_MERGE_TOLERANCE;
 
 export function buildDCEL(cutSet: CutSet): TopologyGraph {
     const { curves, nonIntersectingGroups } = cutSet;
@@ -187,10 +190,10 @@ function findAllIntersections(
  * Broad-phase proximity margin, in pixels. A pair can only produce a
  * result within this distance — curve-curve crossings need overlapping
  * segment boxes (0.5px), T-junctions need an endpoint within
- * `2 · VERTEX_MERGE_TOLERANCE` — so the margin covers the larger and any
+ * `ENDPOINT_ON_CURVE_TOLERANCE` — so the margin covers the larger and any
  * skipped pair provably produces nothing.
  */
-const BROAD_PHASE_MARGIN = 2 * VERTEX_MERGE_TOLERANCE;
+const BROAD_PHASE_MARGIN = ENDPOINT_ON_CURVE_TOLERANCE;
 
 /**
  * Lower bound on the broad-phase grid cell size, in pixels. Floors the
@@ -342,7 +345,7 @@ function findPointOnCurve(curve: Curve, point: Point): PointOnCurveResult | null
         }
     }
 
-    if (bestDist >= VERTEX_MERGE_TOLERANCE * 2) return null;
+    if (bestDist >= ENDPOINT_ON_CURVE_TOLERANCE) return null;
 
     return {
         globalT: (bestSeg + bestLocalT) / n,
