@@ -1039,4 +1039,73 @@ describe('composable base-cut picker', () => {
             }),
         );
     });
+
+    const pick = (value: string, root: ParentNode = container) =>
+        root.querySelector<HTMLInputElement>(`input[type="radio"][value="${value}"]`)!.click();
+    const setRange = (testId: string, value: string) => {
+        const input = container.querySelector<HTMLInputElement>(`[data-testid="${testId}"]`)!;
+        input.value = value;
+        input.dispatchEvent(new Event('input'));
+    };
+    const display = (testId: string) =>
+        container.querySelector<HTMLElement>(`[data-testid="${testId}"]`)!.style.display;
+
+    it('shows the ripples controls and hides the others when Ripples is picked', () => {
+        createNewGameDialog({
+            container, selectedSizeId: '48', selectedCutStyleId: 'composable',
+            composableSupportsBorderless: true, onSelect: vi.fn(),
+        });
+        pick('ripples');
+        expect(display('composable-ripples-controls')).not.toBe('none');
+        expect(display('composable-sine-controls')).toBe('none');
+        expect(display('composable-triangular-controls')).toBe('none');
+        const borderless = container.querySelector<HTMLElement>('[data-testid="composable-borderless-toggle"]')!;
+        expect(borderless.closest<HTMLElement>('[style*="display: none"]')).not.toBeNull();
+    });
+
+    it('reports the ripples values through onSelect', () => {
+        const onSelect = openDialogAndSelectComposable();
+        pick('ripples');
+        pick('3', container.querySelector('[data-testid="composable-ripples-controls"]')!);
+        setRange('composable-ripples-spacing', '7');
+        setRange('composable-ripples-proportion', '2');
+        setRange('composable-ripples-seam', '1.5');
+        pickSurprise(container);
+        expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({
+            cutStyleId: 'composable',
+            composableConfig: expect.objectContaining<Partial<ComposableSliderConfig>>({
+                baseCut: 'ripples', ripplesCenters: 3, ripplesSpacing: 7, ripplesProportion: 2, ripplesSeam: 1.5,
+            }),
+        }));
+    });
+
+    it('keeps each base cut\'s values when switching between them', () => {
+        const onSelect = openDialogAndSelectComposable();
+        pick('triangular');
+        setRange('composable-jitter-slider', '0.3');
+        pick('ripples');
+        setRange('composable-ripples-spacing', '11');
+        pick('triangular');
+        pickSurprise(container);
+        expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({
+            composableConfig: expect.objectContaining<Partial<ComposableSliderConfig>>({
+                baseCut: 'triangular', jitter: 0.3, ripplesSpacing: 11,
+            }),
+        }));
+    });
+
+    it('restores a saved ripples selection', () => {
+        createNewGameDialog({
+            container, selectedSizeId: '48', selectedCutStyleId: 'composable', onSelect: vi.fn(),
+            savedComposableConfig: {
+                baseCut: 'ripples', horizontalAmplitude: 0.15, horizontalFrequency: 1.5, verticalAmplitude: 0.15,
+                verticalFrequency: 1.5, tabGenerator: 'classic', borderless: false, jitter: 0.15, smooth: false,
+                ripplesCenters: 1, ripplesSpacing: 5, ripplesProportion: 1.875, ripplesSeam: 1,
+            },
+        });
+        expect(display('composable-ripples-controls')).not.toBe('none');
+        expect(container.querySelector<HTMLInputElement>('[data-testid="composable-ripples-spacing"]')!.value).toBe('5');
+        const ripples = container.querySelector<HTMLElement>('[data-testid="composable-ripples-controls"]')!;
+        expect(ripples.querySelector<HTMLInputElement>('input[type="radio"][value="1"]')!.checked).toBe(true);
+    });
 });

@@ -1,6 +1,7 @@
 import { createJsonPreference } from '../ui/preference-store.js';
 import type { ComposableConfig } from '../puzzle/composable-generator.js';
 import { CURRENT_TRACE_SET_VERSION } from '../puzzle/composable/traces/trace-set-version.js';
+import { resolveRipplesConfig } from '../puzzle/topology/ripples-config.js';
 
 export const COMPOSABLE_CONFIG_KEY = 'puzzle-composable-config';
 
@@ -8,7 +9,7 @@ export type ComposableTabGenerator = 'classic' | 'traced' | 'none';
 
 export const DEFAULT_TAB_GENERATOR: ComposableTabGenerator = 'classic';
 
-export type ComposableBaseCut = 'sine' | 'triangular';
+export type ComposableBaseCut = 'sine' | 'triangular' | 'ripples';
 
 export const DEFAULT_BASE_CUT: ComposableBaseCut = 'sine';
 
@@ -37,6 +38,10 @@ export interface ComposableSliderPreference {
     borderless: boolean;
     jitter: number;
     smooth: boolean;
+    ripplesCenters: number;
+    ripplesSpacing: number;
+    ripplesProportion: number;
+    ripplesSeam: number;
 }
 
 function parseComposableConfig(
@@ -66,7 +71,7 @@ function parseComposableConfig(
     }
 
     const baseCut: ComposableBaseCut =
-        config.baseCut === 'triangular' ? 'triangular' : DEFAULT_BASE_CUT;
+        config.baseCut === 'triangular' || config.baseCut === 'ripples' ? config.baseCut : DEFAULT_BASE_CUT;
     // Clamp to the slider's [0, 0.5] range so a hand-edited/stale localStorage
     // value can't smuggle out-of-range jitter into the UI (generator re-clamps too).
     const jitterRaw = Number(config.jitter);
@@ -74,6 +79,12 @@ function parseComposableConfig(
         ? Math.min(0.5, Math.max(0, jitterRaw))
         : DEFAULT_JITTER;
     const smooth = config.smooth === true;
+    const ripples = resolveRipplesConfig({
+        centers: config.ripplesCenters,
+        spacing: config.ripplesSpacing,
+        proportion: config.ripplesProportion,
+        seam: config.ripplesSeam,
+    });
 
     return {
         baseCut,
@@ -85,6 +96,10 @@ function parseComposableConfig(
         borderless: config.borderless === true,
         jitter,
         smooth,
+        ripplesCenters: ripples.centers,
+        ripplesSpacing: ripples.spacing,
+        ripplesProportion: ripples.proportion,
+        ripplesSeam: ripples.seam,
     };
 }
 
@@ -111,6 +126,20 @@ export function composableGeneratorConfigForNewGame(
         return {
             baseCutGenerator: 'triangular',
             baseCutConfig: { jitter: slider.jitter, smooth: slider.smooth },
+            tabGenerator: slider.tabGenerator,
+            tabConfig,
+            borderless: false,
+        };
+    }
+    if (slider.baseCut === 'ripples') {
+        return {
+            baseCutGenerator: 'ripples',
+            baseCutConfig: {
+                centers: slider.ripplesCenters,
+                spacing: slider.ripplesSpacing,
+                proportion: slider.ripplesProportion,
+                seam: slider.ripplesSeam,
+            },
             tabGenerator: slider.tabGenerator,
             tabConfig,
             borderless: false,

@@ -132,6 +132,10 @@ describe('openNewGameDialog', () => {
             borderless: true,
             jitter: 0.2,
             smooth: true,
+            ripplesCenters: 2,
+            ripplesSpacing: 9,
+            ripplesProportion: 1.875,
+            ripplesSeam: 1,
         };
         selectWith({ cutStyleId: 'composable', composableConfig });
         expect(loadComposableConfigPreference()).toEqual(composableConfig);
@@ -252,6 +256,10 @@ describe('openNewGameDialog', () => {
             borderless: false,
             jitter: 0.3,
             smooth: true,
+            ripplesCenters: 2,
+            ripplesSpacing: 9,
+            ripplesProportion: 1.875,
+            ripplesSeam: 1,
         };
         selectWith({ cutStyleId: 'composable', composableConfig });
 

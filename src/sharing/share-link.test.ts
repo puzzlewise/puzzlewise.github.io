@@ -482,6 +482,14 @@ describe('share-link codec — optional fields', () => {
         expect(decodePayload(encodePayload(payload))).toEqual(payload);
     });
 
+    it('round-trips a ripples composable config', () => {
+        const payload: SharePayload = {
+            v: 1, i: 'x', is: [100, 100], g: [4, 3], c: 'composable', s: 1, r: 'none',
+            cf: { bg: 'ripples', bgc: { centers: 3, spacing: 7, proportion: 2, seam: 1.5 }, tg: 'classic', tgc: {} },
+        };
+        expect(decodePayload(encodePayload(payload))).toEqual(payload);
+    });
+
     it('round-trips fractal config with rotation', () => {
         const payload: SharePayload = {
             v: 1, i: 'x', is: [100, 100], g: [8, 6], c: 'fractal', s: 1, r: 'quarter-turn',
