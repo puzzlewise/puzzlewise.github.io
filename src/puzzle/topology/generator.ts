@@ -252,7 +252,7 @@ export function generateTopologyPuzzle(
  * `curvePoints` polyline when present; straight edges contribute just their
  * endpoint.
  */
-function computeOuterLoopArea(edges: EdgeDefinition[]): number {
+export function computeOuterLoopArea(edges: EdgeDefinition[]): number {
     if (edges.length === 0) return 0;
     const polyline: Point[] = [];
     for (let i = 0; i < edges.length; i++) {
