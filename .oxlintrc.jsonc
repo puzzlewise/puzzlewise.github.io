@@ -51,7 +51,7 @@
         "typescript/unbound-method": "off",
 
         // --- Off: verified to produce WRONG fixes on this codebase. ---
-        // Removed a cast tsc requires at sw-error-bridge.ts:87 (2x TS2769).
+        // Removed a cast tsc requires at sw-error-bridge.ts (2x TS2769).
         "typescript/no-unnecessary-type-assertion": "off",
         // Rewrote `cf.bl = c.borderless === true` to `cf.bl = c.borderless` in
         // share-link.ts. That `=== true` is a deliberate coercion guard: the
@@ -76,10 +76,10 @@
         "unicorn/no-array-sort": "off",
 
         // --- Off: false positives on this codebase's domain types. ---
-        // Three source hits. Two are `Curve.reverse(): Curve` (curve.ts:532),
+        // Three source hits. Two are `Curve.reverse(): Curve` (curve.ts),
         // which builds and returns a NEW Curve rather than mutating — the rule
         // is non-type-aware and matches on the method name, and `toReversed()`
-        // does not exist on Curve. The third (compose.ts:168) IS a real
+        // does not exist on Curve. The third (compose.ts) IS a real
         // Array#reverse, but on a fresh `[...curvePoints]` spread, so it
         // mutates nothing anyone else holds.
         "unicorn/no-array-reverse": "off",

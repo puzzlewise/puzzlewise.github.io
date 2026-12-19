@@ -1,74 +1,40 @@
 # Repo conventions for Claude
 
-## Comment policy: intent and not-in-the-code information only
+## Comments: banned in code, intent-only in config
 
-**Audience — write for an AI agent, not a presumed human reader.** This repo's
-source is read and written only by AI agents, which parse the code fluently;
-no human skims it. A comment's only job is to carry what an agent cannot
-recover from the code itself. So never orient, teach, or narrate: no
-walkthroughs, no skim-summaries, no changelog voice ("now also handles…",
-"previously this…"). This is *why* categories 1–4 below are forbidden — a
-fluent reader needs no restatement or summary — and all that survives is
-intent and the contracts the code can't express (5–6).
+**Code.** Comments are banned in every file under `src/` and `scripts/` and
+in `index.html`. `src/comment-ban.test.ts` enforces it, and
+`src/test-helpers/comment-ban.ts` holds the complete pragma allowlist; a new
+pragma kind or pinned license header is an edit there. Comment syntax inside
+a template literal in non-test source (the GLSL in the shaders) is banned the
+same way. To read a file as it was before its comments were stripped:
+`git show pre-comment-strip:<path>`.
 
-**Every comment carries significant intrinsic cost — weigh it before writing
-or touching one.** Agent review loops in this repo have burned entire rounds
-discussing and "fixing" comments without changing a line of code, at real
-financial cost to the owner. The categories below are the floor, not the
-bar: even a category-5/6 comment is added only when it is *definitely*
-valuable against that cost. The same weighing applies before changing a
-comment — whether the impulse is yours or a reviewer's: a comment not
-clearly worth its upkeep is deleted in its entirety, not corrected. For
-reviewers, deletion is the default remedy to propose for any comment
-finding.
+**Config and workflow files** (`.github/**`, `.oxlintrc.jsonc`,
+`wrangler.jsonc`, `tsconfig*.json`, `.env`, `.gitignore`, `vite.config.ts`)
+keep comments, held to this bar:
 
-Code Complete's six kinds of comments, applied to this repo. **Forbidden** —
-never write these, and delete them on sight when editing a file:
+- A comment carries only what an agent cannot recover from the file itself:
+  why this setting (rationale, rejected alternatives, constraints), or a fact
+  the file cannot express (an external contract, a third-party bug with a
+  pointer, security rationale, an issue reference). Never restate, summarize,
+  narrate history, or leave markers.
+- Every comment carries significant cost: review loops here have burned whole
+  rounds "fixing" comment prose without changing a line of code. Add one only
+  when it is definitely worth its upkeep. A comment not clearly worth it is
+  deleted in its entirety, not corrected, and deletion is the default remedy
+  a reviewer proposes for any comment finding.
+- In workflows a step's `name:` already summarizes it. Form does not decide:
+  `.oxlintrc.jsonc`'s rule-group banners are the only record of the
+  noise-vs-actively-wrong split described below, so they stay.
 
-1. **Repeat of the code** — restates what the line says.
-2. **Explanation of the code** — walks through *how* the code works. If code
-   needs explaining, make the code clearer instead. Exception: where a
-   reproducibility or geometry contract forbids that refactor (the modules
-   pinned by the bezier-js geometry-digest tripwire — `apply-tabs.ts`,
-   `dcel.ts`, `curve-clamp.ts`), the explanation *is* category 6 — keep it.
-3. **Marker** — `TODO`/`FIXME`/section banners/notes-to-self.
-4. **Summary** — condenses a block so a reader can skim it. In this repo no
-   human skims the source, so summaries (including JSDoc that merely restates
-   a signature) are pure drift risk with no reader.
-
-**Allowed** — the only comments this repo should contain:
-
-5. **Intent** — *why* this approach, at the level of the problem: rationale,
-   rejected alternatives, constraints that shaped the code.
-6. **Information the code cannot express** — contracts and invariants not
-   capturable in types (units, ranges, call-order requirements,
-   reproducibility contracts), workarounds for third-party bugs with a
-   pointer to the cause, security rationale, spec/issue references.
-
-Every comment must fall squarely in 5 or 6; shorten those to the load-bearing
-core. When reviewing, never propose adding a category 1–4 comment — a
-hard-to-follow block wants a code change, not commentary.
-
-Scope and carve-outs:
-
-- The policy governs the whole repo — workflow YAML and config files
-  included. In workflows, a step's `name:` already serves the summary role,
-  so a comment restating a step is category 1. Form does not decide
-  category: a comment that carries rationale is 5/6 even when banner-shaped
-  — `.oxlintrc.jsonc`'s rule-group banners are the canonical example, being
-  the only record of the noise-vs-actively-wrong split described below.
-- Lint, compiler, and test-runner pragmas are not comments, whatever their
-  spelling: `eslint-disable*`, `@ts-expect-error`, `@vitest-environment`, and
-  kin. Beware that `@vitest-environment` sits alone in a top-of-file `/** */`
-  block — exactly the shape of a category-4 summary — and deleting it
-  silently changes the file's test environment.
-- `src/analytics/umami.ts`'s doc comments are the operator-facing query spec
-  (category 6): keep them **accurate**. Spec means facts the code cannot
-  express — external API behaviour, query semantics, absent-property
-  caveats. Never restate behaviour readable from the source (call sites,
-  spend patterns, coverage claims): those claims drift, and PR #543 spent an
-  entire review round on exactly that. When a change falsifies such a claim,
-  shed it rather than extend it.
+`docs/analytics-query-spec.md` is the operator-facing query spec for the
+events in `src/analytics/umami.ts`: keep it **accurate**. Spec means facts
+the code cannot express — external API behaviour, query semantics,
+absent-property caveats. Never restate behaviour readable from the source
+(call sites, spend patterns, coverage claims): those claims drift, and PR
+#543 spent an entire review round on exactly that. When a change falsifies
+such a claim, shed it rather than extend it.
 
 ## The oxlint config's disabled rules are load-bearing
 
@@ -116,7 +82,7 @@ without the WebWorker lib and emits ten bogus errors. Worth knowing that the
 underlying seam survives the prohibition: `sw.ts` is linted with type-aware
 rules resolved against a project that does not contain it, so its worker types
 and `import.meta.env` don't resolve. (`self` itself is fine — the file declares
-it as `ServiceWorkerGlobalScope` at `src/pwa/sw.ts:30`, shadowing the global.)
+it as `ServiceWorkerGlobalScope` in `src/pwa/sw.ts`, shadowing the global.)
 Nothing fires there today, but the constraint is "sw.ts sits outside the
 linter's type universe", not "one flag is cursed".
 
