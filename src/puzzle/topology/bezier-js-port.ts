@@ -1,27 +1,9 @@
-/**
- * Ports of bezier-js 6.1.4 internals, reworked for speed while staying
- * bit-identical: generated geometry is a reproducibility contract, so
- * every float operation mirrors the original in value and order (#686).
- * The digest tripwires (see CLAUDE.md) guard that equivalence.
- *
- * bezier-js — Copyright (c) Mike "Pomax" Kamermans, MIT License.
- * https://github.com/Pomax/bezierjs
- */
-
 import type { Bezier, MinMax } from 'bezier-js';
 
 const REDUCE_STEP = 0.01;
 const CURVE_INTERSECTION_THRESHOLD = 0.5;
 const PAIR_T_RESOLUTION = 100000;
 
-/**
- * `curve.reduce()` for a 2D cubic. bezier-js builds ~4 throwaway `Bezier`
- * objects per 0.01 step just to ask `simple()` of each trial split; this
- * evaluates the trial on raw control points. Parts that are returned
- * still come from the real `split()`. Keeps the original's `return []`
- * inside the per-segment loop, which drops a range — `completeReduction`
- * repairs that, and fixing it here would move geometry.
- */
 export function reduce(curve: Bezier): Bezier[] {
     if (curve.order !== 3 || curve._3d) return curve.reduce();
 
@@ -68,13 +50,6 @@ export function reduce(curve: Bezier): Bezier[] {
     return pass2;
 }
 
-/**
- * `Bezier.curveintersects(c1, c2)` with the default threshold. bezier-js
- * recomputes `bbox()` (extrema plus root finding) 2–3 times per sub-curve
- * and on every call for the same parts; this computes each sub-curve's
- * once and caches the parts' across calls, which relies on their points
- * never being mutated.
- */
 export function curveIntersects(c1: Bezier[], c2: Bezier[]): string[] {
     let intersections: string[] = [];
     for (const left of c1) {
@@ -100,7 +75,6 @@ function cachedBox(curve: Bezier): Box {
     return box;
 }
 
-/** bezier-js's `utils.pairiteration`, taking each curve's bbox along. */
 function pairIteration(c1: Bezier, c1Box: Box, c2: Bezier, c2Box: Box): string[] {
     if (
         c1Box.x.size + c1Box.y.size < CURVE_INTERSECTION_THRESHOLD &&
@@ -134,7 +108,6 @@ function pairIteration(c1: Bezier, c1Box: Box, c2: Bezier, c2Box: Box): string[]
     return results.filter((v, i) => results.indexOf(v) === i);
 }
 
-/** `Bezier.bbox()` always fills `mid` and `size`; the typings mark them optional. */
 interface Box {
     x: Required<MinMax>;
     y: Required<MinMax>;
@@ -152,7 +125,6 @@ function bboxOverlap(b1: Box, b2: Box): boolean {
     return true;
 }
 
-/** Cubic control points as `[x0, y0, x1, y1, x2, y2, x3, y3]`. */
 type Cubic = Float64Array;
 
 function controlPoints(curve: Bezier): Cubic {
@@ -163,7 +135,6 @@ function controlPoints(curve: Bezier): Cubic {
 const trialRight: Cubic = new Float64Array(8);
 const trialSplit: Cubic = new Float64Array(8);
 
-/** `curve.split(t1, t2).simple()`, for `0 <= t1 < t2`. */
 function isSimpleSplit(points: Cubic, t1: number, t2: number): boolean {
     if (t1 === 0) {
         halve(points, t2, trialSplit, true);
@@ -176,10 +147,6 @@ function isSimpleSplit(points: Cubic, t1: number, t2: number): boolean {
     return isSimple(trialSplit);
 }
 
-/**
- * The left or right part of `Bezier.split(t)`: bezier-js's `hull(t)`
- * points `[p0, q4, q7, q9]` or `[q9, q8, q6, p3]`.
- */
 function halve(src: Cubic, t: number, out: Cubic, left: boolean): void {
     for (let axis = 0; axis < 2; axis++) {
         const p0 = src[axis], p1 = src[axis + 2], p2 = src[axis + 4], p3 = src[axis + 6];
@@ -197,7 +164,6 @@ function halve(src: Cubic, t: number, out: Cubic, left: boolean): void {
     }
 }
 
-/** `Bezier.simple()` for a 2D cubic. */
 function isSimple(c: Cubic): boolean {
     const [x0, y0, x1, y1, x2, y2, x3, y3] = c;
     const a1 = angle(x0, y0, x3, y3, x1, y1);

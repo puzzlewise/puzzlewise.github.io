@@ -1,18 +1,3 @@
-/**
- * Offline harvest for src/images/backup-pool.json — the insurance images served
- * when Unsplash rate-limits the app (spec:
- * docs/superpowers/specs/2026-08-17-backup-image-pool-design.md). Metadata only;
- * the pixels stay hotlinked from the CDN. Goes through the image-proxy Worker,
- * so no Unsplash key is needed here — the Worker holds the current prod key.
- *
- * The photo->record mapping is reimplemented rather than imported from
- * src/images/unsplash.ts: that module's graph pulls src/diagnostics.ts, whose
- * module-scope `import.meta.env.DEV` throws under tsx.
- *
- * Run: npx tsx scripts/harvest-backup-pool.ts
- * Needs: VITE_IMAGE_PROXY_URL (env, or read from .env.local).
- */
-
 import { writeFileSync, readFileSync } from 'node:fs';
 import { IMAGE_CATEGORY_OPTIONS, buildImageQuery } from '../src/game/image-categories.js';
 import { isBlockedPhotographerUrl } from '../src/images/blocked-photographers.js';
@@ -22,7 +7,6 @@ const PER_BUCKET = 12;
 const ORIENTATIONS = ['landscape', 'portrait'] as const;
 const OUTPUT = new URL('../src/images/backup-pool.json', import.meta.url);
 const UTM = '?utm_source=puzzle&utm_medium=referral';
-// Courtesy pause between requests so a full 36-bucket harvest doesn't spike quota.
 const REQUEST_DELAY_MS = 1000;
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -81,7 +65,7 @@ async function main(): Promise<void> {
         for (const vibrant of [false, true]) {
             for (const orientation of ORIENTATIONS) {
                 const query = buildImageQuery(category.query, vibrant);
-                if (!query) continue; // non-'any' categories always have a query
+                if (!query) continue;
                 const raw = await fetchBucket(proxy, query, orientation);
                 let kept = 0;
                 for (const item of raw) {
@@ -94,7 +78,6 @@ async function main(): Promise<void> {
                         records.push(record);
                         kept++;
                     } catch {
-                        // Skip a malformed photo rather than abort the whole run.
                     }
                 }
                 console.log(`  ${category.id} vibrant=${vibrant} ${orientation}: ${kept}`);

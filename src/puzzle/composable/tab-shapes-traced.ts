@@ -1,12 +1,3 @@
-/**
- * Traced tab shape template — pulls cubic-Bezier paths from a photographed
- * library and applies six PRNG-driven transforms.
- *
- * Outer-PRNG contract LOCKED: exactly ONE outer call per generation, which
- * seeds a local sub-PRNG for all per-edge transforms.
- * See project_share_link_prng_contract.
- */
-
 import type { Point } from '../../model/types.js';
 import type { BezierPath } from './bezier-path.js';
 import { reverseBezierPath } from './bezier-path.js';
@@ -23,11 +14,6 @@ function lerp(a: number, b: number, t: number): number {
     return a + (b - a) * t;
 }
 
-/**
- * Derive a deterministic int seed for the local sub-PRNG from one outer draw.
- * createSeededRandom normalizes via `seed | 0`, so any int32 works; this is the
- * canonical mulberry32 [0,1) → uint32 scaling.
- */
 function seedFromFloat(v: number): number {
     return Math.floor(v * 4294967296);
 }
@@ -40,9 +26,6 @@ function mirrorLandmarksX(lm: TracedLandmarks): TracedLandmarks {
     };
 }
 
-/**
- * Smooth bump that's 0 at y=0, peaks at y=neck.y, 0 at y=head.y, 0 above.
- */
 function neckWeight(y: number, neckY: number, headY: number): number {
     if (y <= 0 || y >= headY) return 0;
     if (y < neckY) {
@@ -77,14 +60,6 @@ function pinchNeck(
     return { x: px + (p.x - px) * k, y: p.y };
 }
 
-/**
- * Build a traced tab template bound to a specific (frozen) ordered trace list;
- * the trace-set version chooses which list (see getTracedTemplates).
- *
- * Outer-PRNG contract LOCKED: exactly ONE outer call per generation, which
- * seeds a local sub-PRNG driving every per-edge transform. Changing `templates`
- * changes only which trace is selected and its geometry, not the PRNG call sequence.
- */
 export function createTracedTabTemplate(
     templates: readonly TracedTemplate[],
 ): TabTemplate {
@@ -95,14 +70,13 @@ export function createTracedTabTemplate(
             const subSeed = random();
             const local = createSeededRandom(seedFromFloat(subSeed));
 
-            const idx       = Math.floor(local() * templates.length); // local 1
-            const flip      = local() < 0.5;                          // local 2
-            // Cache the template id now (no PRNG draw) so the recorder sees the same index→id mapping.
+            const idx       = Math.floor(local() * templates.length);
+            const flip      = local() < 0.5;
             const templateId = templates[idx].id;
-            const scalex    = lerp(0.14, 0.20, local());              // local 3
-            const scaley    = lerp(0.85, 1.15, local());              // local 4
-            const mid       = lerp(0.45, 0.55, local());              // local 5
-            const neckScale = lerp(0.75, 1.10, local());              // local 6
+            const scalex    = lerp(0.14, 0.20, local());
+            const scaley    = lerp(0.85, 1.15, local());
+            const mid       = lerp(0.45, 0.55, local());
+            const neckScale = lerp(0.75, 1.10, local());
 
             recordTracedTabChoice({
                 templateIdx: idx, templateId,
@@ -133,9 +107,4 @@ export function createTracedTabTemplate(
     };
 }
 
-/**
- * Default (version 1) traced template. Retained for the TabTemplate surface and
- * unit tests; production resolves per trace-set version via the generator
- * (see traced-tab-generator.ts).
- */
 export const tracedTabTemplate: TabTemplate = createTracedTabTemplate(TRACED_TEMPLATES);

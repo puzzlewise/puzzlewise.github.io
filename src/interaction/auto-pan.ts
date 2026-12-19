@@ -4,10 +4,6 @@ export const EDGE_ZONE_PX = 50;
 
 export const MAX_PAN_SPEED_PX_PER_SEC = 600;
 
-/**
- * Velocity in screen pixels/second; positive x = pan right (viewport moves
- * left in world space). {0,0} if the pointer is in no edge zone.
- */
 export function computeAutoPanVelocity(
     pointer: Point,
     viewportWidth: number,
@@ -61,7 +57,6 @@ export class AutoPanController {
     start(groupId: number): void {
         this.activeGroupId = groupId;
         this.lastTimestamp = null;
-        // Loop starts on the first pointer update, not here.
     }
 
     updatePointer(pointer: Point): void {
@@ -103,25 +98,22 @@ export class AutoPanController {
         );
 
         if (velocity.x === 0 && velocity.y === 0) {
-            // Outside every edge zone — stop the loop; updatePointer() restarts it.
             this.lastTimestamp = null;
             return;
         }
 
         const dt = this.lastTimestamp !== null
-            ? Math.min((timestamp - this.lastTimestamp) / 1000, 0.1) // cap at 100ms to avoid jumps
+            ? Math.min((timestamp - this.lastTimestamp) / 1000, 0.1)
             : 0;
 
         if (dt > 0) {
             const screenDelta: Point = {
-                x: -velocity.x * dt, // negate: +velocity = pointer wants right = viewport pans left
+                x: -velocity.x * dt,
                 y: -velocity.y * dt,
             };
 
             this.callbacks.panViewport(screenDelta);
 
-            // Move the group in world space too, so the piece stays under the
-            // pointer as the viewport pans (otherwise it drifts).
             const worldDelta = this.callbacks.screenDeltaToWorld({
                 x: -screenDelta.x,
                 y: -screenDelta.y,

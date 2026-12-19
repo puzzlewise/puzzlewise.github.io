@@ -14,7 +14,6 @@ import { stashCandidates } from '../images/offline-stash.js';
 import { findImageCategory, buildImageQuery, resolveQueryOverride, isCustomQuery } from '../game/image-categories.js';
 import type { Orientation } from '../model/types.js';
 
-/** Candidates per picker fetch — one per grid tile, so tied to the tile count. */
 export const CANDIDATE_IMAGE_COUNT = CANDIDATE_COUNT;
 
 async function candidatesFromStash(

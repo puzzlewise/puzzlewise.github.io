@@ -1,10 +1,3 @@
-/**
- * Geometry-precision invariants for generated puzzles (#487). `createNewGame`
- * quantizes geometry to `GEOMETRY_PRECISION_DECIMALS`, so a puzzle reads the
- * same in memory, in `localStorage`, or regenerated from a share link. The
- * blob-size guard co-lives here to reuse the same expensive traced generation.
- */
-
 import { describe, it, expect, beforeAll } from 'vitest';
 import { createNewGame } from './init.js';
 import { parseEdgePath } from '../model/edge-path.js';
@@ -17,8 +10,6 @@ import { worstPrecision } from '../test-helpers/precision.js';
 import { generateRaw, imageSize, SEED, styles, viewport } from '../test-helpers/generation-style-cases.js';
 import type { GameState, GeneratedPiece } from '../model/types.js';
 
-// Swap the lazy-load stub for the real traced generator so traced generation
-// runs synchronously (else the stub throws "not loaded").
 beforeAll(() => {
     registerTabGenerator(tracedTabGenerator);
 });
@@ -48,10 +39,6 @@ describe('generated geometry precision', () => {
                 raw = generateRaw(style);
             });
 
-            // Generic walk (not a fixed field list) so a numeric field added to
-            // Edge/Piece later fails here automatically. Only `state.pieces` is
-            // walked: the config (e.g. composable `hf` = 1.333…) is deliberately
-            // not quantized, since rounding a generator parameter changes geometry.
             it(`carries no coordinate finer than ${GEOMETRY_PRECISION_DECIMALS} decimals`, () => {
                 expect(state.pieces.length).toBeGreaterThan(0);
 
@@ -80,8 +67,6 @@ describe('generated geometry precision', () => {
                 });
             });
 
-            // Sealing (model/seal-geometry.ts) runs after quantization, so pieces
-            // carry stored bounds and no dangling curve samples.
             it('seals pieces: bounds present, curve samples dropped', () => {
                 for (const piece of state.pieces) {
                     expect(piece.bounds).toBeDefined();
@@ -91,8 +76,6 @@ describe('generated geometry precision', () => {
                 }
             });
 
-            // `serializePieces` verifies rebuildability against in-memory edges,
-            // but the loader rebuilds from JSON-parsed ones.
             it('restores identical pieces through save → JSON → load', () => {
                 const blob = JSON.parse(JSON.stringify(serializeStatic(state)));
                 const progress = JSON.parse(JSON.stringify(serializeProgress(state)));
@@ -105,20 +88,6 @@ describe('generated geometry precision', () => {
     }
 });
 
-/**
- * Size guard for the persisted geometry blob (#487/#493, v12 derived-data
- * removal; #690, v14 mate-path dedup). v12 dropped `curvePoints` and omits
- * rebuildable `piece.shape`, taking the largest blob to ~1.15 MiB; v14 also
- * omits rebuildable mate paths, taking it to ~650k chars — well under the
- * ~4.75 MiB localStorage ceiling (#399). So this no longer polices "fits the
- * quota" but "the dedup keeps working": a failure means the blob grew back,
- * don't just raise the number.
- *
- * Measured in UTF-16 code units (`String.length`, the unit localStorage meters).
- * Wavy at 16×12 on a 1080×720 image is the largest production blob. Mildly
- * seed-dependent (634,204–650,117, ~2.5% spread over seeds 1/42/4242/999999);
- * the guard sits ~16% above the measured max, rounded up to the next 50,000.
- */
 const SIZE_GUARD_CHARS = 800_000;
 
 describe('persisted geometry size', () => {

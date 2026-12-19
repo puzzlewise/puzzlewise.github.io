@@ -62,11 +62,6 @@ function plan(state: GameState, presets: readonly RendererAppearance['outline'][
     return planAtlas(groups, scratch);
 }
 
-/**
- * Merges mated groups in a seeded random order until one group is left. Each
- * merge allocates the merged slot while the absorbed slots still hold their
- * halos, then frees them.
- */
 function simulateMerges(state: GameState, seed: number) {
     const size = sizer(state, OUTLINE_PRESETS);
     const solved = size(solvedOffsets(state, state.pieces.map((p) => p.id)));

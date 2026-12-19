@@ -207,8 +207,6 @@ describe('createDismissableOverlay', () => {
         });
 
         it('takes focus from the control that opened it', () => {
-            // #664: left on the opener, Space/Enter re-clicked it and stacked a
-            // second copy of the dialog.
             const { overlay } = createDismissableOverlay({ container, className: 'test-overlay' });
 
             expect(document.activeElement).toBe(overlay);
@@ -323,7 +321,6 @@ describe('createDismissableOverlay', () => {
         });
 
         it('ignores Escape while inside an inert ancestor', () => {
-            // The loading overlay makes `#app` inert and handles Escape itself.
             const onDismiss = vi.fn();
             const { overlay, dismiss } = createDismissableOverlay({
                 container,
@@ -349,8 +346,6 @@ describe('attachDismissablePopover', () => {
         anchor = document.createElement('button');
         document.body.appendChild(anchor);
 
-        // Run the install RAF synchronously so tests needn't wait a frame to
-        // dispatch outside-pointerdown.
         originalRAF = window.requestAnimationFrame;
         window.requestAnimationFrame = ((cb: FrameRequestCallback) => {
             cb(0);
@@ -544,7 +539,6 @@ describe('attachDismissablePopover', () => {
     });
 
     it('skips listener install if dismiss runs before the deferred frame', () => {
-        // Restore real RAF for this test so installation truly defers.
         window.requestAnimationFrame = originalRAF;
 
         const onDismiss = vi.fn();
@@ -557,7 +551,6 @@ describe('attachDismissablePopover', () => {
         });
         dismiss();
 
-        // Force any queued RAF callback to flush.
         return new Promise<void>((resolve) => {
             originalRAF(() => {
                 document.dispatchEvent(

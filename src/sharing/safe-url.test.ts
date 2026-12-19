@@ -9,8 +9,6 @@ describe('isSafeHttpUrl', () => {
 
     it('rejects javascript: URLs (the XSS vector)', () => {
         expect(isSafeHttpUrl('javascript:alert(1)')).toBe(false);
-        // Case and leading whitespace are normalized by the URL parser, so
-        // these still resolve to the javascript: scheme and stay rejected.
         expect(isSafeHttpUrl('  JavaScript:alert(1)')).toBe(false);
     });
 
@@ -61,9 +59,6 @@ describe('isSafeImageUrl', () => {
     });
 
     it('rejects blob: URLs', () => {
-        // The app's only createObjectURL is the corrupt-save download anchor,
-        // never an image; and a blob: from the sharer's session is dead on the
-        // recipient's machine anyway.
         expect(isSafeImageUrl('blob:https://example.com/1234')).toBe(false);
     });
 
@@ -78,14 +73,10 @@ describe('isSafeImageUrl', () => {
         '\\\\evil.example/pixel.png',
         '\\/evil.example/pixel.png',
     ])('rejects the protocol-relative form %s', (url) => {
-        // No scheme, so `new URL` throws as `first-puzzle.jpg` does — but a
-        // relative ref inherits the base's scheme, not origin, so each resolves
-        // to https://evil.example/. Inferring "relative" from the throw accepted all five.
         expect(isSafeImageUrl(url)).toBe(false);
     });
 
     it('still accepts the relative forms the app actually emits', () => {
-        // The guard against over-correcting the case above.
         expect(isSafeImageUrl('first-puzzle.jpg')).toBe(true);
         expect(isSafeImageUrl('/puzzle/first-puzzle.jpg')).toBe(true);
         expect(isSafeImageUrl('./first-puzzle.jpg')).toBe(true);

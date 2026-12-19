@@ -1,8 +1,5 @@
 /**
  * @vitest-environment jsdom
- *
- * classifyImageSource resolves relative URLs against window.location.href,
- * so the Unsplash-host cases below need a real DOM.
  */
 
 import { describe, it, expect } from 'vitest';
@@ -49,7 +46,6 @@ describe('buildFreshGameData', () => {
     });
 
     it('omits bootFallback rather than setting it false', () => {
-        // Absence cannot be filtered in Umami; the query subtracts on presence.
         expect('bootFallback' in buildFreshGameData(freshOpts())).toBe(false);
     });
 
@@ -107,8 +103,6 @@ describe('buildFreshGameData', () => {
     });
 
     it('omits imageCategory, vibrant, and imagePicked when the source is not Unsplash', () => {
-        // freshOpts()'s default state is non-Unsplash ('fallback'), so the
-        // trio must be absent, not falsy.
         const data = buildFreshGameData(freshOpts());
         expect('imageCategory' in data).toBe(false);
         expect('vibrant' in data).toBe(false);
@@ -124,7 +118,6 @@ describe('buildFreshGameData', () => {
     });
 
     it('omits traceSetVersion when the generated state carries none', () => {
-        // freshOpts()'s default is Classic with no classicConfig (legacy case).
         expect('traceSetVersion' in buildFreshGameData(freshOpts())).toBe(false);
     });
 
@@ -147,14 +140,11 @@ describe('buildFreshGameData', () => {
             },
         }));
         expect(data.generationMode).toBe('sync-fallback');
-        // The kind is low-cardinality (operators segment on it); the reason is free text.
         expect(data.generationFallbackKind).toBe('worker-error');
         expect(data.generationFallbackReason).toBe('Generation worker error');
     });
 
     it('omits the fallback fields rather than setting them undefined', () => {
-        // Umami cannot filter on absence, so an explicit `undefined` would
-        // show as a value rather than a missing key.
         const data = buildFreshGameData(freshOpts({
             generation: { mode: 'worker', durationMs: 250 },
         }));
@@ -179,7 +169,6 @@ describe('buildSharedGameData', () => {
     });
 
     it('derives orientation from the post-transpose grid, squares reading landscape', () => {
-        // Link stores the post-transpose grid (matches orientGridSize).
         expect(buildSharedGameData(sharedOpts({
             state: makeGameState({ gridSize: { cols: 4, rows: 9 } }),
         })).orientation).toBe('portrait');
@@ -199,7 +188,6 @@ describe('buildSharedGameData', () => {
     });
 
     it('omits traceSetVersion when the generated state carries none', () => {
-        // Pre-upgrade Classic link (no matching config block) carries no key.
         const state = makeGameState({ gridSize: { cols: 4, rows: 7 } });
         const data = buildSharedGameData(sharedOpts({ state }));
         expect('traceSetVersion' in data).toBe(false);
@@ -224,14 +212,11 @@ describe('buildSharedGameData', () => {
             },
         }));
         expect(data.generationMode).toBe('sync-fallback');
-        // The kind is low-cardinality (operators segment on it); the reason is free text.
         expect(data.generationFallbackKind).toBe('worker-error');
         expect(data.generationFallbackReason).toBe('Generation worker error');
     });
 
     it('omits the fallback fields rather than setting them undefined', () => {
-        // Umami cannot filter on absence, so an explicit `undefined` would
-        // show as a value rather than a missing key.
         const data = buildSharedGameData(sharedOpts({
             generation: { mode: 'worker', durationMs: 250 },
         }));

@@ -4,33 +4,17 @@ import { buildCells, pointOnRing, TAU, type CellEdge } from './ripples-geometry.
 
 export const LAYOUT_TRIES = 1500;
 
-/** `sides`: center distances in band widths — [] for one center, [m] for two, [a, b, c] (a largest) for three. */
 export interface Layout { centers: Point[]; sides: number[] }
 
 export interface LayoutRequest { frame: Size; w: number; count: number; spacing: number }
 
 const INSET = 0.5;
 const MIN_SPACING = 3;
-/**
- * A ring ending closer than this (in band widths) inside a border leaves a
- * strip of band too thin to hold a piece.
- */
 const BORDER_CLEARANCE = 0.25;
 const MEETING_CLEARANCE = 0.2;
-/**
- * Px. buildDCEL takes a curve end this close to another curve to lie on it,
- * so a ring crossing nearer than this to a frame corner, the end of a dividing
- * line or the point where three regions meet can cost the puzzle a piece.
- */
 const VERTEX_MARGIN_PX = ENDPOINT_ON_CURVE_TOLERANCE;
-/**
- * Px of `layoutHazard` a layout may still be cut with: buildDCEL places a
- * border split to within about 2 px on a 3000 px border, so 5 px clear of a
- * corner still escapes the 3 px merge.
- */
 export const HAZARD_ALLOWED_PX = 1;
 
-/** Requires frame.width > w and frame.height > w, count in 1..3, spacing an odd integer >= 3. */
 export function chooseLayout(req: LayoutRequest, rng: () => number): Layout {
     for (let count = req.count; count > 1; count--) {
         let leastHazard: Found | undefined;
@@ -46,7 +30,6 @@ export function chooseLayout(req: LayoutRequest, rng: () => number): Layout {
         ?? { centers: [{ x: req.frame.width / 2, y: req.frame.height / 2 }], sides: [] };
 }
 
-/** Largest shortfall against the clearances above; a layout passes at <= 0. -1 when there is nothing to check. */
 export function layoutPenalty(centers: readonly Point[], w: number, frame: Size): number {
     let worst = -1;
     buildCells(centers, frame).forEach((cell, i) => {
@@ -64,7 +47,6 @@ export function layoutPenalty(centers: readonly Point[], w: number, frame: Size)
     return worst;
 }
 
-/** Px by which the ring crossing nearest a region corner falls short of VERTEX_MARGIN_PX. */
 export function layoutHazard(centers: readonly Point[], w: number, frame: Size): number {
     let worst = -Infinity;
     buildCells(centers, frame).forEach((cell, i) => {

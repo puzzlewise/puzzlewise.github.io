@@ -1,9 +1,3 @@
-/**
- * The handler is exercised directly, not through a Workers runtime: it takes
- * `(request, env, fetchFn)` and uses only standard web APIs, so a plain vitest
- * run covers every routing and validation decision.
- */
-
 import { describe, it, expect, vi } from 'vitest';
 import {
     ALLOWED_ORIGINS,
@@ -22,11 +16,6 @@ import deployWorkerSrc from '../../.github/workflows/deploy-worker.yml?raw';
 
 const ENV: Env = { UNSPLASH_ACCESS_KEY: 'test-key' };
 
-/**
- * Spelled out, not read from `ALLOWED_ORIGINS[0]`: taking it from the array
- * would make every CORS assertion self-referential, so dropping the production
- * origin would leave the suite green.
- */
 const ALLOWED = 'https://adrianschmidt.github.io';
 
 
@@ -36,21 +25,12 @@ function get(path: string, origin?: string): Request {
     });
 }
 
-/**
- * The upstream URL a resolution routes to, asserting it resolved at all — so a
- * routing regression fails by name, not as `Invalid URL` elsewhere.
- */
 function upstreamUrl(result: ReturnType<typeof resolveUpstream>): URL {
     expect(result.ok).toBe(true);
 
     return new URL((result as { url: string }).url);
 }
 
-/**
- * Stub upstream recording the URL it was called with. Clones per call because
- * a `Response` body is single-use — a second read would surface as a silent
- * 502 from the handler's catch.
- */
 function stubFetch(
     response: Response = new Response('{}', {
         status: 200,
@@ -66,35 +46,17 @@ function authHeader(call: Parameters<typeof fetch>): string | null {
     return new Headers(call[1]?.headers).get('authorization');
 }
 
-/**
- * Guard: the Worker is an island. It's type-checked against the *app's* lib
- * set, so importing app code (or touching document/localStorage) compiles,
- * lints and passes `wrangler deploy --dry-run`, then throws in workerd. And
- * `deploy-worker.yml` redeploys only on `src/worker/**`, so a shared module
- * gets edited without republishing the Worker. The reverse is the bundle leak:
- * an app module importing from here puts api.unsplash.com back into the bundle.
- */
 describe('the image-proxy Worker island', () => {
-    /**
-     * Every `.ts` under `src/`, read as text. `import.meta.glob`, not
-     * `node:fs`, because `@types/node` isn't a dependency here.
-     */
     const SOURCES = import.meta.glob('/src/**/*.ts', {
         query: '?raw',
         import: 'default',
         eager: true,
     }) as Record<string, string>;
 
-    /**
-     * Every non-test module wrangler could pull into the Worker — the whole
-     * directory, since the outbound guard permits siblings and must inspect
-     * them too (a `src/worker/helpers.ts` importing app code would slip past).
-     */
     const WORKER_SOURCES = Object.entries(SOURCES).filter(
         ([path]) => path.startsWith('/src/worker/') && !path.endsWith('.test.ts'),
     );
 
-    /** Module specifiers a source names, in any form that creates an edge. */
     function specifiersIn(source: string): string[] {
         return [
             ...source.matchAll(
@@ -104,10 +66,6 @@ describe('the image-proxy Worker island', () => {
     }
 
     it('lives where deploy-worker.yml watches', () => {
-        // Two independent strings: wrangler.jsonc's `main` decides what
-        // deploys, deploy-worker.yml's path filter decides when. A coordinated
-        // move keeps CI green while every subsequent Worker edit stops
-        // triggering a deploy — the divergence begins one commit later.
         const main = (JSON.parse(
             wranglerSrc.replace(/^\s*\/\/.*$/gm, ''),
         ) as { main: string }).main;
@@ -121,19 +79,12 @@ describe('the image-proxy Worker island', () => {
     });
 
     it('has sources to scan', () => {
-        // Both scans below are "no match found" assertions, so a glob that
-        // silently matched nothing would leave them vacuously green forever.
         expect(WORKER_SOURCES.length).toBeGreaterThan(0);
         expect(Object.keys(SOURCES).length).toBeGreaterThan(100);
         expect(SOURCES).toHaveProperty('/src/images/unsplash.ts');
     });
 
     it('imports nothing from outside its own directory', () => {
-        // The property the whole src/worker/ placement rests on. Matches every
-        // edge form (static/dynamic/side-effect import, re-export), scoped to
-        // specifiers that *leave* src/worker/ — a sibling breaks neither
-        // property (wrangler bundles from main; editing it still trips the
-        // path filter).
         const escaping = WORKER_SOURCES.flatMap(([path, source]) =>
             specifiersIn(source)
                 .filter((s) => !s.startsWith('./') || s.includes('../'))
@@ -144,11 +95,6 @@ describe('the image-proxy Worker island', () => {
     });
 
     it('reaches for no browser-only global', () => {
-        // The more dangerous hazard: `document` type-checks here (compiled
-        // against the app's DOM lib) and passes --dry-run, then throws in
-        // workerd. Matches the property-access form, not the bare identifier,
-        // so the module header can name these globals in prose; stripping
-        // comments instead would eat `https://` and false-negative.
         const hits = WORKER_SOURCES.flatMap(([path, source]) =>
             (
                 source.match(
@@ -161,9 +107,6 @@ describe('the image-proxy Worker island', () => {
     });
 
     it('is imported by no shipped module', () => {
-        // Matches the same edge forms as the outbound guard — dynamic import()
-        // is how this repo code-splits, so a from-only pattern would miss the
-        // likeliest offender.
         const offenders = Object.entries(SOURCES)
             .filter(
                 ([path]) =>
@@ -181,8 +124,6 @@ describe('the image-proxy Worker island', () => {
 
 describe('ALLOWED_ORIGINS', () => {
     it('includes the production origin', () => {
-        // The live picker fails CORS the moment this drops out, and no other
-        // test in this file would notice.
         expect(ALLOWED_ORIGINS).toContain(ALLOWED);
     });
 
@@ -216,8 +157,6 @@ describe('resolveUpstream', () => {
     });
 
     it('drops parameters outside the allowlist', () => {
-        // The allowlist's point: collections/topics would reshape the search
-        // under our key, username would mine one photographer via our quota.
         const url = upstreamUrl(
             resolveUpstream(
                 new URL(
@@ -305,7 +244,6 @@ describe('resolveUpstream', () => {
     });
 
     it('lets no dot-segment slug reach a topic URL', () => {
-        // WHATWG URL parsing treats %2e%2e as `..`, so this arrives as /photos.
         const url = upstreamUrl(resolveUpstream(new URL('https://proxy.example/topics/%2e%2e/photos')));
 
         expect(url.pathname).toBe('/photos');
@@ -340,8 +278,6 @@ describe('resolveUpstream', () => {
     });
 
     it('does not let a caller nominate the key /download is billed to', () => {
-        // This route forwards the caller's query whole, so unlike /random the
-        // allowlist is not doing the work — the parameter is stripped by name.
         const url = upstreamUrl(
             resolveUpstream(
                 new URL(
@@ -356,8 +292,6 @@ describe('resolveUpstream', () => {
     });
 
     it('rejects a /download URL on another origin', () => {
-        // Without this the Worker is an open relay that attaches our key to
-        // any URL a caller names.
         const result = resolveUpstream(
             new URL(
                 `https://proxy.example/download?url=${encodeURIComponent('https://evil.example/photos/x/download')}`,
@@ -371,9 +305,6 @@ describe('resolveUpstream', () => {
         });
     });
 
-    // All look like api.unsplash.com to a careless check. The first two matter
-    // most: a suffix match (`endsWith('unsplash.com')`) would wave them
-    // through, the likeliest way this guard becomes an open relay.
     it.each(HOSTILE_DOWNLOAD_LOCATIONS)('rejects a /download URL that only looks like Unsplash (%s)', (_label, hostile) => {
         const result = resolveUpstream(
             new URL(
@@ -457,9 +388,6 @@ describe('handleRequest', () => {
     });
 
     it('pins the Unsplash API version', async () => {
-        // The client can't send this (an extra header would make its GET
-        // preflighted), so the Worker is the only place for it — without it a
-        // v2 response shape fails isUnsplashPhoto and degrades to bundled images.
         const fetchFn = stubFetch();
 
         await handleRequest(get('/random'), ENV, fetchFn);
@@ -472,10 +400,6 @@ describe('handleRequest', () => {
     });
 
     it('bounds how long it will wait on Unsplash', async () => {
-        // The client can't cancel this (#536), so this signal is all that
-        // stands between a stalled upstream and a browser-length wait — the
-        // duration is the point, not just presence. The literal is spelled out
-        // so raising UPSTREAM_TIMEOUT_MS is a deliberate edit here too.
         const timeout = vi.spyOn(AbortSignal, 'timeout');
         const fetchFn = stubFetch();
 
@@ -488,8 +412,6 @@ describe('handleRequest', () => {
     });
 
     it('passes an upstream rate-limit status through unchanged', async () => {
-        // #533 depends on this: a 403 must not be flattened to 200/500, or the
-        // client can't tell a rate limit from any other failure.
         const fetchFn = stubFetch(
             new Response('{"errors":["Rate Limit Exceeded"]}', { status: 403 }),
         );
@@ -572,10 +494,6 @@ describe('handleRequest', () => {
         'http://10.0.0.7:5173',
         'http://172.16.0.3:5173',
     ])('allows any port on the developer machine (%s)', async (origin) => {
-        // `vite`/`vite preview` fall back to the next free port, so pinning
-        // literal ones broke the picker with sibling worktrees running. The
-        // private ranges are `dev --host` on a phone, which worked on main
-        // because api.unsplash.com answers `Access-Control-Allow-Origin: *`.
         const response = await handleRequest(
             get('/random', origin),
             ENV,
@@ -605,9 +523,6 @@ describe('handleRequest', () => {
     });
 
     it('varies on Origin even when the origin is not allowed', async () => {
-        // The response that would poison a shared cache is this one — the one
-        // with no allow-origin header — so it is the one that most needs the
-        // marking.
         const response = await handleRequest(
             get('/random', 'https://evil.example'),
             ENV,
@@ -618,10 +533,6 @@ describe('handleRequest', () => {
     });
 
     it('states its own content type rather than reflecting upstream', async () => {
-        // Reflecting upstream's content-type is the one place an
-        // upstream-controlled string reaches the browser from our origin —
-        // enough to re-serve an Unsplash HTML error page as renderable HTML on
-        // a workers.dev subdomain; nosniff doesn't stop a *wrong* declared type.
         const fetchFn = stubFetch(
             new Response('<html>Bad Gateway</html>', {
                 status: 502,
@@ -635,9 +546,6 @@ describe('handleRequest', () => {
     });
 
     it('tells caches not to store a photo response', async () => {
-        // /random must return different photos each time; Unsplash's own
-        // directives don't survive the hop, so without this there's no cache
-        // policy at all.
         const response = await handleRequest(
             get('/random', ALLOWED),
             ENV,
@@ -677,7 +585,6 @@ describe('handleRequest', () => {
     });
 
     it('does not call upstream when validation fails', async () => {
-        // A rejected request must cost nothing against the Unsplash quota.
         const fetchFn = stubFetch();
 
         const response = await handleRequest(
@@ -691,8 +598,6 @@ describe('handleRequest', () => {
     });
 
     it('reports an unreachable upstream as a readable 502', async () => {
-        // Letting the exception escape hands the browser Cloudflare's HTML
-        // error page — no CORS header, so an opaque TypeError, not a status.
         const fetchFn = vi
             .fn<typeof fetch>()
             .mockRejectedValue(new Error('connection reset'));
@@ -710,9 +615,6 @@ describe('handleRequest', () => {
     });
 
     it('does not report the upstream failure back to the caller', async () => {
-        // The cause is dropped deliberately: a `String(error)` in the catch
-        // would hand an anonymous caller what the runtime knows about our
-        // network. This pins the fixed message against that mutation.
         const fetchFn = vi
             .fn<typeof fetch>()
             .mockRejectedValue(new Error('connect ECONNREFUSED 10.0.0.1:443'));
@@ -725,9 +627,6 @@ describe('handleRequest', () => {
     });
 
     it('passes a null-body upstream status through without throwing', async () => {
-        // `new Response('', { status: 204 })` throws — an empty string is still
-        // a body. Flattening 204 to 502 breaks the pass-through-status #533
-        // relies on.
         const fetchFn = stubFetch(new Response(null, { status: 204 }));
 
         const response = await handleRequest(get('/random'), ENV, fetchFn);
@@ -735,11 +634,6 @@ describe('handleRequest', () => {
         expect(response.status).toBe(204);
     });
 
-    // deploy.yml and deploy-preview.yml probe `GET {base}/download` with no
-    // url, reading 400 as "live and keyed" and 500 as "secret unset". That
-    // holds only while the config guard runs BEFORE routing — swap them and an
-    // unkeyed Worker answers 400, so both deploys look healthy while every real
-    // request 500s. Pinned on the exact request CI issues.
     it('answers the deploy probe with 500 when no key is set', async () => {
         const fetchFn = stubFetch();
 
@@ -755,8 +649,6 @@ describe('handleRequest', () => {
         const response = await handleRequest(get('/download'), ENV, fetchFn);
 
         expect(response.status).toBe(400);
-        // Still free: a rejected probe must never cost Unsplash quota, which
-        // is why this route was chosen over /random.
         expect(fetchFn).not.toHaveBeenCalled();
     });
 
@@ -767,9 +659,6 @@ describe('handleRequest', () => {
     });
 
     it('names missing configuration rather than forwarding an unauthorized request', async () => {
-        // `{}` is the real never-set shape (the secret is a separate deploy
-        // step, so the binding is absent, not empty). An unauthorized upstream
-        // call returns an opaque 401 that sends the operator the wrong way.
         const fetchFn = stubFetch();
 
         const response = await handleRequest(get('/random'), {}, fetchFn);

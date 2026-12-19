@@ -8,7 +8,6 @@ export interface DrawPasses {
     strokesOver: boolean;
     debugStrokes: boolean;
     mateless: boolean;
-    /** Inner tails are drawn whole and cut by the fragment shader at the drawn extent (#758). */
     clippedTips: boolean;
 }
 
@@ -18,7 +17,6 @@ export interface DrawOrder {
     isOuterEdge(edgeId: number): boolean;
 }
 
-/** The fringe is the only edge antialiasing without an outline; strokes and fringe share the stroke vertices. */
 export function drawPasses(
     appearance: Pick<RendererAppearance, 'outline' | 'innerOutline'>
         & Partial<Pick<RendererAppearance, 'debugPieces' | 'matelessEdges' | 'constantWidth'>>,
@@ -35,7 +33,6 @@ export function drawPasses(
     };
 }
 
-/** Returns whether vertices were added. */
 export function addDebugStrokes(store: GeometryStore, passes: DrawPasses): boolean {
     const mateless = passes.mateless && store.addStrokeCopies(KIND_MATELESS);
     const debug = passes.debugStrokes && store.addStrokeCopies(KIND_DEBUG_STROKE);
@@ -64,7 +61,6 @@ function concatenate(parts: readonly Uint32Array[], scratch?: Uint32Array): Uint
     return out;
 }
 
-/** What a group's drop-shadows are cast from: its fills, plus the outline stroke or else the AA fringe. */
 export function silhouetteIndices(order: DrawOrder, store: GeometryStore, groupId: number, stroke: boolean): Uint32Array {
     const parts: Uint32Array[] = [];
     for (const { id } of order.groupLayout(groupId)) {
@@ -83,7 +79,6 @@ export function silhouetteIndices(order: DrawOrder, store: GeometryStore, groupI
     return concatenate(parts);
 }
 
-/** Returns a view of `scratch` when it is large enough. `halos` lists index runs drawn under each group. */
 export function assembleIndices(
     order: DrawOrder,
     store: GeometryStore,
@@ -97,9 +92,6 @@ export function assembleIndices(
         const parts = store.strokeParts(edgeId);
         if (parts) result.push(parts.band, parts.startCap, parts.endCap);
     };
-    // Inner-outline strokes keep only their interior half, but a cap's interior
-    // half, and at an acute corner the band's square end, still reach past a
-    // convex corner, outside the piece.
     const pushInnerStroke = (edgeId: number): void => {
         const parts = store.strokeParts(edgeId);
         if (!parts) return;

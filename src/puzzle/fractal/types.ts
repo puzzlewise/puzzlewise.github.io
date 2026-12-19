@@ -1,9 +1,3 @@
-/**
- * DiagonalConnection: a diagonal link between two tiles, occupying the cell
- * (square) between them. ArcData: a quarter-circle arc segment forming a
- * piece boundary.
- */
-
 export interface Tile {
     x: number;
     y: number;
@@ -20,18 +14,13 @@ export interface DiagonalConnection {
 }
 
 export interface ArcData {
-    /** Center point of the arc's circle. */
     cx: number;
     cy: number;
     r: number;
-    /** Start point. */
     sx: number;
     sy: number;
-    /** End point. */
     ex: number;
     ey: number;
-    /** Sweep flag (0 or 1). */
     sign: number;
-    /** Quadrant (0-3). */
     quad: number;
 }

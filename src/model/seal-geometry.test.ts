@@ -11,7 +11,6 @@ function curvedPiece(): GeneratedPiece {
             {
                 id: 0, mateEdgeId: -1, matePieceId: -1,
                 path: 'L 10 0', start: { x: 0, y: 0 }, end: { x: 10, y: 0 },
-                // Sample dips below the endpoint box — must extend the bbox.
                 curvePoints: [{ x: 0, y: 0 }, { x: 5, y: -2.5 }, { x: 10, y: 0 }],
             },
             {

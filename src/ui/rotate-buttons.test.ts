@@ -109,7 +109,6 @@ describe('createRotateButtons', () => {
             rotationFocus.setFocus(7);
 
             const { ccw, cw } = getPair();
-            // CCW 200-8-44=148, CW 300+8=308, top midY 250-22=228
             expect(ccw!.style.left).toBe('148px');
             expect(cw!.style.left).toBe('308px');
             expect(ccw!.style.top).toBe('228px');
@@ -123,7 +122,6 @@ describe('createRotateButtons', () => {
             rotationFocus.setFocus(7);
 
             const { ccw } = getPair();
-            // left would be 5 - 8 - 44 = -47; clamped to 12 (viewport margin).
             expect(ccw!.style.left).toBe('12px');
         });
 
@@ -134,7 +132,6 @@ describe('createRotateButtons', () => {
             rotationFocus.setFocus(7);
 
             const { cw } = getPair();
-            // viewport.width=1024; max-left = 1024 - 44 - 12 = 968
             expect(cw!.style.left).toBe('968px');
         });
 
@@ -155,14 +152,13 @@ describe('createRotateButtons', () => {
             rotationFocus.setFocus(7);
 
             const { ccw } = getPair();
-            // viewport.height=768; max-top = 768 - 44 - 12 = 712
             expect(ccw!.style.top).toBe('712px');
         });
 
         it('does nothing if getFocusedGroupScreenBounds returns null', () => {
             const handle = build();
             handle.show();
-            rotationFocus.setFocus(99); // not in bounds map
+            rotationFocus.setFocus(99);
             expect(getAllPairs().length).toBe(0);
         });
     });
@@ -237,10 +233,8 @@ describe('createRotateButtons', () => {
 
             expect(ccw.classList.contains('rotate-button--fade-out-quick')).toBe(false);
             expect(ccw.classList.contains('rotate-button--fade-in')).toBe(true);
-            // No new pair was spawned alongside the rescued one
             expect(container.querySelectorAll('.rotate-button').length).toBe(2);
             expect(rotationFocus.focusedGroupId).toBe(7);
-            // Idle timer was restarted: still 5 s away from slow fade
             vi.advanceTimersByTime(4999);
             expect(ccw.classList.contains('rotate-button--fade-out-slow')).toBe(false);
             vi.advanceTimersByTime(1);
@@ -258,10 +252,9 @@ describe('createRotateButtons', () => {
 
             expect(oldCcw.classList.contains('rotate-button--fade-out-quick')).toBe(true);
             const newPair = container.querySelectorAll<HTMLButtonElement>('.rotate-button--ccw');
-            expect(newPair.length).toBe(2); // old + new
+            expect(newPair.length).toBe(2);
             const newCcw = newPair[1];
             expect(newCcw.classList.contains('rotate-button--fade-in')).toBe(true);
-            // bounds(8): CCW left = 500 - 8 - 44 = 448
             expect(newCcw.style.left).toBe('448px');
         });
     });
@@ -286,7 +279,7 @@ describe('createRotateButtons', () => {
 
             vi.advanceTimersByTime(4000);
             getPair().cw!.click();
-            vi.advanceTimersByTime(4000); // total 8s but timer should have reset at 4s
+            vi.advanceTimersByTime(4000);
 
             const ccw = container.querySelector<HTMLButtonElement>('.rotate-button--ccw')!;
             expect(ccw.classList.contains('rotate-button--fade-out-slow')).toBe(false);
@@ -343,7 +336,6 @@ describe('createRotateButtons', () => {
             expect(ccw!.classList.contains('rotate-button--fade-in')).toBe(true);
             expect(rotationFocus.focusedGroupId).toBe(7);
 
-            // Timer restarted: another 5s should be needed before slow fade
             vi.advanceTimersByTime(4999);
             expect(ccw!.classList.contains('rotate-button--fade-out-slow')).toBe(false);
             vi.advanceTimersByTime(1);

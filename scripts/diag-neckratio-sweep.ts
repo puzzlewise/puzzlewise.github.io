@@ -29,7 +29,6 @@ function makeTab(scalex: number, scaley: number, mid: number, neckRatio: number)
     return { ratio: maxY / xRange, xRange, maxY };
 }
 
-// Find what neckRatio gives ratio ≈ 2.0 at worst case (min scalex, max scaley)
 console.log('neckRatio → ratio (worst case: scalex=0.65, scaley=1.1, mid=0.5)');
 for (let nr = 0.25; nr <= 0.85; nr += 0.05) {
     const { ratio } = makeTab(0.65, 1.1, 0.5, nr);

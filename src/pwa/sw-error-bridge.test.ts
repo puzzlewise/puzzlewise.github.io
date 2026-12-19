@@ -106,7 +106,6 @@ describe('initSwErrorReporting', () => {
     });
 
     it('is a no-op (returns a disposer) when there is no service-worker target', () => {
-        // No `serviceWorker` dep and no `navigator` in the node test realm.
         expect(() => initSwErrorReporting()()).not.toThrow();
     });
 });

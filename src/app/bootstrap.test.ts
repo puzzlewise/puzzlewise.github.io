@@ -2,19 +2,6 @@
  * @vitest-environment jsdom
  */
 
-/**
- * Wiring-order tests for the composition root. These orderings held only
- * because of where statements sat in `main.ts` — a file no test could import;
- * pinned here as contracts. Includes the one agreement no statement order can
- * enforce: `installDevHooks` and `installToolbar` must get the *same* `solve`
- * reference, or `window.__solvePuzzle` and the Solve button drift apart.
- *
- * Most collaborators are spy-*wrapped* so the real implementations still run.
- * `global-handlers`, `boot-sequence`, `start-new-game`, `load-shared-puzzle`
- * and `new-game-flow` are replaced outright: they reach analytics, the
- * network, the save file, or the dialog's own preference loading and DOM.
- */
-
 import {
     describe, it, expect, beforeEach, afterEach, onTestFinished, vi, type Mock, type MockInstance,
 } from 'vitest';
@@ -23,8 +10,6 @@ import type { MergeResult } from '../game/group-merging.js';
 import type { SharePayload } from '../sharing/index.js';
 import { makeGameState, makeSavedGameState, makeRectPiece } from '../test-helpers/fixtures.js';
 
-// `virtual:pwa-register` exists only at build time, so the real module can't
-// load under Vitest (see `pwa/register.ts`).
 vi.mock('../pwa/register.js', () => ({
     initPwaUpdates: vi.fn(() => ({
         attemptShareLinkRescue: vi.fn(async () => 'no-update' as const),
@@ -35,16 +20,12 @@ vi.mock('./global-handlers.js', () => ({ installGlobalHandlers: vi.fn() }));
 vi.mock('./boot-sequence.js', () => ({ runBootSequence: vi.fn(async () => {}) }));
 vi.mock('./start-new-game.js', () => ({ startNewGame: vi.fn(async () => {}) }));
 vi.mock('./load-shared-puzzle.js', () => ({ loadSharedPuzzle: vi.fn(async () => {}) }));
-// Replaced outright, not spy-wrapped, so calling `onNewGame` doesn't run the
-// real dialog's preference loading and DOM construction.
 vi.mock('./new-game-flow.js', () => ({ openNewGameDialog: vi.fn() }));
 
 vi.mock('./rotation-ui.js', async (importOriginal) => {
     const actual = await importOriginal<typeof import('./rotation-ui.js')>();
     return {
         ...actual,
-        // Spy the *returned* `syncVisibility`: `bootstrap` reads it as a bare
-        // value at construction, so a later spy wouldn't be the session's ref.
         createRotationUi: vi.fn((deps: Parameters<typeof actual.createRotationUi>[0]) => {
             const ui = actual.createRotationUi(deps);
             return { ...ui, syncVisibility: vi.fn(ui.syncVisibility) };
@@ -68,9 +49,6 @@ vi.mock('./share-link-loader.js', async (importOriginal) => {
     };
 });
 
-// The real zoom waits on rAF plus a `transitionend` that never fires in
-// jsdom, so the settle callback is captured from the mock and invoked by
-// hand — also the only way to observe what the overlay reads at settle time.
 vi.mock('./viewport-fit.js', async (importOriginal) => {
     const actual = await importOriginal<typeof import('./viewport-fit.js')>();
     return { ...actual, zoomToFitCompletedPuzzle: vi.fn() };
@@ -113,9 +91,6 @@ vi.mock('./dev-hooks.js', async (importOriginal) => {
     return { ...actual, installDevHooks: vi.fn(actual.installDevHooks) };
 });
 
-// Spy on `track` so the completion payload `merge-result` emits is
-// observable; every other export (only types are load-bearing here) passes
-// through untouched.
 vi.mock('../analytics/index.js', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../analytics/index.js')>();
     return { ...actual, track: vi.fn(), whenAnalyticsReady: vi.fn((send: () => void) => send()) };
@@ -127,7 +102,6 @@ const webgl = vi.hoisted(() => ({
     options: undefined as WebGlRendererOptions | undefined,
 }));
 
-// jsdom has no WebGL: every constant reads 0 and every call succeeds.
 vi.mock('../renderer/webgl/gl-context.js', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../renderer/webgl/gl-context.js')>();
     const answers: Record<string, unknown> = {
@@ -196,8 +170,6 @@ import { runMoveReceiver } from '../move/move-receiver.js';
 import { runInIdleChunks } from './idle-chunks.js';
 import { warmEdgePathBounds } from '../game/index.js';
 import type { NewGameData, PuzzleCompletedData } from '../analytics/index.js';
-// From the module, not the barrel: the token key is deliberately not part of
-// the persistence layer's public surface.
 import { STORAGE_KEY, GEOMETRY_SEED_KEY } from '../persistence/storage.js';
 import { loadGameContext, loadGameStartedAt, saveGameContext } from '../analytics/game-context.js';
 import type { LoadSharedPuzzleDeps } from './load-shared-puzzle.js';
@@ -216,11 +188,6 @@ const HOOK_NAMES = [
     '__reproPuzzle',
 ] as const;
 
-/**
- * Evidence that importing `./bootstrap.js` ran nothing. Captured at
- * module-evaluation time because `beforeEach`'s `vi.clearAllMocks()` would
- * erase it: a `bootstrap.ts` that ran on import would boot the app on import.
- */
 const atImportTime = {
     globalHandlerCalls: vi.mocked(installGlobalHandlers).mock.calls.length,
     puzzleTables: document.querySelectorAll(PUZZLE_TABLE_SELECTOR).length,
@@ -240,10 +207,6 @@ function createdCompletionPresenter(): { show: Mock<(state: GameState) => void> 
     return result.value as unknown as { show: Mock<(state: GameState) => void> };
 }
 
-/**
- * A state whose single group holds every piece — what `checkAndMarkWin` reads
- * as completed, so `applyMergeResult` reaches the completion handler for real.
- */
 function makeCompletedState(): GameState {
     const pieces = [
         makeRectPiece({ id: 0, width: 100, height: 100 }),
@@ -292,19 +255,11 @@ function windowListenerOrder(spy: MockInstance<typeof window.addEventListener>, 
 
 describe('bootstrap', () => {
     let root: HTMLElement;
-    // Recording pass-throughs so `afterEach` can undo every listener a
-    // `bootstrap()` call installs on a shared target; otherwise repeated boots
-    // accumulate `hashchange`/`pagehide`/`visibilitychange` listeners and make
-    // later listener-counting tests order-dependent. (`onColorSchemeChange`'s
-    // `MediaQueryList` listener needs no cleanup — `matchMedia()` returns a
-    // fresh object per call.)
     let windowListeners: MockInstance<typeof window.addEventListener>;
     let documentListeners: MockInstance<typeof document.addEventListener>;
 
     beforeEach(() => {
         localStorage.clear();
-        // Clears call records only; the `vi.fn(actual.…)` implementations
-        // survive, which these tests rely on.
         vi.clearAllMocks();
         root = document.createElement('div');
         document.body.replaceChildren(root);
@@ -338,8 +293,6 @@ describe('bootstrap', () => {
     });
 
     it('installs global handlers before starting the boot sequence', () => {
-        // Analytics and error tracking have to be up before anything that can
-        // throw runs, or the first failure of a session goes unreported.
         bootstrap(root);
 
         expect(installGlobalHandlers).toHaveBeenCalledWith(root);
@@ -357,9 +310,6 @@ describe('bootstrap', () => {
     });
 
     it("hands the session's onInstalled the rotation UI's syncVisibility", () => {
-        // Makes the ordering a data dependency, not a convention: `onInstalled`
-        // is built from `rotationUi.syncVisibility` read as a bare value, so
-        // the rotation UI must exist when the session is constructed.
         bootstrap(root);
 
         const { onInstalled } = vi.mocked(createGameSession).mock.calls[0][0];
@@ -370,9 +320,6 @@ describe('bootstrap', () => {
     });
 
     it('registers the hashchange listener after kicking off the boot sequence', () => {
-        // Boot runs synchronously to its first await, so this order is
-        // observable: registering first would let a hashchange during boot
-        // race the boot flow's own share-link read.
         bootstrap(root);
 
         expect(windowListenerOrder(windowListeners, 'hashchange')).toBeGreaterThan(
@@ -381,8 +328,6 @@ describe('bootstrap', () => {
     });
 
     it('routes a later hashchange through the share-link loader', () => {
-        // A `#p=` link pasted into an open tab changes the hash but triggers
-        // no reload; the loader handles it, not a second boot sequence.
         bootstrap(root);
         const { tryLoad } = createdShareLinks();
         vi.mocked(runBootSequence).mockClear();
@@ -395,9 +340,6 @@ describe('bootstrap', () => {
     });
 
     it('installs cross-tab invalidation of the geometry-ownership token', () => {
-        // Unwired, the app trusts a token another tab already invalidated —
-        // #404's torn save, which the #490 fast path must not give back.
-        // Asserted through behavior, not "addEventListener was called".
         bootstrap(root);
         localStorage.setItem(GEOMETRY_SEED_KEY, '5');
 
@@ -413,11 +355,6 @@ describe('bootstrap', () => {
     });
 
     it('installs geometry-token invalidation before boot is kicked off', () => {
-        // A storage event reaches only a document already listening and is
-        // never replayed (and never fires in the tab that wrote), so any event
-        // loop turn before the install loses another tab's geometry writes.
-        // `bootstrap` is synchronous to `runBootSequence`, so none passes
-        // today — this holds if a statement above ever gains an `await`.
         bootstrap(root);
 
         expect(windowListenerOrder(windowListeners, 'storage')).toBeLessThan(
@@ -426,8 +363,6 @@ describe('bootstrap', () => {
     });
 
     it('passes one and the same solve reference to the dev hooks and the toolbar', () => {
-        // `window.__solvePuzzle` and the Solve button are one action; binding
-        // it once stops a later edit desynchronizing them.
         bootstrap(root);
 
         const devSolve = vi.mocked(installDevHooks).mock.calls[0][0].solve;
@@ -437,10 +372,6 @@ describe('bootstrap', () => {
     });
 
     it("wires both start/share deps objects' hasCurrentGame to the session", () => {
-        // Both are replaced outright, so the third argument each mocked call
-        // captures *is* the real deps object bootstrap built, letting
-        // `hasCurrentGame` be called directly. Reached through
-        // `installDevHooks`.
         bootstrap(root);
         const session = createdSession();
 
@@ -461,10 +392,6 @@ describe('bootstrap', () => {
 
         expect(sharedDeps.hasCurrentGame).toBe(startNewGameDeps.hasCurrentGame);
 
-        // Asks `hasGame()`, not `current() !== undefined`: `install` makes the
-        // state current before wiring interaction, so they disagree over a
-        // blank canvas (#488). They diverge only inside `install`, so pin the
-        // call rather than a state this test can't construct.
         const hasGameSpy = vi.spyOn(session, 'hasGame');
         const currentSpy = vi.spyOn(session, 'current');
         try {
@@ -587,8 +514,6 @@ describe('bootstrap', () => {
     });
 
     it('puts the background-color control in the right-hand toolbar, between Gather and Help', () => {
-        // `install-toolbar.test.ts` pins the full order with a stand-in
-        // control; this checks the real picker lands in the toolbar.
         bootstrap(root);
 
         const children = [...root.querySelector('.right-toolbar')!.children];
@@ -601,11 +526,6 @@ describe('bootstrap', () => {
     });
 
     it('hands the background-color handle to the share-link load path', () => {
-        // The handle exists only after `installToolbar` invokes
-        // `installBackgroundColorControl`, so the shared-puzzle deps must be
-        // built after. Asserted present first because
-        // `objectContaining({ backgroundColor: undefined })` matches an absent
-        // key.
         bootstrap(root);
         const installed = vi.mocked(installBackgroundColor).mock.results[0];
         expect(installed.type, 'installBackgroundColor did not return').toBe('return');
@@ -623,12 +543,6 @@ describe('bootstrap', () => {
         );
     });
 
-    // #512: the share-link binding must not converge on the dev-hooks
-    // 'repro' source, or a `__reproPuzzle` replay of a known-bad puzzle would
-    // inflate the `piece-count-mismatch` count. Pinned at the *resolved*
-    // default ('shared') via `?? 'shared'`, not a fixed-arity
-    // `toHaveBeenCalledWith`: making the source explicit is semantically
-    // identical to omitting it but would fail an arity-sensitive matcher.
     it('leaves the real share-link binding at the default source', () => {
         bootstrap(root);
         const { loadShared } = vi.mocked(createShareLinkLoader).mock.calls[0][0];
@@ -640,10 +554,6 @@ describe('bootstrap', () => {
         expect(call?.[3] ?? 'shared').toBe('shared');
     });
 
-    // #512: the same split for `startNewGame`'s `'dev'` source. The dev-hooks
-    // `start` binding is the only route to `__newComposableGame`'s arbitrary
-    // sine configs outside a crafted link, so a mismatch it surfaces must not
-    // look like a real player's game.
     it('labels the dev-hooks start binding as a dev-console start', () => {
         bootstrap(root);
         const { start } = vi.mocked(installDevHooks).mock.calls[0][0];
@@ -653,10 +563,6 @@ describe('bootstrap', () => {
         expect(call?.[3]).toBe('dev');
     });
 
-    // The two real player paths stay at the default. The `toBeDefined` floor
-    // keeps `?? 'fresh'` from passing vacuously: without it a binding that
-    // stopped calling `startNewGame` leaves `call` undefined and the defaulted
-    // assertion still holds.
     it('leaves the boot-path start binding at the default source', () => {
         bootstrap(root);
         const { start } = vi.mocked(runBootSequence).mock.calls[0][0];
@@ -681,11 +587,6 @@ describe('bootstrap', () => {
     });
 
     it('reads the session late before showing the completion overlay', () => {
-        // The zoom settles up to ~1000ms after the win, so the session is read
-        // inside the settle callback, not captured: by then a new game may
-        // have replaced the finished one, and the overlay's "Challenge a
-        // friend" link is built from the state it's handed. Nothing installed
-        // means no overlay; capturing the completed state would show it.
         bootstrap(root);
         const { applyMerge } = vi.mocked(createGameSession).mock.calls[0][0];
         const completed = makeCompletedState();
@@ -699,9 +600,6 @@ describe('bootstrap', () => {
     });
 
     it('shows the completion overlay for the game installed when the zoom settles', () => {
-        // Counterpart to the test above: the late read is only half the
-        // contract, and a `bootstrap` that never showed the overlay satisfies
-        // that half. Pins the positive direction with a real installed game.
         bootstrap(root);
         const session = createdSession();
         const completed = makeCompletedState();
@@ -713,19 +611,12 @@ describe('bootstrap', () => {
         const [, , , onSettled] = vi.mocked(zoomToFitCompletedPuzzle).mock.calls[0];
         onSettled();
 
-        // Asserted against the session's report, not local `completed`, so it
-        // reads as "the overlay gets the still-installed game"; the `toBe`
-        // first guards against comparing two `undefined`s.
         expect(session.current(), 'nothing installed to celebrate').toBe(completed);
         expect(createdCompletionPresenter().show).toHaveBeenCalledTimes(1);
         expect(createdCompletionPresenter().show).toHaveBeenCalledWith(session.current());
     });
 
     it('skips the completion overlay when a fresh game is installed by the time the zoom settles', () => {
-        // The settle has no cancel handle, so a win then New Game inside the
-        // ~1s zoom still lands with "something installed" true — of the fresh
-        // puzzle. Showing the win screen over it links a friend to an
-        // unfinished puzzle. Identity with the zoomed-for game discriminates.
         bootstrap(root);
         const session = createdSession();
         const completed = makeCompletedState();
@@ -734,9 +625,6 @@ describe('bootstrap', () => {
         const { applyMerge } = vi.mocked(createGameSession).mock.calls[0][0];
         applyMerge(completed, { group: completed.groups[0], mergeCount: 1 } satisfies MergeResult, [0]);
 
-        // A new puzzle starts while the completion zoom runs.
-        // `makeCompletedState` is un-won until `applyMerge` marks it, so a
-        // second one stands in for any fresh game.
         const fresh = makeCompletedState();
         session.install(fresh);
         expect(fresh, 'a fresh game must be a different object').not.toBe(completed);
@@ -749,11 +637,6 @@ describe('bootstrap', () => {
     });
 
     it('skips the completion overlay when the game installed at settle time is a different finished one', () => {
-        // Identity, not "the installed game is finished": that weaker test
-        // passes here, yet showing this zoom's win screen for a puzzle it
-        // never framed is the same wrong-link defect. Only the debug Solve
-        // hook can finish a second puzzle inside the ~1s window; no production
-        // path installs a finished game there.
         bootstrap(root);
         const session = createdSession();
         const completed = makeCompletedState();
@@ -766,8 +649,6 @@ describe('bootstrap', () => {
         otherFinished.completed = true;
         session.install(otherFinished);
 
-        // Installing a finished game opens its own overlay from the install
-        // path, so the settle is measured against that count, not zero.
         const beforeSettle = createdCompletionPresenter().show.mock.calls.length;
         expect(beforeSettle, 'the installed finished game shows its own overlay').toBe(1);
 
@@ -778,19 +659,9 @@ describe('bootstrap', () => {
     });
 
     it('clears the cached new-game analytics when a game is installed (#507)', () => {
-        // A throw between `session.install` and the deferred `onGameAnalytics`
-        // assignment leaves the *previous* puzzle's payload cached against the
-        // *new* game (both start flows install first, assign later). Clearing
-        // in the install hook means the worst case is a state-derived
-        // completion event — the supported resume-from-localStorage shape —
-        // not one carrying another puzzle's `source` / `imageCategory` /
-        // `vibrant` / geometry.
         bootstrap(root);
         const session = createdSession();
 
-        // Prime the cache through the same `onGameAnalytics` binding the start
-        // flow uses, then install a new game without a following assignment —
-        // the "threw before the analytics were re-cached" window.
         const { start } = vi.mocked(installDevHooks).mock.calls[0][0];
         void start({ cols: 2, rows: 2 }, {});
         const startNewGameDeps = vi.mocked(startNewGame).mock.calls.at(-1)![2];
@@ -809,16 +680,11 @@ describe('bootstrap', () => {
         const { applyMerge } = vi.mocked(createGameSession).mock.calls[0][0];
         applyMerge(completed, { group: completed.groups[0], mergeCount: 1 } satisfies MergeResult, [0]);
 
-        // `track`'s overloads collapse to the last signature under
-        // `mock.calls`, so widen to a plain event tuple to read any event.
         const calls = vi.mocked(track).mock.calls as unknown as Array<[string, PuzzleCompletedData]>;
         const completedCall = calls.find(([name]) => name === 'puzzle-completed');
         expect(completedCall, 'no puzzle-completed event fired').toBeDefined();
         const payload = completedCall![1];
-        // Derived from `completed`, not the stale 'wavy' cache.
         expect(payload.cutStyle).toBe('classic');
-        // Fields only a cached NewGameData carries — their absence is proof the
-        // stale payload did not win.
         expect(payload).not.toHaveProperty('source');
         expect(payload).not.toHaveProperty('imageCategory');
         expect(payload).not.toHaveProperty('vibrant');
@@ -904,7 +770,6 @@ describe('bootstrap', () => {
         });
 
         it('keeps the slot owner\'s analytics when the new puzzle fails to save', () => {
-            // The previous puzzle stays in the slot and resumes on reload.
             saveGameContext(11, startedData, 1_000);
             bootstrap(root);
             const deps = startDeps();
@@ -933,9 +798,6 @@ describe('bootstrap', () => {
         });
 
         it('drops the previous analytics as soon as a new puzzle is saved', () => {
-            // A share link reuses its originator's seed, so if the start
-            // throws before its own analytics are known, a leftover record
-            // for that seed would be read back as this game's.
             saveGameContext(11, startedData, 1_000);
             bootstrap(root);
             const deps = startDeps();
@@ -1091,8 +953,6 @@ describe('bootstrap', () => {
         });
 
         it('reports no replaced game for one installed but never made playable', () => {
-            // `install` makes the state current before wiring interaction, so
-            // a start that threw there leaves a puzzle nobody played (#488).
             bootstrap(root);
             const session = createdSession();
             session.install(makeUnfinishedState());
@@ -1156,7 +1016,6 @@ describe('bootstrap', () => {
 
         it('webgl init throwing WebGLUnsupportedError shows the unsupported message and does not boot the game', () => {
             webgl.initError = new WebGLUnsupportedError('no-webgl2');
-            // `index.html`'s static "Building puzzle…" overlay, which only boot would remove.
             const loading = document.createElement('div');
             loading.className = 'loading-overlay';
             document.body.appendChild(loading);
@@ -1245,7 +1104,6 @@ describe('bootstrap', () => {
         });
 
         it('reports a context lost during init with no puzzle installed', () => {
-            // `session` doesn't exist yet when `init` reports a loss.
             webgl.onInit = (options) => options.onContextEvent({ phase: 'lost' });
 
             expect(() => bootstrap(root)).not.toThrow();
@@ -1366,8 +1224,6 @@ describe('bootstrap', () => {
     });
 
     it('falls back to #app when no root is given', () => {
-        // The default argument is evaluated at call time, keeping `main.ts`
-        // free of a DOM lookup while leaving this module importable.
         const app = document.createElement('div');
         app.id = 'app';
         document.body.replaceChildren(app);

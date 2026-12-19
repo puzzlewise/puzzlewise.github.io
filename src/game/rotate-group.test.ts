@@ -86,7 +86,6 @@ describe('rotateGroup', () => {
             x: bounds.minX + bounds.width / 2,
             y: bounds.minY + bounds.height / 2,
         };
-        // 90° CW: (x,y) → (-y, x)
         const rotated = { x: -localCenter.y, y: localCenter.x };
         const worldCenterAfter = {
             x: group.position.x + rotated.x,
@@ -168,8 +167,6 @@ describe('rotateGroup', () => {
     });
 
     it('holds a non-center pivotLocal fixed in world space', () => {
-        // Pivot = piece 0's center (50,50), not the bbox center (100,50): the
-        // test fails if the param is ignored for the computed-bounds default.
         const p0 = makeSquarePiece(0);
         const p1 = makeSquarePiece(1);
         const group: PieceGroup = {

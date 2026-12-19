@@ -13,8 +13,6 @@ export function createPieceOutlineColorPicker(
     const picker = createSwatchPicker({
         container: options.container,
         button: {
-            // No glyph — the button's background previews the current color via
-            // CSS (`.outline-color-button` = `var(--piece-outline-color)`).
             icon: null,
             title: 'Outline colour',
             className: 'outline-color-button',

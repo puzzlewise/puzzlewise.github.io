@@ -7,13 +7,6 @@ export interface ClampedTabResult {
     svgPath: string;
 }
 
-/**
- * @param curvePoints - Dense sampling of the edge curve (piece-local coords);
- *                      first = edge start, last = edge end.
- * @param tabPath - Tab shape in normalized space ((0,0)→(1,0), +Y protrusion).
- * @param tCenter - Where on the curve to place the tab (0–1).
- * @param chordFraction - Tab chord as fraction of total curve length.
- */
 export function clampTabToCurve(
     curvePoints: Point[],
     tabPath: BezierPath,
@@ -36,14 +29,12 @@ export function clampTabToCurve(
     const span = Math.sqrt(dx * dx + dy * dy) || 1;
     const tx = dx / span;
     const ty = dy / span;
-    // Normal: perpendicular, left of travel (tab protrusion)
     const nx = ty;
     const ny = -tx;
 
     const mx = (pLeft.x + pRight.x) / 2;
     const my = (pLeft.y + pRight.y) / 2;
 
-    // The template may not span [0,1] — normalize first.
     const xMin = tabPath[0].x;
     const xMax = tabPath[tabPath.length - 1].x;
     const xRange = xMax - xMin || 1;
@@ -66,7 +57,6 @@ export function clampTabToCurve(
     for (let i = 1; i <= iLeft; i++) {
         parts.push(`L ${fmt(curvePoints[i].x)} ${fmt(curvePoints[i].y)}`);
     }
-    // Exact left anchor (may fall between sample points)
     parts.push(`L ${fmt(pLeft.x)} ${fmt(pLeft.y)}`);
 
     parts.push(bezierPathToSvg(transformedTab));

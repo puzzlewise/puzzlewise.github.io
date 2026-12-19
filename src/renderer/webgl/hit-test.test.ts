@@ -86,7 +86,6 @@ describe('hitTest', () => {
 
     test('respects group rotation', () => {
         const scene = setup([makeRectPiece({ id: 0 })], [group(10, 0, { x: 200, y: 200 }, 90)]);
-        // Rotating 90 degrees about (200, 200) maps the square onto x in [100, 200], y in [200, 300].
         expect(hitTest(scene, { x: 150, y: 250 }, IDENTITY)).toBe(0);
         expect(hitTest(scene, { x: 250, y: 250 }, IDENTITY)).toBeNull();
         expect(hitTest(scene, { x: 150, y: 150 }, IDENTITY)).toBeNull();

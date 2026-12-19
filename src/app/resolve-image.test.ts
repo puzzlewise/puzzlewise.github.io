@@ -282,7 +282,6 @@ describe('resolveUnsplashImage', () => {
         const resolved = await resolveUnsplashImage(REGULAR, 'any', false, 'portrait');
 
         expect(vi.mocked(fetchRandomPhotos).mock.calls[0][4]).toBe('portrait');
-        // 1080 wide, height derived from the 2:3 portrait aspect.
         expect(resolved?.imageSize).toEqual({ width: 1080, height: 1620 });
     });
 

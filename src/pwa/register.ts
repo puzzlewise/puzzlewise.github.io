@@ -1,10 +1,3 @@
-/**
- * Thin glue; decision logic lives in `update-controller.ts` (unit-tested).
- * `virtual:pwa-register` only exists at build time, so this file is
- * deliberately not re-exported from `pwa/index.ts` — that would pull the
- * virtual module into unit tests.
- */
-
 import { registerSW } from 'virtual:pwa-register';
 import {
     createUpdateController,
@@ -26,10 +19,6 @@ export interface PwaUpdates {
     attemptShareLinkRescue: () => Promise<RescueOutcome>;
 }
 
-/**
- * @param flush  Flush pending autosave before any reload, so a change inside
- *               the debounce window survives the version switch.
- */
 export function initPwaUpdates(
     flush: () => void,
     reload: () => void = () => location.reload(),
@@ -42,9 +31,6 @@ export function initPwaUpdates(
         },
     });
 
-    // The registration arrives asynchronously via onRegisteredSW; a rescue
-    // started earlier awaits this promise (bounded by its own deadline — it
-    // never resolves on the dev server, where no SW registers).
     let resolveRegistration: (r: ServiceWorkerRegistration | null) => void = () => {};
     const registrationPromise = new Promise<ServiceWorkerRegistration | null>(
         (resolve) => { resolveRegistration = resolve; },
@@ -70,9 +56,6 @@ export function initPwaUpdates(
             }
             resolveRegistration(registration ?? null);
         },
-        // If the SW can't register, there's no update funnel for the session.
-        // Label it rather than let it surface as a generic unhandled-error.
-        // Fires at most once per load, so it needs no flood guard.
         onRegisterError(error) {
             resolveRegistration(null);
             diagnostics.warn('[pwa] service worker registration failed', error);

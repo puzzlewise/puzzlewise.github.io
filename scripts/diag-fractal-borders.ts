@@ -1,12 +1,3 @@
-/**
- * Diagnostic: render fractal-puzzle outer borders for multiple sizes/seeds
- * and verify programmatically that every mateless edge is a straight line
- * on the puzzle rectangle (invariant from issue #211).
- *
- * Run: npx tsx scripts/diag-fractal-borders.ts
- * Outputs: scripts/diag-output/fractal-borders-*.svg
- */
-
 import { writeFileSync, mkdirSync } from 'fs';
 import { generateFractalPuzzle } from '../src/puzzle/fractal/index.js';
 

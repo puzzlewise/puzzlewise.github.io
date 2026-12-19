@@ -16,16 +16,10 @@ const SLOW_FADE_MS = 750;
 export interface RotateButtonsOptions {
     container: HTMLElement;
     rotationFocus: RotationFocus;
-    /** Rotate the given group by 90° in the given direction. */
     onRotate: (groupId: number, direction: RotationDirection) => void;
-    /** Return `null` when the group cannot be located (e.g. just removed). */
     getFocusedGroupScreenBounds: (
         groupId: number,
     ) => { left: number; right: number; top: number; bottom: number } | null;
-    /**
-     * In CSS pixels. Defaults to `visualViewport`, falling back to
-     * `window.innerWidth/Height`.
-     */
     getViewportSize?: () => { width: number; height: number };
 }
 
@@ -41,7 +35,6 @@ interface ActivePair {
     cw: HTMLButtonElement;
     idleTimerId: ReturnType<typeof setTimeout> | null;
     removalTimerId: ReturnType<typeof setTimeout> | null;
-    /** Bound on the CCW button only (either button works). */
     transitionEndListener: ((e: Event) => void) | null;
     state: 'visible' | 'fade-out-quick' | 'fade-out-slow';
 }
@@ -115,8 +108,6 @@ export function createRotateButtons(
         container.appendChild(ccw);
         container.appendChild(cw);
 
-        // Force a layout pass so the browser paints opacity:0 before --fade-in
-        // lands; otherwise it sees both classes at once and skips the transition.
         ccw.getBoundingClientRect();
 
         ccw.classList.add('rotate-button--fade-in');
@@ -151,8 +142,6 @@ export function createRotateButtons(
     function handleRotateClick(direction: RotationDirection): void {
         if (!active) return;
         const groupId = active.groupId;
-        // pointer-events:none on quick-fade means clicks can only land on
-        // visible or slowly-fading pairs.
         if (active.state !== 'visible') rescueActive();
         startIdleTimer();
         onRotate(groupId, direction);
@@ -181,11 +170,10 @@ export function createRotateButtons(
         active.cw.classList.remove('rotate-button--fade-in');
         active.ccw.classList.add('rotate-button--fade-out-slow');
         active.cw.classList.add('rotate-button--fade-out-slow');
-        schedulePairRemoval(active, SLOW_FADE_MS, /* clearFocusOnRemove */ true);
+        schedulePairRemoval(active, SLOW_FADE_MS, true);
     }
 
     function startQuickFadeOut(pair: ActivePair): void {
-        // The pair may be mid slow-fade, upgraded to quick because focus moved away.
         cancelPairRemoval(pair);
         if (pair.idleTimerId !== null) {
             clearTimeout(pair.idleTimerId);
@@ -196,7 +184,7 @@ export function createRotateButtons(
         pair.cw.classList.remove('rotate-button--fade-in', 'rotate-button--fade-out-slow');
         pair.ccw.classList.add('rotate-button--fade-out-quick');
         pair.cw.classList.add('rotate-button--fade-out-quick');
-        schedulePairRemoval(pair, QUICK_FADE_MS, /* clearFocusOnRemove */ false);
+        schedulePairRemoval(pair, QUICK_FADE_MS, false);
     }
 
     function schedulePairRemoval(
@@ -218,9 +206,6 @@ export function createRotateButtons(
         };
         pair.transitionEndListener = onEnd;
         pair.ccw.addEventListener('transitionend', onEnd);
-        // Fallback in case transitionend never fires (element removed before the
-        // transition, or display:none). +100 outlasts a normal transition rather
-        // than racing it.
         pair.removalTimerId = setTimeout(onEnd, fallbackMs + 100);
     }
 
@@ -254,8 +239,6 @@ export function createRotateButtons(
             return;
         }
         if (active && active.groupId === focusedGroupId) {
-            // RotationFocus fires only on change, so reaching here means focus was
-            // cleared and re-set on the same piece within the quick-fade window.
             if (active.state !== 'visible') {
                 rescueActive();
                 startIdleTimer();

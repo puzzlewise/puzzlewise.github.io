@@ -1,18 +1,12 @@
 :root {
-  /* First-paint fallback before JS applies the saved/default color.
-     Matches the default preset so there's no flash. */
   --puzzle-bg-color: var(--color-glaucous-lighter);
   --piece-opacity: 1;
 
-  /* UI chrome colors — dark scheme (default) */
   --ui-fg: #e0e0e0;
   --ui-overlay-subtle: rgba(255, 255, 255, 0.05);
   --ui-overlay: rgba(255, 255, 255, 0.1);
   --ui-overlay-hover: rgba(255, 255, 255, 0.18);
   --ui-overlay-active: rgba(255, 255, 255, 0.25);
-  /* Floating-control scrim — opposite tone to the foreground so controls
-     stay legible over same-tone pieces (issue #388). Dark scheme (light
-     controls) = dark scrim to contrast same-tone pieces. */
   --ui-control-scrim: rgba(0, 0, 0, 0.45);
   --ui-control-scrim-hover: rgba(0, 0, 0, 0.55);
   --ui-control-scrim-active: rgba(0, 0, 0, 0.65);
@@ -23,16 +17,7 @@
   --ui-muted-link: rgba(255, 255, 255, 0.65);
   --ui-muted-link-hover: rgba(255, 255, 255, 0.9);
 
-  /* Accent + frosted surfaces, drawn from the extended palette (violet
-     family) so the chrome coheres with the color set. The accent is used
-     at varying alpha via color-mix() at each call site. */
   --ui-accent: var(--color-violet-light);
-  /* Multi-select highlight glow. Isolated from --ui-accent (which colors all
-     the chrome) so it can flip lightness per background without restyling
-     buttons/borders/etc. Dark backgrounds get a pale violet — a notch lighter
-     than the chrome accent (--color-violet-light) for maximum lightness
-     separation; the [data-ui-scheme="light"] block below flips it dark so a
-     same-hue light background doesn't wash it out. */
   --selection-glow: var(--color-violet-lighter);
   --ui-surface: rgba(30, 27, 52, 0.95);
   --ui-toast-bg: rgba(28, 25, 44, 0.78);
@@ -43,14 +28,12 @@
   background-color: var(--puzzle-bg-color);
 }
 
-/* Light background override — switch UI chrome to dark-on-light */
 [data-ui-scheme="light"] {
   --ui-fg: #2d2d2d;
   --ui-overlay-subtle: rgba(0, 0, 0, 0.04);
   --ui-overlay: rgba(0, 0, 0, 0.07);
   --ui-overlay-hover: rgba(0, 0, 0, 0.12);
   --ui-overlay-active: rgba(0, 0, 0, 0.18);
-  /* Light scheme = light scrim under the dark-foreground controls. */
   --ui-control-scrim: rgba(255, 255, 255, 0.55);
   --ui-control-scrim-hover: rgba(255, 255, 255, 0.65);
   --ui-control-scrim-active: rgba(255, 255, 255, 0.75);
@@ -60,8 +43,6 @@
   --ui-muted: rgba(0, 0, 0, 0.4);
   --ui-muted-link: rgba(0, 0, 0, 0.55);
   --ui-muted-link-hover: rgba(0, 0, 0, 0.8);
-  /* Dark violet glow reads like a colored shadow on light backgrounds,
-     where the light violet would wash out on same-hue swatches. */
   --selection-glow: var(--color-violet-darker);
 }
 
@@ -91,8 +72,6 @@ html, body {
   -webkit-touch-callout: none;
 }
 
-/* The bottom inset keeps clear of `.app-version`. No z-index, so the
-   buttons and the background panel keep their places in the root stacking order. */
 .right-toolbar {
   --toolbar-inset: 12px;
   position: absolute;
@@ -196,16 +175,10 @@ html, body {
   background: color-mix(in srgb, var(--ui-accent) 22%, transparent);
 }
 
-/* The marquee button sits directly below the multi-select button. */
 .marquee-tool-button {
   top: 58px;
 }
 
-/*
- * Rotate CW/CCW buttons — float next to the focused piece.
- * `top`/`left` are set inline by rotate-buttons.ts based on the
- * focused group's screen-space bounding box.
- */
 .rotate-button {
   position: absolute;
   z-index: 9999;
@@ -242,14 +215,6 @@ html, body {
   transition: opacity 100ms ease-out;
 }
 
-/*
- * Two fade-out modes — same target opacity, different speeds and
- * pointer-events. The asymmetry is intentional: quick fade-out is for
- * "user dismissed" (so the pair must not absorb a stray click during the
- * fade), while slow fade-out is for "idle timeout" (the user can rescue
- * the pair by tapping a button during the fade — so pointer-events stay
- * enabled).
- */
 .rotate-button--fade-out-quick {
   opacity: 0;
   transition: opacity 100ms ease-out;
@@ -261,11 +226,6 @@ html, body {
   transition: opacity 750ms ease-out;
 }
 
-/*
- * Free-rotation drag handle — single round button below the focused
- * group's bbox. Mirrors `.rotate-button` styling but circular and
- * single-instance.
- */
 .rotate-handle {
   position: absolute;
   z-index: 9999;
@@ -451,10 +411,6 @@ html, body {
   pointer-events: none;
 }
 
-/*
- * Modal internals — always use dark-scheme variables regardless of
- * the page-level UI scheme, because modal panels have dark backgrounds.
- */
 .size-picker-dialog,
 .info-modal,
 .swatch-grid {
@@ -508,11 +464,6 @@ html, body {
   margin: 0 24px 20px;
 }
 
-/*
- * Scrollable body of the new-game dialog — the title above stays pinned.
- * Carries the dialog's horizontal + bottom padding so the scrollbar hugs
- * the dialog edge without escaping the rounded corners.
- */
 .dialog-content {
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -557,13 +508,6 @@ html, body {
 
 .image-picker-grid {
   display: grid;
-  /*
-   * minmax(0, 1fr), not bare 1fr: 1fr means minmax(auto, 1fr), and the
-   * cells' auto minimum is inflated by the tile's aspect-ratio +
-   * height:100% intrinsic-sizing feedback (the tile border leaks through
-   * the 16/10 ratio), which grows both tracks past the fair share and
-   * pushes the grid's right edge out of line with the dialog's other rows.
-   */
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 10px;
   margin-bottom: 10px;
@@ -666,12 +610,6 @@ html, body {
   height: 100%;
 }
 
-/*
- * Photographer credit — Unsplash guidelines require attribution wherever
- * a photo is displayed, including these candidate thumbnails. Sits on an
- * on-photo scrim, so its colors are theme-independent by design (always
- * rendered over an image, never over the UI surface).
- */
 .image-picker-credit {
   position: absolute;
   left: 0;
@@ -686,7 +624,7 @@ html, body {
   overflow: hidden;
   text-overflow: ellipsis;
   background: linear-gradient(transparent, rgba(0, 0, 0, 0.6));
-  border-radius: 0 0 12px 12px; /* match .image-picker-tile's radius */
+  border-radius: 0 0 12px 12px;
 }
 
 .image-picker-credit:hover {
@@ -774,11 +712,6 @@ html, body {
   border-radius: 12px;
 }
 
-/*
- * Generic two-column "label + control" row used throughout the new-game
- * dialog (size + cut-style sliders, fractal options, image source, etc.).
- * Despite the historical name, this is not slider-specific.
- */
 .dialog-row {
   display: flex;
   flex-wrap: wrap;
@@ -787,12 +720,6 @@ html, body {
   margin-bottom: 10px;
 }
 
-/*
- * Trim the bottom margin off the last row of the boxed composable section,
- * where it would otherwise sit flush against the box's own padding. The
- * unboxed cut-style options (fractal/wavy) keep their 10px gap so the row
- * below — the image source — doesn't crowd the Borderless checkbox.
- */
 .composable-sliders .dialog-row:last-child {
   margin-bottom: 0;
 }
@@ -809,12 +736,6 @@ html, body {
   cursor: pointer;
 }
 
-/*
- * Shared checkbox styling for form controls across dialogs (New Game dialog
- * and help and settings modals). A single class governs both size and accent so checkboxes
- * match everywhere. Uses the same purple accent as the other dialog inputs so
- * the native check contrasts clearly in both light and dark UI schemes.
- */
 .form-checkbox {
   width: 18px;
   height: 18px;
@@ -886,13 +807,6 @@ html, body {
   accent-color: var(--ui-accent);
 }
 
-/*
- * Short-and-wide viewports (phone landscape): the stacked dialog cannot fit,
- * so lay the two content groups side by side — settings left, image picker
- * right — and widen the dialog to hold them. The internal scroll from
- * .dialog-content remains the fallback when even two columns overflow
- * (e.g. Composable's sliders open on a very short screen).
- */
 @media (min-width: 700px) and (max-height: 560px) {
   .size-picker-dialog {
     max-width: 680px;
@@ -923,10 +837,6 @@ html, body {
   background: var(--ui-overlay-hover);
 }
 
-/* Reusable swatch-grid popover (background picker, outline picker …).
-   Generic appearance only — each instance supplies its own positioning
-   via an extra class (see `.bg-color-panel`), so multiple pickers can
-   anchor independently rather than stacking at the same coordinates. */
 .swatch-grid {
   display: grid;
   grid-template-columns: repeat(var(--swatch-columns, 20), minmax(0, 1fr));
@@ -1135,7 +1045,6 @@ html, body {
   margin: 0 0 8px 0;
 }
 
-/* Debug section is a <details>; style the summary to look like an h3. */
 .info-section-summary {
   font-size: 1rem;
   font-weight: 600;
@@ -1150,7 +1059,6 @@ details.info-section[open] > .info-section-summary {
   margin-bottom: 8px;
 }
 
-/* Reproduction params block — copy/screenshot target in bug reports. */
 .info-repro-block {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 0.8rem;
@@ -1227,8 +1135,6 @@ details.info-section[open] > .info-section-summary {
   cursor: pointer;
 }
 
-/* Size, accent and cursor come from .form-checkbox; only the layout margin
- * reset is specific to the info-modal toggle rows. */
 .info-setting-toggle input[type="checkbox"] {
   margin: 0;
 }
@@ -1352,7 +1258,6 @@ details.info-section[open] > .info-section-summary {
   margin-top: 3px;
 }
 
-/* Responsive: ensure buttons don't overlap on small screens */
 @media (max-height: 400px) {
   .right-toolbar {
     --toolbar-inset: 8px;
@@ -1426,8 +1331,6 @@ details.info-section[open] > .info-section-summary {
   to   { opacity: 1; transform: translate(-50%, 0); }
 }
 
-/* Persistent "update ready" indicator. Reuses the toast look but is a real
-   button (clickable, no auto-dismiss). Tapping reloads into the new version. */
 .update-available-indicator {
   position: fixed;
   bottom: 24px;
@@ -1447,8 +1350,6 @@ details.info-section[open] > .info-section-summary {
   animation: app-toast-in 180ms ease-out;
 }
 
-/* Corrupt-save dialog (startup recovery prompt). z-index sits above the
-   loading overlay (10003) so it is visible during boot. */
 .corrupt-save-overlay,
 .move-overlay,
 .renderer-failure-overlay {
@@ -1493,7 +1394,6 @@ details.info-section[open] > .info-section-summary {
   margin: 0 0 20px;
 }
 
-/* Under the update indicator (10002): a locked-out player can still take an update. */
 .renderer-failure-overlay {
   z-index: 10001;
 }
@@ -1622,10 +1522,6 @@ details.info-section[open] > .info-section-summary {
 .loading-overlay__text {
   opacity: 0.85;
 }
-/* `--ui-backdrop` has no dark override, so this sits on the same dark
-   surface in both schemes and must draw from a token that stays light in
-   both. `--color-gray-light` darkens to #adadad, which over a bright photo
-   showing through the backdrop lands around 3.6:1 — below AA. */
 .loading-overlay__cancel {
   padding: 8px 16px;
   font: inherit;

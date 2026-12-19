@@ -1,8 +1,3 @@
-/**
- * Pieces merge when their matching edges are placed within tolerance of
- * perfect alignment, regardless of where they are on the table.
- */
-
 import type { Edge, GameState, Piece, PieceGroup, Point } from '../model/types.js';
 import {
     getBorderEdges,
@@ -17,14 +12,8 @@ import { pieceCenterLocal } from './group-bounds.js';
 
 export const MERGE_TOLERANCE_PX = 18;
 
-/**
- * Default angular tolerance (deg) for free-mode merge. Equals the Strict
- * preset; Normal/Forgiving override via `rotationTolerance` in
- * `merge-tolerance.ts`.
- */
 export const MERGE_ROTATION_TOLERANCE_DEG = 10;
 
-/** Epsilon (deg) for treating a rotation delta as zero (skip no-op snaps). */
 export const SNAP_EPSILON_DEG = 1e-9;
 
 export interface MergeCandidate {
@@ -34,21 +23,12 @@ export interface MergeCandidate {
     movedEdge: Edge;
     targetPiece: Piece;
     targetEdge: Edge;
-    /** Positional correction to snap the moved group into alignment. */
     snapDelta: Point;
 }
 
-/**
- * Cached quantities for `getWorldPositionAfterRotationSnap`, built once per
- * measurement. `null` means the rotation delta is below `SNAP_EPSILON_DEG`
- * (no-snap fast path).
- */
 interface RotationSnapContext {
-    /** Rotation pivot in un-rotated group-local space — the moved candidate piece's center. */
     pivotLocal: Point;
-    /** World-space pivot, fixed during the snap. */
     worldPivot: Point;
-    /** Group rotation after applying the snap delta, normalized to [0, 360). */
     newRotation: number;
 }
 
@@ -64,12 +44,6 @@ function buildRotationSnapContext(
     };
 }
 
-/**
- * World position of a piece-local point as if the group were rotated by
- * `extraDeg` around the pivot (as `rotateGroup` snaps). Null `snapCtx`
- * (`extraDeg ≈ 0`) collapses to `getWorldPosition`, leaving quarter-turn
- * merges unaffected.
- */
 function getWorldPositionAfterRotationSnap(
     pieceLocal: Point,
     pieceId: number,
@@ -102,26 +76,12 @@ function distance(a: Point, b: Point): number {
     return Math.sqrt(dx * dx + dy * dy);
 }
 
-/**
- * Alignment measurement for a mate-edge pair — shared by merge detection and
- * snap-proximity rotation. `distance` is measured AFTER simulating the merge's
- * rotation snap, so it reflects distance from the snapped placement.
- */
 export interface EdgeAlignmentMeasurement {
-    /** Signed degrees the moved group must rotate to match the target (wrap-aware). */
     rotationDelta: number;
-    /** Average distance between mate endpoints after the simulated rotation snap. */
     distance: number;
-    /** Positional correction to perfect alignment (after the rotation snap). */
     snapDelta: Point;
 }
 
-/**
- * Measure how well a moved edge aligns with its mate, without tolerance.
- * The simulated snap pivots on the MOVED PIECE's center (not the group bbox),
- * so a flush edge measures flush at any group size (#530); `mergeGroups` must
- * snap around the same pivot or `snapDelta` lands elsewhere.
- */
 export function measureEdgeAlignment(
     movedPiece: Piece,
     movedEdge: Edge,
@@ -144,7 +104,6 @@ export function measureEdgeAlignment(
         movedEdge.end, movedPiece.id, movedGroup, snapCtx,
     );
 
-    // Mate edges run in opposite directions: start↔end are swapped.
     const targetStart = getWorldPosition(targetEdge.start, targetPiece.id, targetGroup);
     const targetEnd = getWorldPosition(targetEdge.end, targetPiece.id, targetGroup);
 
@@ -176,8 +135,6 @@ export function checkEdgeAlignment(
         targetPiece, targetEdge, targetGroup,
     );
 
-    // Groups only mate when rotations are within tolerance. In quarter-turn
-    // mode the delta is always 0, so the tolerance is a no-op.
     if (Math.abs(m.rotationDelta) > rotationTolerance) {
         return { aligned: false, snapDelta: { x: 0, y: 0 } };
     }
@@ -187,10 +144,6 @@ export function checkEdgeAlignment(
     return { aligned: true, snapDelta: m.snapDelta };
 }
 
-/**
- * Returns ALL candidates, not just the closest — the caller decides how
- * to handle multiple merges (cascading).
- */
 export function detectMerges(
     movedGroupId: number,
     state: GameState,

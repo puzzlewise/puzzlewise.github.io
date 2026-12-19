@@ -1,11 +1,3 @@
-/**
- * Minimal ambient decls for the Node builtins the tests and test helpers use.
- * Deliberately not `@types/node`: `tsconfig.json` pins `types` to
- * `vite/client` + `vite-plugin-pwa/client`, so the app's type surface is a
- * browser's — pulling in Node's would let `process`/`Buffer`/`__dirname`
- * typecheck in client code that has none at runtime. Keep to what's imported.
- */
-
 declare module 'node:child_process' {
     export function spawnSync(
         file: string,

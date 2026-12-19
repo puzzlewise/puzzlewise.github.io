@@ -1,13 +1,3 @@
-/**
- * A `BezierPath` is a flat point array: one start point then groups of three
- * (cp1, cp2, end) per cubic segment — `[p0, cp1, cp2, p1, cp1, cp2, p2, ...]`.
- * Shared by the procedural and composable/topology pipelines.
- *
- * `bezierPathToSvg` assumes the caller already moved to `path[0]` and emits
- * only `C` commands; short paths (<4 points) fall back to a single `L` to the
- * last point so the caller's sub-path stays connected.
- */
-
 import type { Point } from '../../model/types.js';
 import { fmt } from '../../model/path-format.js';
 
@@ -33,9 +23,6 @@ export function bezierPathToSvg(path: BezierPath): string {
     return parts.join(' ');
 }
 
-/**
- * Reverse a BezierPath to create the mating edge.
- */
 export function reverseBezierPath(path: BezierPath): BezierPath {
     const reversed: Point[] = [];
     const n = path.length;
@@ -51,18 +38,10 @@ export function reverseBezierPath(path: BezierPath): BezierPath {
     return reversed;
 }
 
-/**
- * Mirror a BezierPath's Y coordinates to convert a tab into a blank
- * (or vice versa).
- */
 export function mirrorBezierPathY(path: BezierPath): BezierPath {
     return path.map(p => ({ x: p.x, y: -p.y }));
 }
 
-/**
- * Shrink a tab (footprint and depth) without regenerating it. Placement is
- * relative to the path's midpoint, so scaling about the origin shrinks uniformly.
- */
 export function scaleBezierPath(path: BezierPath, sx: number, sy: number): BezierPath {
     return path.map(p => ({ x: p.x * sx, y: p.y * sy }));
 }

@@ -1,11 +1,5 @@
-// Safari has no requestIdleCallback; the fallback yields a macrotask between
-// chunks of at most this many milliseconds.
 const FALLBACK_CHUNK_MS = 8;
 
-/**
- * Runs `work` on each item in idle-time chunks, always at least one item per
- * chunk. Returns a cancel function that stops the remaining items.
- */
 export function runInIdleChunks<T>(
     items: readonly T[],
     work: (item: T) => void,

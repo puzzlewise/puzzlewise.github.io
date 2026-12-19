@@ -10,7 +10,6 @@ export interface PuzzleImageLoadTracker {
 }
 
 export function createPuzzleImageLoadTracker(deps: {
-    /** The renderer's settle for the puzzle it rendered last; see `Renderer.photoSettled`. */
     photoSettled: () => Promise<'loaded' | 'failed'>;
     now?: () => number;
 }): PuzzleImageLoadTracker {

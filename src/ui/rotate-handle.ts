@@ -11,23 +11,14 @@ const SLOW_FADE_MS = 750;
 export interface RotateHandleOptions {
     container: HTMLElement;
     rotationFocus: RotationFocus;
-    /** Emitted continuously during drag with an additive delta. */
     onRotate: (groupId: number, deltaDegrees: number) => void;
-    /** Emitted on drag end, after the final `onRotate`; the host runs merge-detection here. */
     onCommit: (groupId: number) => void;
-    /** Emitted at drag start (pointerdown), before the first onRotate. Returns the
-     * world-space pivot, or null to decline — no drag starts and no onRotateEnd
-     * follows. Fires exactly once per drag, so hosts may latch per-gesture state. */
     onRotateStart: (groupId: number) => { x: number; y: number } | null;
-    /** Emitted when a drag ends — on commit AND cancel — after any final
-     * onRotate/onCommit. Guarantees release of the latch onRotateStart acquires,
-     * so it can't leak into the next drag. */
     onRotateEnd: (groupId: number) => void;
     getFocusedGroupScreenBounds: (groupId: number) =>
         | { left: number; right: number; top: number; bottom: number }
         | null;
     getViewportSize?: () => { width: number; height: number };
-    /** Current rotation of the focused group, in degrees. */
     getGroupRotation: (groupId: number) => number | null;
     screenToWorld: (clientX: number, clientY: number) => { x: number; y: number };
 }
@@ -54,7 +45,7 @@ let iconTemplate: SVGElement | null = null;
 function makeBidirectionalRotateIcon(): SVGElement {
     if (!iconTemplate) {
         const doc = new DOMParser().parseFromString(iconSvgSource, 'image/svg+xml');
-        iconTemplate = document.importNode(doc.documentElement, /* deep */ true) as unknown as SVGElement;
+        iconTemplate = document.importNode(doc.documentElement, true) as unknown as SVGElement;
     }
     return iconTemplate.cloneNode(true) as SVGElement;
 }
@@ -134,9 +125,6 @@ export function createRotateHandle(
             }
             window.removeEventListener('pointerdown', drag.extraPointerListener, true);
             drag = null;
-            // Use the spawn closure's groupId, not active?.groupId: a focus change
-            // nulls `active` before cancelling the drag, and skipping onRotateEnd
-            // would leak the host's per-gesture pivot latch into the next drag.
             if (commit) {
                 options.onCommit(groupId);
             }
@@ -145,15 +133,13 @@ export function createRotateHandle(
         }
 
         function cancelDrag(): void {
-            finalizeDrag(/* commit */ false);
+            finalizeDrag(false);
         }
 
         button.addEventListener('pointerdown', (event) => {
             if (drag !== null) return;
             const initialRotation = options.getGroupRotation(groupId);
             if (initialRotation === null) return;
-            // Guard rotation first so a declined drag never leaves the host an
-            // opened gesture to unwind.
             const pivot = options.onRotateStart(groupId);
             if (!pivot) return;
 
@@ -162,7 +148,6 @@ export function createRotateHandle(
 
             button.setPointerCapture(event.pointerId);
 
-            // Multi-finger cancel: a second pointerdown anywhere ends the drag.
             const extraPointerListener = (e: PointerEvent): void => {
                 if (e.pointerId === event.pointerId) return;
                 cancelDrag();
@@ -195,22 +180,18 @@ export function createRotateHandle(
 
         button.addEventListener('pointerup', (event) => {
             if (!drag || event.pointerId !== drag.pointerId) return;
-            finalizeDrag(/* commit */ true);
+            finalizeDrag(true);
         });
 
         button.addEventListener('pointercancel', (event) => {
             if (!drag || event.pointerId !== drag.pointerId) return;
-            finalizeDrag(/* commit */ false);
+            finalizeDrag(false);
         });
 
-        // Stops the iOS tap-then-hold loupe (#751). A cancelled `touchstart`
-        // also suppresses `click`, so this button must stay pointer-driven.
         button.addEventListener('touchstart', (event) => {
             event.preventDefault();
         }, { passive: false });
 
-        // Force a reflow so the browser registers the base-rule opacity:0
-        // before the fade-in class lands (mirrors rotate-buttons.ts).
         button.getBoundingClientRect();
         button.classList.add('rotate-handle--fade-in');
 
@@ -257,14 +238,12 @@ export function createRotateHandle(
 
     function startSlowFadeOut(): void {
         if (!active) return;
-        // Unreachable today (idle timer cleared during drag); guards future
-        // callers that might re-arm the timer mid-drag.
         if (active.isDragging()) return;
         clearIdleTimer();
         active.state = 'fade-out-slow';
         active.button.classList.remove('rotate-handle--fade-in');
         active.button.classList.add('rotate-handle--fade-out-slow');
-        scheduleRemoval(active, SLOW_FADE_MS, /* clearFocusOnRemove */ true);
+        scheduleRemoval(active, SLOW_FADE_MS, true);
     }
 
     function startQuickFadeOut(handle: ActiveHandle): void {
@@ -280,7 +259,7 @@ export function createRotateHandle(
             'rotate-handle--fade-out-slow',
         );
         handle.button.classList.add('rotate-handle--fade-out-quick');
-        scheduleRemoval(handle, QUICK_FADE_MS, /* clearFocusOnRemove */ false);
+        scheduleRemoval(handle, QUICK_FADE_MS, false);
     }
 
     function scheduleRemoval(

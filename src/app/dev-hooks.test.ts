@@ -11,8 +11,6 @@ import type { GameSession } from './game-session.js';
 import type { StartNewGameOptions } from './start-new-game.js';
 import type { SharePayload, ReproParams } from '../sharing/index.js';
 
-// The leaf, not the barrel `runWithErrorReport` imports through — mocking it
-// still intercepts via the re-export.
 vi.mock('../ui/toast.js', () => ({ showToast: vi.fn() }));
 
 import { showToast } from '../ui/toast.js';
@@ -43,8 +41,6 @@ function validReproParams(): ReproParams {
     return {
         seed: 42,
         cutStyle: 'classic',
-        // Wire sentinel, not a `GameState` value: `ReproParams` is what a
-        // developer hand-types.
         imageUrl: 'blank',
         imageSize: { width: 100, height: 100 },
         gridSize: { cols: 2, rows: 2 },
@@ -177,8 +173,6 @@ describe('installDevHooks', () => {
     });
 
     it('exposes the injected solve as __solvePuzzle, not a second binding', () => {
-        // The console hook and the Solve button must stay one action: bound
-        // once and passed here, nothing left to desync.
         installDevHooks(deps());
         expect(hooks().__solvePuzzle).toBe(solve);
 
@@ -188,12 +182,9 @@ describe('installDevHooks', () => {
 
     it('__reproPuzzle resolves false for params the share codec rejects', async () => {
         installDevHooks(deps());
-        // Missing `cutStyle`: `reproParamsToPayload` throws before the codec
-        // round-trip starts.
         const result = await hooks().__reproPuzzle({ seed: 42 } as ReproParams);
         expect(result).toBe(false);
         expect(loadShared).not.toHaveBeenCalled();
-        // Log the error object, not its message, so the console keeps the stack.
         expect(consoleErrorSpy).toHaveBeenCalledWith('[__reproPuzzle]', expect.any(Error));
     });
 
@@ -205,12 +196,6 @@ describe('installDevHooks', () => {
     });
 
     it('__reproPuzzle reports a generation failure as source=repro, loudly, and toasts', async () => {
-        // `source` is arithmetic-load-bearing: operators compute the
-        // share-format signal as total `shared-load-failed` minus
-        // `source='repro'`, so a mislabeled replay inflates it. The console
-        // line is not DEV-gated (a deployed generator failure is what this
-        // investigates), and the toast tells the caller the replay went
-        // nowhere.
         loadShared.mockRejectedValue(new Error('topology boom'));
         installDevHooks(deps());
 
@@ -230,9 +215,6 @@ describe('installDevHooks', () => {
         saveNewPuzzle({ ...makeSavedGameState(), imageUrl: 'saved-puzzle.jpg' });
         expect(loadState()).not.toBeUndefined();
         history.replaceState(null, '', '/#p=something');
-        // Production's `loadShared` (`loadSharedPuzzle`) persists the new
-        // puzzle itself once generation succeeds; the stub models that side
-        // effect to exercise "replaced".
         loadShared.mockImplementation(async () => {
             saveNewPuzzle({ ...makeSavedGameState(), imageUrl: 'repro-puzzle.jpg' });
         });
@@ -240,17 +222,12 @@ describe('installDevHooks', () => {
         installDevHooks(deps());
         await hooks().__reproPuzzle(validReproParams());
 
-        // A `#p=` link must stay reloadable after a replay.
         expect(window.location.hash).toBe('#p=something');
-        // Previous save replaced by the repro's own — not merely cleared.
         expect(loadState()?.imageUrl).toBe('repro-puzzle.jpg');
         expect(loadShared.mock.calls[0][1]?.imageUrl).toBe('saved-puzzle.jpg');
     });
 
     it('__reproPuzzle leaves the previous save intact when the replay is canceled', async () => {
-        // Cancel (#489) resolves `loadShared` normally without calling
-        // `persistNewPuzzle`, so the previous save must survive. The default
-        // no-op stub models that.
         saveNewPuzzle(makeSavedGameState());
 
         installDevHooks(deps());

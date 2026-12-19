@@ -27,7 +27,6 @@ function makeGroup(id: number, pieceId: number, position: Point): PieceGroup {
     };
 }
 
-/** 100×100 piece with four straight edges; optionally sets mate info per edge. */
 function makeSquarePiece(
     id: number,
     mates?: {
@@ -47,28 +46,28 @@ function makeSquarePiece(
             { x: 100, y: 0 },
             m.top?.pieceId ?? -1,
             m.top?.edgeId ?? -1,
-        ), // top
+        ),
         makeEdge(
             edgeBase + 1,
             { x: 100, y: 0 },
             { x: 100, y: 100 },
             m.right?.pieceId ?? -1,
             m.right?.edgeId ?? -1,
-        ), // right
+        ),
         makeEdge(
             edgeBase + 2,
             { x: 100, y: 100 },
             { x: 0, y: 100 },
             m.bottom?.pieceId ?? -1,
             m.bottom?.edgeId ?? -1,
-        ), // bottom
+        ),
         makeEdge(
             edgeBase + 3,
             { x: 0, y: 100 },
             { x: 0, y: 0 },
             m.left?.pieceId ?? -1,
             m.left?.edgeId ?? -1,
-        ), // left
+        ),
     ] });
 }
 
@@ -152,49 +151,43 @@ describe('padRect', () => {
 
 describe('shouldSuppressMerge', () => {
     it('returns false when only a few groups are nearby', () => {
-        // Dropped piece has 1 non-mate neighbor — not a pile
         const piece0 = makeSquarePiece(0, {
             right: { pieceId: 1, edgeId: 5 },
         });
         const piece1 = makeSquarePiece(1, {
             left: { pieceId: 0, edgeId: 1 },
         });
-        const piece2 = makeSquarePiece(2); // no mate relationship
+        const piece2 = makeSquarePiece(2);
 
         const group0 = makeGroup(0, 0, { x: 50, y: 50 });
         const group1 = makeGroup(1, 1, { x: 150, y: 50 });
-        const group2 = makeGroup(2, 2, { x: 50, y: 50 }); // overlapping, non-mate
+        const group2 = makeGroup(2, 2, { x: 50, y: 50 });
 
         const state = makeGameState({ pieces: [piece0, piece1, piece2], groups: [group0, group1, group2] });
 
-        // Only 1 non-mate overlap — below threshold
         expect(shouldSuppressMerge(0, state)).toBe(false);
     });
 
     it('returns true when many non-matching groups overlap (a pile)', () => {
-        // Create a piece with one mate and many non-mate pieces piled on top
         const mates = { right: { pieceId: 1, edgeId: 5 } };
         const piece0 = makeSquarePiece(0, mates);
         const piece1 = makeSquarePiece(1, {
             left: { pieceId: 0, edgeId: 1 },
         });
 
-        // Non-mate pieces piled on top
         const piece2 = makeSquarePiece(2);
         const piece3 = makeSquarePiece(3);
         const piece4 = makeSquarePiece(4);
 
         const group0 = makeGroup(0, 0, { x: 50, y: 50 });
-        const group1 = makeGroup(1, 1, { x: 150, y: 50 }); // mate, overlapping
+        const group1 = makeGroup(1, 1, { x: 150, y: 50 });
 
-        // Three non-mate groups all overlapping at the same spot
         const group2 = makeGroup(2, 2, { x: 55, y: 55 });
         const group3 = makeGroup(3, 3, { x: 60, y: 60 });
         const group4 = makeGroup(4, 4, { x: 45, y: 45 });
 
         const state = makeGameState({ pieces: [piece0, piece1, piece2, piece3, piece4], groups: [group0, group1, group2, group3, group4] });
 
-        // 3 non-mate overlaps (>= PILE_OVERLAP_THRESHOLD) and > 1 mate overlap
         expect(shouldSuppressMerge(0, state)).toBe(true);
     });
 
@@ -204,14 +197,12 @@ describe('shouldSuppressMerge', () => {
     });
 
     it('returns false when moved group has multiple pieces (assembled chunk)', () => {
-        // A group of 2+ pieces is an intentional placement, not sorting
         const piece0 = makeSquarePiece(0);
         const piece1 = makeSquarePiece(1);
         const piece2 = makeSquarePiece(2);
         const piece3 = makeSquarePiece(3);
         const piece4 = makeSquarePiece(4);
 
-        // Moved group has 2 pieces (already partially assembled)
         const movedGroup: PieceGroup = {
             id: 0,
             pieces: new Map([
@@ -222,20 +213,16 @@ describe('shouldSuppressMerge', () => {
             rotation: 0,
         };
 
-        // Pile of non-mates
         const group2 = makeGroup(2, 2, { x: 55, y: 55 });
         const group3 = makeGroup(3, 3, { x: 60, y: 60 });
         const group4 = makeGroup(4, 4, { x: 45, y: 45 });
 
         const state = makeGameState({ pieces: [piece0, piece1, piece2, piece3, piece4], groups: [movedGroup, group2, group3, group4] });
 
-        // Multi-piece group → never suppressed
         expect(shouldSuppressMerge(0, state)).toBe(false);
     });
 
     it('allows merge into a gap in an assembled section (mates outnumber non-mates)', () => {
-        // Piece 0 is being placed into a gap surrounded by matching pieces.
-        // Create mates on multiple sides.
         const piece0 = makeSquarePiece(0, {
             right: { pieceId: 1, edgeId: 5 },
             bottom: { pieceId: 2, edgeId: 10 },
@@ -255,19 +242,17 @@ describe('shouldSuppressMerge', () => {
             bottom: { pieceId: 0, edgeId: 0 },
         });
 
-        // One non-mate also in the area
         const piece5 = makeSquarePiece(5);
 
-        const group0 = makeGroup(0, 0, { x: 100, y: 100 }); // dropped piece
-        const group1 = makeGroup(1, 1, { x: 200, y: 100 }); // mate right
-        const group2 = makeGroup(2, 2, { x: 100, y: 200 }); // mate below
-        const group3 = makeGroup(3, 3, { x: 0, y: 100 });   // mate left
-        const group4 = makeGroup(4, 4, { x: 100, y: 0 });   // mate above
-        const group5 = makeGroup(5, 5, { x: 105, y: 105 }); // non-mate overlap
+        const group0 = makeGroup(0, 0, { x: 100, y: 100 });
+        const group1 = makeGroup(1, 1, { x: 200, y: 100 });
+        const group2 = makeGroup(2, 2, { x: 100, y: 200 });
+        const group3 = makeGroup(3, 3, { x: 0, y: 100 });
+        const group4 = makeGroup(4, 4, { x: 100, y: 0 });
+        const group5 = makeGroup(5, 5, { x: 105, y: 105 });
 
         const state = makeGameState({ pieces: [piece0, piece1, piece2, piece3, piece4, piece5], groups: [group0, group1, group2, group3, group4, group5] });
 
-        // 4 mate overlaps, 1 non-mate → mates outnumber, so NOT suppressed
         expect(shouldSuppressMerge(0, state)).toBe(false);
     });
 
@@ -285,7 +270,6 @@ describe('shouldSuppressMerge', () => {
         const group0 = makeGroup(0, 0, { x: 50, y: 50 });
         const group1 = makeGroup(1, 1, { x: 150, y: 50 });
 
-        // Non-mates are far away — no overlap
         const group2 = makeGroup(2, 2, { x: 500, y: 500 });
         const group3 = makeGroup(3, 3, { x: 600, y: 600 });
         const group4 = makeGroup(4, 4, { x: 700, y: 700 });
@@ -296,12 +280,10 @@ describe('shouldSuppressMerge', () => {
     });
 
     it('suppresses when exactly at threshold', () => {
-        // PILE_OVERLAP_THRESHOLD non-mates overlapping, 0 mates overlapping
         const piece0 = makeSquarePiece(0);
         const pieces = [piece0];
         const groups: PieceGroup[] = [makeGroup(0, 0, { x: 50, y: 50 })];
 
-        // Create exactly PILE_OVERLAP_THRESHOLD non-mate overlapping groups
         for (let i = 1; i <= PILE_OVERLAP_THRESHOLD; i++) {
             pieces.push(makeSquarePiece(i));
             groups.push(makeGroup(i, i, { x: 50 + i * 5, y: 50 + i * 5 }));
@@ -309,29 +291,20 @@ describe('shouldSuppressMerge', () => {
 
         const state = makeGameState({ pieces: pieces, groups: groups });
 
-        // Non-mates >= threshold and > 0 mates → suppressed
         expect(shouldSuppressMerge(0, state)).toBe(true);
     });
 
     it('does not falsely suppress when the moved group is rotated (issue #237)', () => {
-        // Regression for #237: getGroupBounds must account for rotation.
-        // Rotation-ignorant bounds sit at the wrong world location, so the
-        // overlap check misses the real mate and counts distant loose pieces,
-        // wrongly suppressing the drop. Rotation 90° maps local [0..100]² to
-        // [-100..0]×[0..100], so position is offset (+100,0) to put the visual
-        // AABB at [0..100]²; the buggy path would compute [100..200]² and pick
-        // up the three non-mates at x≈150.
         const piece0 = makeSquarePiece(0, {
-            left: { pieceId: 1, edgeId: 5 }, // mates with piece 1 to the left
+            left: { pieceId: 1, edgeId: 5 },
         });
         const piece1 = makeSquarePiece(1, {
             right: { pieceId: 0, edgeId: 3 },
         });
-        const piece2 = makeSquarePiece(2); // non-mate
-        const piece3 = makeSquarePiece(3); // non-mate
-        const piece4 = makeSquarePiece(4); // non-mate
+        const piece2 = makeSquarePiece(2);
+        const piece3 = makeSquarePiece(3);
+        const piece4 = makeSquarePiece(4);
 
-        // Moved group: rotated 90° CW. position = (100, 0) → visual [0..100]².
         const movedGroup: PieceGroup = {
             id: 0,
             pieces: new Map([[0, { x: 0, y: 0 }]]),
@@ -339,12 +312,8 @@ describe('shouldSuppressMerge', () => {
             rotation: 90,
         };
 
-        // Mate group: un-rotated, visual AABB [-100..0]×[0..100], touching the
-        // moved group's left edge, clear of the phantom bounds.
         const mateGroup = makeGroup(1, 1, { x: -100, y: 0 });
 
-        // Three non-mate pieces to the right of the visual bounds but on top of
-        // the buggy un-rotated bounds at x ≈ 150..200.
         const nonMate1 = makeGroup(2, 2, { x: 150, y: 0 });
         const nonMate2 = makeGroup(3, 3, { x: 160, y: 0 });
         const nonMate3 = makeGroup(4, 4, { x: 170, y: 0 });
@@ -355,7 +324,6 @@ describe('shouldSuppressMerge', () => {
     });
 
     it('does not suppress when non-mates equal mates', () => {
-        // Equal non-mate/mate count is ambiguous → allow the merge.
         const piece0 = makeSquarePiece(0, {
             right: { pieceId: 1, edgeId: 5 },
             bottom: { pieceId: 2, edgeId: 9 },
@@ -371,22 +339,20 @@ describe('shouldSuppressMerge', () => {
             right: { pieceId: 0, edgeId: 3 },
         });
 
-        // 3 non-mates
         const piece4 = makeSquarePiece(4);
         const piece5 = makeSquarePiece(5);
         const piece6 = makeSquarePiece(6);
 
         const group0 = makeGroup(0, 0, { x: 100, y: 100 });
-        const group1 = makeGroup(1, 1, { x: 200, y: 100 }); // mate
-        const group2 = makeGroup(2, 2, { x: 100, y: 200 }); // mate
-        const group3 = makeGroup(3, 3, { x: 0, y: 100 });   // mate
-        const group4 = makeGroup(4, 4, { x: 105, y: 105 }); // non-mate
-        const group5 = makeGroup(5, 5, { x: 110, y: 110 }); // non-mate
-        const group6 = makeGroup(6, 6, { x: 115, y: 115 }); // non-mate
+        const group1 = makeGroup(1, 1, { x: 200, y: 100 });
+        const group2 = makeGroup(2, 2, { x: 100, y: 200 });
+        const group3 = makeGroup(3, 3, { x: 0, y: 100 });
+        const group4 = makeGroup(4, 4, { x: 105, y: 105 });
+        const group5 = makeGroup(5, 5, { x: 110, y: 110 });
+        const group6 = makeGroup(6, 6, { x: 115, y: 115 });
 
         const state = makeGameState({ pieces: [piece0, piece1, piece2, piece3, piece4, piece5, piece6], groups: [group0, group1, group2, group3, group4, group5, group6] });
 
-        // 3 non-mates = 3 mates, non-mates do NOT outnumber mates → allow merge
         expect(shouldSuppressMerge(0, state)).toBe(false);
     });
 });

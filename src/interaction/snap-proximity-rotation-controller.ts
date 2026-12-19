@@ -1,13 +1,3 @@
-/**
- * Owns the per-drag context and frame gating: moves can outpace the refresh, so
- * evaluation runs at most once per frame (first in a frame runs immediately,
- * later ones skipped). Geometry lives in game/snap-proximity-rotation.ts.
- *
- * stop() only discards the context — rotation already applied stays, even on a
- * canceled drag. Callers must stop() before a cancel-restore, or the restore's
- * moveGroup callback triggers a stray evaluation.
- */
-
 import type { GameState } from '../model/types.js';
 import { tryGetGroup } from '../model/helpers.js';
 import { rotateGroup } from '../game/rotate-group.js';
@@ -19,9 +9,7 @@ import type { ProximityContext, SnapTolerances } from '../game/snap-proximity-ro
 
 export interface SnapProximityRotationOptions {
     getState: () => GameState;
-    /** Active snap tolerances; read once per drag, at start(). */
     getTolerances: () => SnapTolerances;
-    /** Injectable frame scheduler for tests. */
     scheduleFrame?: (cb: () => void) => void;
 }
 
@@ -39,7 +27,6 @@ export class SnapProximityRotationController {
             ?? ((cb) => { requestAnimationFrame(() => cb()); });
     }
 
-    /** Null (no-op) context unless the game is free-rotation and the group has cross-group mates. */
     start(groupId: number): void {
         this.ctx = buildProximityContext(
             this.getState(), groupId, this.getTolerances(),

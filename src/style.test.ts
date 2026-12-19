@@ -11,14 +11,6 @@ function matchingBrace(css: string, open: number): number {
     return css.length;
 }
 
-/**
- * Every declaration top-level rules apply to `selector`, concatenated. Matches
- * a whole comma-separated entry and collects across rules (a selector can
- * appear in several), so an assertion doesn't depend on rule order. At-rule
- * blocks (`@media`, `@supports`) are skipped whole, so a responsive override
- * never satisfies an assertion about the base rule — the point of the dialog
- * guards below.
- */
 function declarationsFor(css: string, selector: string): string {
     const withoutComments = css.replace(/\/\*[\s\S]*?\*\//g, '');
     const bodies: string[] = [];
@@ -40,10 +32,6 @@ function declarationsFor(css: string, selector: string): string {
     return bodies.join('\n');
 }
 
-/**
- * The helper's own guards — they replaced comments that told editors to keep a
- * base rule above its `@media` duplicate (the old helper matched the first).
- */
 describe('declarationsFor', () => {
     const css = `
 @media (max-height: 560px) {
@@ -54,7 +42,6 @@ describe('declarationsFor', () => {
 `;
 
     it('ignores declarations nested inside an at-rule block', () => {
-        // A responsive override must never satisfy a base-rule assertion.
         expect(declarationsFor(css, '.dialog')).not.toMatch(/overflow-y/);
     });
 
@@ -71,11 +58,6 @@ describe('declarationsFor', () => {
     });
 });
 
-/**
- * Guards the new-game dialog's viewport fit: it once rendered taller than short
- * viewports with no max-height or scrolling, clipping both ends unreachably.
- * Only these assertions would catch a revert of the CSS wiring.
- */
 describe('new-game dialog responsive CSS', () => {
     it('caps the dialog height and scrolls inside, not outside', () => {
         const body = declarationsFor(styleCss, '.size-picker-dialog');
@@ -88,8 +70,6 @@ describe('new-game dialog responsive CSS', () => {
         const body = declarationsFor(styleCss, '.dialog-content');
         expect(body).toMatch(/overflow-y:\s*auto/);
         expect(body).toMatch(/overscroll-behavior:\s*contain/);
-        // Load-bearing: without min-height:0 the flex child can't shrink
-        // below its content, so it never scrolls inside the flex column.
         expect(body).toMatch(/min-height:\s*0/);
     });
 
@@ -98,9 +78,6 @@ describe('new-game dialog responsive CSS', () => {
     });
 
     it('caps the image-picker grid tracks so tiles align with sibling rows', () => {
-        // Load-bearing: bare `1fr` (= minmax(auto, 1fr)) lets the tiles'
-        // intrinsic minimum inflate both tracks and push the grid's right edge
-        // out of line with sibling rows; minmax(0, 1fr) removes the auto floor.
         expect(declarationsFor(styleCss, '.image-picker-grid')).toMatch(
             /grid-template-columns:\s*minmax\(0,\s*1fr\)\s+minmax\(0,\s*1fr\)/,
         );

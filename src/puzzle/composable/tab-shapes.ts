@@ -1,11 +1,3 @@
-/**
- * Tab shapes are standalone Bézier paths in normalized space:
- * - x runs along the edge, y perpendicular to it
- * - Start and end sit on the y=0 baseline at the neck, not at x=0/x=1 —
- *   consumers renormalize from the path's own endpoints
- * - A tab protrudes in +Y, a blank in −Y
- */
-
 import type { Point } from '../../model/types.js';
 import type { BezierPath } from './bezier-path.js';
 
@@ -19,9 +11,6 @@ function lerp(a: number, b: number, t: number): number {
     return a + (b - a) * t;
 }
 
-/**
- * Classic jigsaw tab: a mushroom/knob with a narrow neck and wide head.
- */
 export const classicTabTemplate: TabTemplate = {
     name: 'Classic',
 
@@ -34,7 +23,6 @@ export const classicTabTemplate: TabTemplate = {
         const halfWidth = 0.17 * scalex;
         const neckHalfWidth = halfWidth * neckRatio;
 
-        // Shift y down so the neck entry/exit sits at y=0 — no flat flanges needed.
         const yShift = 0.08 * scaley;
         const pt = (h: number, v: number): Point => ({ x: h, y: v - yShift });
 

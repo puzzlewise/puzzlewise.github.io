@@ -1,19 +1,11 @@
-/**
- * Multi-pointer / pinch arbitration is owned by PointerRouter; DragController
- * only ever sees the single drag pointer.
- */
-
 import type { Point, PieceGroup } from '../model/types.js';
 
-/** Clamp margin keeping the held point inside the viewport, so a group can't be dragged out of reach. */
 const POINTER_MARGIN_PX = 40;
 
 export interface DragState {
     groupId: number;
-    /** In client coords. */
     lastPointer: Point;
     pointerId: number;
-    /** For cancel(): group position at drag start. */
     startPosition: Point;
 }
 
@@ -23,15 +15,11 @@ export interface DragCallbacks {
     requestRender(): void;
 }
 
-/** Backed by state.pieceToGroup / state.groupsById in production. */
 export interface DragGroupLookups {
-    /** Throws if the piece is unknown. */
     getGroupForPiece(pieceId: number): PieceGroup;
-    /** Returns `undefined` if the group is gone. */
     getGroupById(groupId: number): PieceGroup | undefined;
 }
 
-/** Pointer deltas are screen pixels; group positions are world coords. */
 export type ScreenDeltaToWorld = (delta: Point) => Point;
 
 export class DragController {
@@ -82,7 +70,6 @@ export class DragController {
         if (!this.drag) return;
         if (event.pointerId !== this.drag.pointerId) return;
 
-        // Clamp so the held point can't leave the viewport (losing pieces behind browser chrome).
         const vw = this.getViewportSize().width;
         const vh = this.getViewportSize().height;
         const clampedX = Math.max(POINTER_MARGIN_PX, Math.min(vw - POINTER_MARGIN_PX, event.clientX));
@@ -99,7 +86,6 @@ export class DragController {
         this.callbacks.requestRender();
     }
 
-    /** Caller (PointerRouter hook) triggers drop/merge detection. */
     handlePointerUp(event: PointerEvent): void {
         if (!this.drag) return;
         if (event.pointerId !== this.drag.pointerId) return;
@@ -107,7 +93,6 @@ export class DragController {
         this.drag = null;
     }
 
-    /** Undo the speculative pointerdown drag (tap-to-toggle-selection) or a pinch-canceled drag. */
     cancel(): void {
         if (!this.drag) return;
 

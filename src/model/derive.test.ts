@@ -49,7 +49,6 @@ function gameState(pieces: Piece[]): GameState {
     return makeGameState({ pieces });
 }
 
-// The only place bounds are derived from geometry: sealing and the v≤11 migration.
 describe('computePieceBounds', () => {
     it('returns the full bbox for a rectangular piece at the origin', () => {
         const edges = rectPiece(0, 100, 75).edges;
@@ -102,8 +101,6 @@ describe('getPieceBounds', () => {
         });
     });
 
-    // Post-seal, `bounds` is the only source: edges no longer carry the curve
-    // samples the box was computed from, so re-walking them would shrink it.
     it('reads the stored bounds without consulting the edges', () => {
         const piece = makePiece({ edges: [] });
         piece.bounds = { minX: 1, minY: 2, maxX: 11, maxY: 22 };

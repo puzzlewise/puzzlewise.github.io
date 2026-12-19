@@ -76,14 +76,6 @@ export function formatEdgePath(segments: PathSegment[]): string {
         .join(' ');
 }
 
-/**
- * Output is persisted by the v14 save format (the mate's path is rebuilt on
- * load), so it must stay deterministic: every coordinate goes through
- * `quantize` after translation, absorbing float noise in the offset sums.
- *
- * `start` is the canonical edge's start; `fromOffset`/`toOffset` are the
- * canonical and mate pieces' `imageOffset`s.
- */
 export function deriveMatePath(path: string, start: Point, fromOffset: Point, toOffset: Point): string | null {
     const segments = parseEdgePath(path);
     if (!segments) return null;
@@ -96,7 +88,6 @@ export function deriveMateSegments(
     fromOffset: Point,
     toOffset: Point,
 ): PathSegment[] {
-    // The inner quantize makes unformatted segments derive exactly as their formatted string would.
     const map = (p: Point): Point => ({
         x: quantize(quantize(p.x) - fromOffset.x + toOffset.x),
         y: quantize(quantize(p.y) - fromOffset.y + toOffset.y),

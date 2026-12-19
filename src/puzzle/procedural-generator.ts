@@ -1,11 +1,3 @@
-/**
- * Same seed reproduces the exact cut pattern — essential for save/restore.
- *
- * Each shared internal edge is generated ONCE (first-side perspective: bottom of
- * upper piece, right of left piece); the mating second side reverses the point
- * array, which yields an exact mirror curve and guarantees perfect matching.
- */
-
 import type { Edge, GeneratedPiece, Point, Size } from '../model/types.js';
 import {
     bezierPathToSvg,
@@ -24,8 +16,8 @@ const Dir = {
 type Dir = (typeof Dir)[keyof typeof Dir];
 
 interface SharedEdgePaths {
-    horizontal: BezierPath[][]; // [row][col] - edges between row and row+1
-    vertical: BezierPath[][];   // [row][col] - edges between col and col+1
+    horizontal: BezierPath[][];
+    vertical: BezierPath[][];
 }
 
 export function generateProceduralPuzzle(
@@ -38,8 +30,8 @@ export function generateProceduralPuzzle(
     const pieceWidth = imageSize.width / cols;
     const pieceHeight = imageSize.height / rows;
 
-    const horizontalIsTab = createIsTabMap(cols, rows - 1, random); // between rows
-    const verticalIsTab = createIsTabMap(cols - 1, rows, random); // between cols
+    const horizontalIsTab = createIsTabMap(cols, rows - 1, random);
+    const verticalIsTab = createIsTabMap(cols - 1, rows, random);
 
     const sharedPaths = generateAllSharedEdgePaths(
         cols,
@@ -130,7 +122,6 @@ function generateAllSharedEdgePaths(
     verticalIsTab: boolean[][],
     random: () => number,
 ): SharedEdgePaths {
-    // Horizontal edges (between row and row+1); first side = bottom of upper piece
     const horizontal: BezierPath[][] = [];
     for (let row = 0; row < rows - 1; row++) {
         horizontal[row] = [];
@@ -147,7 +138,6 @@ function generateAllSharedEdgePaths(
         }
     }
 
-    // Vertical edges (between col and col+1); first side = right of left piece
     const vertical: BezierPath[][] = [];
     for (let row = 0; row < rows; row++) {
         vertical[row] = [];
@@ -167,11 +157,6 @@ function generateAllSharedEdgePaths(
     return { horizontal, vertical };
 }
 
-/**
- * Bézier path for a shared edge (classic 6-segment jigsaw shape), from the
- * first-side perspective, in an edge-relative frame: along-edge (dxh,dyh) and
- * perpendicular (dxv,dyv), combined by pointAt. `start`/`end` are piece-local.
- */
 function generateSharedEdgePath(
     start: Point,
     end: Point,
@@ -181,16 +166,14 @@ function generateSharedEdgePath(
     const dxh = end.x - start.x;
     const dyh = end.y - start.y;
 
-    // Perpendicular (90° CCW); for a tab this points outward from the piece
     const sign = isTab ? 1 : -1;
     const dxv = -dyh * sign;
     const dyv = dxh * sign;
 
     const scalex = lerp(0.65, 1.0, random());
     const scaley = lerp(0.7, 1.1, random());
-    const mid = lerp(0.38, 0.62, random()); // center position along edge
+    const mid = lerp(0.38, 0.62, random());
 
-    // neckRatio: neck width / head width
     const neckRatio = lerp(0.25, 0.80, random());
 
     const pointAt = (coeffh: number, coeffv: number): Point => ({
@@ -198,9 +181,8 @@ function generateSharedEdgePath(
         y: start.y + coeffh * dyh + coeffv * dyv,
     });
 
-    const halfWidth = 0.17 * scalex; // half-width of the tab head
+    const halfWidth = 0.17 * scalex;
 
-    // Tab key points: pa neck-entry, pb head-left, pc head-top, pd head-right, pe neck-exit
     const neckHalfWidth = halfWidth * neckRatio;
 
     const pa = pointAt(mid - neckHalfWidth, 0.08 * scaley);
@@ -209,8 +191,6 @@ function generateSharedEdgePath(
     const pd = pointAt(mid + halfWidth * 0.9, 0.25 * scaley);
     const pe = pointAt(mid + neckHalfWidth, 0.08 * scaley);
 
-    // First/last segments keep control points ON the edge line (zero perpendicular)
-    // to prevent bulging that depends on tab direction.
     const cp1_1 = pointAt(mid - neckHalfWidth * 2.5, 0);
     const cp1_2 = pointAt(mid - neckHalfWidth * 1.5, 0);
 
@@ -373,7 +353,6 @@ function buildSharedEdgePath(
 
     switch (dir) {
         case Dir.Bottom:
-            // First side: bottom edge of this piece
             storedPath = sharedPaths.horizontal[row][col];
             originalStart = { x: pieceWidth, y: pieceHeight };
             originalEnd = { x: 0, y: pieceHeight };
@@ -381,7 +360,6 @@ function buildSharedEdgePath(
             break;
 
         case Dir.Top:
-            // Second side: top edge = mate of the piece-above's bottom edge (horizontal[row-1])
             storedPath = sharedPaths.horizontal[row - 1][col];
             originalStart = { x: pieceWidth, y: pieceHeight };
             originalEnd = { x: 0, y: pieceHeight };
@@ -389,7 +367,6 @@ function buildSharedEdgePath(
             break;
 
         case Dir.Right:
-            // First side: right edge of this piece
             storedPath = sharedPaths.vertical[row][col];
             originalStart = { x: pieceWidth, y: 0 };
             originalEnd = { x: pieceWidth, y: pieceHeight };
@@ -397,7 +374,6 @@ function buildSharedEdgePath(
             break;
 
         case Dir.Left:
-            // Second side: left edge = mate of the left-piece's right edge (vertical[col-1])
             storedPath = sharedPaths.vertical[row][col - 1];
             originalStart = { x: pieceWidth, y: 0 };
             originalEnd = { x: pieceWidth, y: pieceHeight };
@@ -490,15 +466,6 @@ function getMatePosition(
     }
 }
 
-/**
- * 2D map of isTab flags per shared internal edge (true = first side gets a tab).
- *
- * Advances the PRNG by 6 calls per edge: historically randomTabParams() consumed
- * 6 values (isTab + 5 shape fields the generator never read). Share links store
- * only the seed and re-run this generator, so the exact PRNG call sequence is an
- * on-the-wire contract; the 5 reserved calls are also slots for future per-edge
- * randomness.
- */
 function createIsTabMap(
     width: number,
     height: number,

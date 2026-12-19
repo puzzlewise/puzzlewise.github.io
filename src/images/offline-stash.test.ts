@@ -85,10 +85,6 @@ function makeFakeCaches(): FakeCacheStore {
     };
 }
 
-/**
- * Routes the three URL families the download flow hits: the proxy page
- * request, the CDN blob fetches, and the download pings.
- */
 function makeDownloadFetch(photos: unknown[], failUrls: string[] = []) {
     return vi.fn(async (url: string) => {
         if (failUrls.includes(url)) {
@@ -450,7 +446,6 @@ describe('loadStash', () => {
     });
 });
 
-/** A fake cache holding a blob under each given entry's `imageUrl`. */
 function cacheWith(...images: StashedImage[]): CacheStorage {
     const { caches, entries } = makeFakeCaches();
     for (const image of images) entries.set(image.imageUrl, 'blob');
@@ -480,7 +475,6 @@ describe('pickStashImage', () => {
 
     it('skips an entry whose blob was evicted from the cache', async () => {
         writeStash([makeStashedImage(1, 'landscape'), makeStashedImage(2, 'landscape')]);
-        // Seed 0 orders #2 ahead of #1, but only #1's blob survives.
         const cache = cacheWith(makeStashedImage(1));
 
         expect((await pickStashImage('landscape', () => 0, cache))?.imageUrl)

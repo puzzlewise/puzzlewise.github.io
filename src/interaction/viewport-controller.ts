@@ -1,8 +1,3 @@
-/**
- * Event listeners are owned by PointerRouter. This class only contains
- * the gesture math and is invoked via its public handler methods.
- */
-
 import type { Point } from '../model/types.js';
 import { ViewportTransform } from './viewport-transform.js';
 

@@ -32,8 +32,6 @@ describe('buildPuzzleCompletedData', () => {
     });
 
     it('lets cached fields win over the derived ones', () => {
-        // The cached payload knows what state cannot recover — image source,
-        // category, vibrancy.
         const cached = {
             source: 'fresh', cutStyle: 'wavy', rotationMode: 'none',
             orientation: 'landscape', cols: 9, rows: 9, pieceCount: 81,
@@ -56,9 +54,6 @@ describe('buildPuzzleCompletedData', () => {
     });
 
     it('omits traceSetVersion rather than setting it undefined when the state carries none', () => {
-        // Presence is the Classic generator discriminator: umami.ts's
-        // pre-upgrade-tail query subtracts on presence, so an unconditional
-        // `undefined` would silently break it.
         const state = makeGameState({ cutStyle: 'classic' });
         expect('traceSetVersion' in buildPuzzleCompletedData(state, null, false, undefined)).toBe(false);
     });

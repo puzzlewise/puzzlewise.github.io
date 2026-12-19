@@ -1,9 +1,3 @@
-/**
- * `onDismiss` fires only for helper-owned dismissal paths, not when the caller
- * invokes `dismiss()` directly — so a "closed without choosing" callback can be
- * wired through while button handlers dismiss without firing it.
- */
-
 export type ModalDismissTrigger = 'backdrop' | 'any-click' | 'none';
 
 export type OverlayDismissCause = 'escape' | 'click';
@@ -11,17 +5,13 @@ export type OverlayDismissCause = 'escape' | 'click';
 export interface DismissableOverlayOptions {
     container: HTMLElement;
     className: string;
-    /** Not fired when the caller invokes `dismiss()` directly. */
     onDismiss?: (cause: OverlayDismissCause) => void;
-    /** Default true. */
     dismissOnEscape?: boolean;
-    /** Default 'backdrop'. */
     dismissOn?: ModalDismissTrigger;
 }
 
 export interface DismissableOverlayHandle {
     overlay: HTMLDivElement;
-    /** Idempotent. */
     dismiss: () => void;
 }
 
@@ -41,8 +31,6 @@ export function createDismissableOverlay(
     overlay.tabIndex = -1;
 
     const focusBeforeOverlay = document.activeElement;
-    // Not beyond the container: toasts and "Update ready" are drawn above
-    // overlays, and inert would let clicks on them fall through to the backdrop.
     const madeInert = [...container.children].filter((el) => !el.hasAttribute('inert'));
     for (const el of madeInert) el.setAttribute('inert', '');
     let disposed = false;
@@ -96,19 +84,12 @@ export function createDismissableOverlay(
 
 export interface DismissablePopoverOptions {
     panel: HTMLElement;
-    /**
-     * Pointerdowns on this element (or its descendants) are ignored, so the
-     * toggle's own click handler owns open/close.
-     */
     anchor?: HTMLElement;
-    /** Not fired when the caller invokes `dismiss()` directly. */
     onDismiss?: () => void;
-    /** Default true. */
     dismissOnEscape?: boolean;
 }
 
 export interface DismissablePopoverHandle {
-    /** Idempotent. */
     dismiss: () => void;
 }
 
@@ -145,13 +126,9 @@ export function attachDismissablePopover(
         onDismiss?.();
     }
 
-    // Defer listener installation so the click that opened the popover
-    // doesn't immediately close it again.
     requestAnimationFrame(() => {
         if (disposed) return;
 
-        // Capture phase so the dismiss fires reliably even when other
-        // listeners (drag handlers) capture pointer events at lower nodes.
         pointerDownListener = (e: PointerEvent) => {
             const target = e.target as Node | null;
             if (!target) return;

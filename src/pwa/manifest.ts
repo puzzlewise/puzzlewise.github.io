@@ -1,5 +1,3 @@
-/** Extracted so it can be unit-tested and imported by vite.config.ts. */
-
 export interface ManifestIcon {
     src: string;
     sizes: string;
@@ -20,7 +18,6 @@ export interface ManifestConfig {
     icons: ManifestIcon[];
 }
 
-/** 192×192 and 512×512 are the minimum a valid PWA manifest requires. */
 export const REQUIRED_ICON_SIZES = ['192x192', '512x512'];
 
 export function createManifestConfig(basePath: string): ManifestConfig {

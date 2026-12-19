@@ -24,7 +24,7 @@ describe('stripBorderRing', () => {
     it('re-marks a survivor edge that pointed at a removed piece as a border edge', () => {
         const p0 = piece(0, [edge(0, -1, -1)]);
         const p1 = piece(1, [edge(10, 0, 0), edge(11, 2, 20)]);
-        const p2 = piece(2, [edge(20, 1, 11)]); // keep p2 so p1 isn't all-border
+        const p2 = piece(2, [edge(20, 1, 11)]);
 
         const { pieces } = stripBorderRing([p0, p1, p2], []);
 
@@ -32,7 +32,6 @@ describe('stripBorderRing', () => {
         const exposed = survivor.edges.find((e) => e.id === 10)!;
         expect(exposed.matePieceId).toBe(-1);
         expect(exposed.mateEdgeId).toBe(-1);
-        // Geometry (the inward tab) is retained, not straightened.
         expect(exposed.path).toBe('L1,0');
         expect(survivor.edges.find((e) => e.id === 11)!.matePieceId).toBe(2);
     });
@@ -41,7 +40,7 @@ describe('stripBorderRing', () => {
         const p0 = piece(0, [edge(0, -1, -1)]);
         const p1 = piece(1, [edge(10, 0, 0), edge(11, 2, 20)]);
         const p2 = piece(2, [edge(20, 1, 11), edge(21, 3, 30)]);
-        const p3 = piece(3, [edge(30, 2, 21), edge(31, 2, 22)]); // interior, mated only to survivors
+        const p3 = piece(3, [edge(30, 2, 21), edge(31, 2, 22)]);
         const groups = [
             { id: 0, pieceIds: [0, 1] },
             { id: 1, pieceIds: [2, 3] },

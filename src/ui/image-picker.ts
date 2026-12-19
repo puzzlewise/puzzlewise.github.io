@@ -1,8 +1,3 @@
-/**
- * The game-start trigger: every tile and action button fires `onPick` and the
- * dialog dismisses itself. There is no selected state.
- */
-
 import { isSafeHttpUrl } from '../sharing/safe-url.js';
 import { CANDIDATE_COUNT, type CandidateFetchResult, type CandidateImage } from '../images/index.js';
 import { createRefreshIcon, createSurpriseIcon, inlineIcon } from './tool-icons.js';
@@ -15,10 +10,6 @@ export type NewGameImageChoice =
     | { kind: 'blank' };
 
 export interface ImagePickerOptions {
-    /**
-     * Absent when no image proxy is configured — the grid and refresh button
-     * are then hidden, leaving only Surprise me / Blank puzzle.
-     */
     fetchCandidates?: (trigger: CandidateTrigger) => Promise<CandidateFetchResult>;
     onPick: (choice: NewGameImageChoice) => void;
     onThumbnailLoad?: (slot: number) => void;
@@ -76,8 +67,6 @@ export function createImagePicker(options: ImagePickerOptions): ImagePicker {
         tile.disabled = true;
         cell.appendChild(tile);
 
-        // A link inside a button is invalid HTML, so the credit is a sibling of
-        // the tile — outside its tap target, so clicking it never starts a game.
         const credit = document.createElement('a');
         credit.className = 'image-picker-credit';
         credit.dataset.testid = 'image-picker-credit';
@@ -119,8 +108,6 @@ export function createImagePicker(options: ImagePickerOptions): ImagePicker {
 
     section.appendChild(actions);
 
-    // Stale-response guard: each refresh bumps the token; only the newest
-    // in-flight fetch may apply its result, so a slow superseded response is dropped.
     let fetchToken = 0;
 
     function hideCredit(credit: HTMLAnchorElement): void {
@@ -147,7 +134,6 @@ export function createImagePicker(options: ImagePickerOptions): ImagePicker {
             tile.replaceChildren();
             tile.classList.remove('image-picker-tile--loading');
 
-            // Unsplash may return fewer photos than requested; hide the empty slots.
             if (!candidate) {
                 cell.hidden = true;
                 tile.disabled = true;
@@ -167,16 +153,9 @@ export function createImagePicker(options: ImagePickerOptions): ImagePicker {
             img.addEventListener('error', () => options.onThumbnailError?.(i, candidate));
             tile.appendChild(img);
 
-            // Property assignment (not addEventListener) so each refresh replaces
-            // the previous handler — tiles are reused, so listeners would
-            // otherwise accumulate and fire onPick once per stale candidate too.
             // eslint-disable-next-line unicorn/prefer-add-event-listener
             tile.onclick = () => options.onPick({ kind: 'photo', photo: candidate, slot: i });
 
-            // The photographer URL already carries the utm_source=puzzle referral
-            // params from the API layer — don't append. Defense-in-depth parity
-            // with createAttributionElement: only assign an http(s) href, else
-            // the name still renders as text.
             credit.hidden = false;
             if (isSafeHttpUrl(candidate.attribution.photographerUrl)) {
                 credit.href = candidate.attribution.photographerUrl;

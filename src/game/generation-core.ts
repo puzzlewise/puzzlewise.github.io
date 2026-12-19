@@ -1,14 +1,3 @@
-/**
- * The pure generate phase of a new game. Extracted from `init.ts` so the worker
- * and the synchronous main-thread fallback run byte-identical code — the
- * seeded-PRNG call-order contract (share links/saves replay from the seed
- * alone) has one implementation regardless of thread.
- *
- * Request and result are structured-cloneable; the result crosses `postMessage`
- * on the worker path. Quantize + seal run here, inside the worker, deliberately:
- * sealing drops the dense curve samples before the clone — most of the payload.
- */
-
 import type { GridSize, Piece, Size } from '../model/types.js';
 import type { FractalConfig } from '../puzzle/fractal/index.js';
 import type { ComposableConfig } from '../puzzle/composable-generator.js';
@@ -20,34 +9,19 @@ import { finalizePieceGeometry } from '../model/finalize-geometry.js';
 import type { CutStyle } from './cut-styles.js';
 import { getCutStyleStrategy } from './cut-style-strategies.js';
 
-/** Plain data — worker-safe. */
 export interface GenerationRequest {
     cutStyle: CutStyle;
     gridSize: GridSize;
     imageSize: Size;
     seed: number;
     fractalConfig?: FractalConfig;
-    /**
-     * `ComposableConfig` minus `tabDebug`: a live `TabDebugSession` is a class
-     * with a function property, so it can't cross `structuredClone`/`postMessage`.
-     * The request's `tabDebug: boolean` carries the intent instead, and
-     * `runGeneration` builds the session locally. Same as
-     * `GameState.composableConfig` (`model/types.ts`).
-     */
     composableConfig?: Omit<ComposableConfig, 'tabDebug'>;
     wavyConfig?: { borderless?: boolean; traceSetVersion?: number };
     trianglesConfig?: { traceSetVersion?: number };
     classicConfig?: { traceSetVersion?: number };
-    /**
-     * Whether to run a tab-debug session. A boolean, not a session: the flag is
-     * read from the URL on the main thread (workers have no `window.location`)
-     * and the session can't cross the worker boundary — it's built in
-     * `runGeneration`, and only its plain-data report travels back.
-     */
     tabDebug: boolean;
 }
 
-/** Plain data — worker-safe. */
 export interface GenerationResult {
     pieces: Piece[];
     puzzleSize: Size;
@@ -78,11 +52,6 @@ export function runGeneration(request: GenerationRequest): GenerationResult {
     return { pieces, puzzleSize, autoGroups, tabDebugReport, pieceCountMismatch };
 }
 
-/**
- * Whether generating this request hits the traced-tab generator, so needs the
- * lazy chunk loaded first. Keep in step with which strategies pass
- * `tabGenerator: 'traced'` in `cut-style-strategies.ts`.
- */
 export function requestNeedsTracedTabs(request: GenerationRequest): boolean {
     switch (request.cutStyle) {
         case 'triangles':

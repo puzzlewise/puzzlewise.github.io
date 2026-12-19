@@ -7,8 +7,6 @@ import type { GridSize } from '../model/types.js';
 import type { StartNewGameOptions } from './start-new-game.js';
 
 vi.mock('../ui/toast.js', () => ({ showToast: vi.fn() }));
-// Only `createNewGameDialog` is stubbed; everything else passes through,
-// including the rotation-preference load/save this suite exercises for real.
 vi.mock('../ui/index.js', async (importOriginal) => ({
     ...(await importOriginal<typeof import('../ui/index.js')>()),
     createNewGameDialog: vi.fn(),
@@ -78,10 +76,6 @@ describe('openNewGameDialog', () => {
         return vi.mocked(createNewGameDialog).mock.calls[0][0];
     }
 
-    /**
-     * The per-style configs are omitted by default, mirroring the real dialog:
-     * it fills only the one matching the selected cut style.
-     */
     function selectWith(overrides: Partial<NewGameSelection> = {}) {
         const opts = open();
         opts.onSelect({
@@ -107,7 +101,6 @@ describe('openNewGameDialog', () => {
         expect(opts.savedRotationEnabled).toBe(loadRotationEnabledPreference());
         expect(opts.savedImageCategory).toBe(loadImageCategoryPreference());
         expect(opts.savedVibrant).toBe(loadVibrantPreference());
-        // The real sine base-cut generator advertises borderless support.
         expect(opts.composableSupportsBorderless).toBe(true);
     });
 
@@ -157,9 +150,6 @@ describe('openNewGameDialog', () => {
     });
 
     it('persists the image source as blank when a blank puzzle is chosen', () => {
-        // No UI reads this preference, but first-run detection depends on the
-        // key existing and analytics classifies by it — pinned against the
-        // real loader, not just key presence.
         selectWith({ imageChoice: { kind: 'blank' } });
         expect(loadImageSourcePreference()).toBe('blank');
     });
@@ -180,10 +170,6 @@ describe('openNewGameDialog', () => {
     });
 
     it('leaves the previous save intact when the start is canceled (or throws)', () => {
-        // The real `startNewGame` replaces the save only once generation fully
-        // succeeds; a cancel (#489) or throw never reaches its
-        // `persistNewPuzzle`. The default no-op `start` stub models that — it
-        // never touches storage.
         saveNewPuzzle(makeSavedGameState());
 
         selectWith();
@@ -192,9 +178,6 @@ describe('openNewGameDialog', () => {
     });
 
     it('replaces the previous save once the start actually succeeds', () => {
-        // `startNewGame` persists the new puzzle itself once generation
-        // succeeds; `new-game-flow.ts` no longer clears storage, so the stub
-        // must model that to exercise "replaced" rather than "cleared".
         saveNewPuzzle(makeSavedGameState());
         start.mockImplementation(async () => {
             saveNewPuzzle({ ...makeSavedGameState(), imageUrl: 'new-puzzle.jpg' });

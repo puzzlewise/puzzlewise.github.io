@@ -64,8 +64,6 @@ describe('loadColorPreference', () => {
     });
 
     it('migrates each old string id to its specific nearest swatch', () => {
-        // Assert the exact target for each old preset: a typo would otherwise
-        // be masked by the default fallback resolving to a real swatch anyway.
         const expected: Record<string, string> = {
             midnight: 'indigo-darker',
             charcoal: 'gray-darker',
@@ -87,11 +85,11 @@ describe('loadColorPreference', () => {
     });
 
     it('migrates a legacy integer index to the same target as its id', () => {
-        localStorage.setItem(COLOR_PREFERENCE_KEY, '0'); // midnight
+        localStorage.setItem(COLOR_PREFERENCE_KEY, '0');
         expect(loadColorPreference()).toBe('indigo-darker');
-        localStorage.setItem(COLOR_PREFERENCE_KEY, '3'); // light
+        localStorage.setItem(COLOR_PREFERENCE_KEY, '3');
         expect(loadColorPreference()).toBe('gray-light');
-        localStorage.setItem(COLOR_PREFERENCE_KEY, '11'); // lavender
+        localStorage.setItem(COLOR_PREFERENCE_KEY, '11');
         expect(loadColorPreference()).toBe('violet-lighter');
     });
 
@@ -113,10 +111,8 @@ describe('loadColorPreference', () => {
     });
 
     it('migrates a value under the old British-spelling key', () => {
-        // A returning user with a preference saved before the key rename.
         localStorage.setItem('puzzle-background-colour', 'green-dark');
         expect(loadColorPreference()).toBe('green-dark');
-        // Migration is one-time: rewritten under the new key, old one dropped.
         expect(localStorage.getItem(COLOR_PREFERENCE_KEY)).toBe('green-dark');
         expect(localStorage.getItem('puzzle-background-colour')).toBeNull();
     });
@@ -166,8 +162,6 @@ describe('applyBackgroundColor', () => {
     afterEach(() => vi.restoreAllMocks());
 
     it('sets the custom property to the variable reference', () => {
-        // Stub a resolvable color so the chrome path doesn't warn (jsdom can't
-        // resolve var() on its own).
         vi.spyOn(window, 'getComputedStyle').mockReturnValue({
             backgroundColor: 'rgb(33, 150, 243)',
         } as CSSStyleDeclaration);
@@ -180,8 +174,6 @@ describe('applyBackgroundColor', () => {
     });
 
     it('warns and defaults to dark chrome when the color cannot be resolved', () => {
-        // Mirrors a missing/unloaded palette.css: getComputedStyle returns
-        // an empty, unparseable background-color.
         vi.spyOn(window, 'getComputedStyle').mockReturnValue({
             backgroundColor: '',
         } as CSSStyleDeclaration);
@@ -208,9 +200,6 @@ describe('applyBackgroundColor', () => {
     });
 
     it('derives the chrome from the color written to document.body', () => {
-        // Regression guard: applyBackgroundColor writes body's backgroundColor
-        // so it can read it back to pick the ui-scheme. This mock resolves the
-        // var() off body's inline style, so it fails if that write is removed.
         vi.spyOn(window, 'getComputedStyle').mockImplementation(
             (el: Element) =>
                 ({
@@ -246,8 +235,6 @@ describe('adoptSharedBackgroundColor', () => {
     afterEach(() => vi.restoreAllMocks());
 
     it('adopts and persists when no preference exists', () => {
-        // Stub a resolvable color so applyBackgroundColor's chrome path doesn't
-        // warn (jsdom can't resolve var() on its own).
         vi.spyOn(window, 'getComputedStyle').mockReturnValue({
             backgroundColor: 'rgb(27, 94, 32)',
         } as CSSStyleDeclaration);
@@ -280,9 +267,6 @@ describe('adoptSharedBackgroundColor', () => {
     });
 
     it('keeps its own color when persisting the write throws', () => {
-        // Safari private-mode-style quota failure: reads succeed but the write
-        // throws; the helper should land in 'kept-own' rather than letting the
-        // exception escape.
         vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
             throw new Error('quota');
         });

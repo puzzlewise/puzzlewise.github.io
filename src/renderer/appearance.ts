@@ -1,4 +1,3 @@
-/** Components 0–1, straight (non-premultiplied) alpha. */
 export type Rgba = readonly [number, number, number, number];
 
 export interface RendererAppearance {

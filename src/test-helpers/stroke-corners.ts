@@ -12,7 +12,6 @@ export function cornerAlong(own: number, neighbor: number, neighborPath: Point[]
     return { own: o, neighbor: n, neighborPath, neighborClipPath: neighborPath, neighborInteriorSide: n.x * o.y - n.y * o.x >= 0 ? 1 : -1 };
 }
 
-// A straight neighbor edge leaving `at`; the piece lies between it and the stroke's own edge.
 export function straightCorner(own: number, neighbor: number, at: Point = { x: 0, y: 0 }): StrokeCorner {
     const n = dir(neighbor);
     return cornerAlong(own, neighbor, [at, { x: at.x + 40 * n.x, y: at.y + 40 * n.y }]);

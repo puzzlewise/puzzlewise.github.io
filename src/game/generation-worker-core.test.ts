@@ -16,17 +16,11 @@ const LEGACY_CLASSIC: GenerationRequest = {
 
 const TRACED: GenerationRequest = { ...LEGACY_CLASSIC, cutStyle: 'triangles' };
 
-/**
- * Stand in for the generator the lazy chunk registers under `'traced'`, so a
- * test can exercise the happy traced path without the trace dataset. Delegates
- * to the classic generator; only the registry id matters here.
- */
 function registerTracedStandIn(): void {
     registerTabGenerator({ ...classicTabGenerator, id: 'traced' });
 }
 
 afterEach(() => {
-    // The registry is module state shared by every test in this file.
     registerTabGenerator(tracedTabGeneratorStub);
 });
 
@@ -45,12 +39,6 @@ describe('handleGenerationRequest', () => {
     });
 
     it('reports an unloaded traced library as infrastructure, not generation', () => {
-        // The failure mode if the worker entry loses its static import of the
-        // traced generator. `'infrastructure'`, though the throw came from
-        // `runGeneration`: the generator is missing from THIS realm, and the
-        // main-thread fallback (which loads its own copy) succeeds.
-        // `'generation'` would have the client rethrow the one error the
-        // fallback exists to rescue.
         const response = handleGenerationRequest(TRACED);
         expect(response.ok).toBe(false);
         if (!response.ok) {
@@ -61,9 +49,6 @@ describe('handleGenerationRequest', () => {
     });
 
     it('reports any other generation throw as a deterministic generation failure', () => {
-        // Counterpart to the test above: a throw that IS a function of the
-        // request stays `'generation'`, so the client surfaces it rather than
-        // paying a second generation to reproduce it.
         registerTabGenerator({
             ...classicTabGenerator,
             id: 'traced',

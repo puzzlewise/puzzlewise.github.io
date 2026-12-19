@@ -21,7 +21,6 @@ interface MakeGenPieceOpts {
     imageOffset?: Point;
 }
 
-/** Pre-seal `GeneratedPiece` (edges may carry `curvePoints`, no `bounds`). */
 function makePiece(opts: MakeGenPieceOpts = {}): GeneratedPiece {
     return {
         id: opts.id ?? 0,
@@ -67,8 +66,6 @@ describe('quantizePieceGeometry', () => {
         ]);
     });
 
-    // A tiny negative coord rounds to -0, which `JSON.stringify` writes as "0" —
-    // so in-memory geometry would stop matching what's read back from disk.
     it('normalizes negative zero so it survives a JSON round-trip', () => {
         const edge = makeEdge({ start: { x: -0.001, y: -0.001 } });
 
@@ -155,9 +152,6 @@ describe('quantizePieceGeometry', () => {
             .toBeLessThanOrEqual(GEOMETRY_PRECISION_DECIMALS);
     });
 
-    // `Math.round(v * 100)` overflows to Infinity above ~1.798e306, which
-    // `JSON.stringify` writes as `null` — unreachable from real generators, but
-    // rounding must not be the step that makes a coordinate unrepresentable.
     it('leaves a coordinate too large to scale untouched', () => {
         const huge = 1.5e308;
         const edge = makeEdge({ start: { x: huge, y: -huge } });
@@ -167,10 +161,6 @@ describe('quantizePieceGeometry', () => {
         expect(piece.edges[0].start).toEqual({ x: huge, y: -huge });
     });
 
-    // Characterization, not coverage of the guard: `Math.round(NaN*100)/100` is
-    // already NaN, so this passes with the guard gone. It pins that the pass
-    // rounds rather than polices — non-finite inputs survive, finite neighbors
-    // still round.
     it('passes non-finite coordinates through unchanged', () => {
         const edge = makeEdge({
             start: { x: NaN, y: Infinity },

@@ -32,11 +32,6 @@ function dismissCorruptSaveDialog(container: HTMLElement): void {
     btn.click();
 }
 
-/**
- * Poll a real condition rather than a fixed tick count: `runBootSequence`
- * defers past its `tryLoadShared()` await via the microtask queue, so state
- * right after calling (not awaiting) it proves nothing.
- */
 async function flushUntil(predicate: () => boolean): Promise<void> {
     for (let i = 0; i < 50; i++) {
         if (predicate()) return;
@@ -88,8 +83,6 @@ describe('runBootSequence', () => {
     }
 
     it('stops after a share link handled the boot, even with a readable save waiting', async () => {
-        // Seed a save so asserting `install` was never called actually pins
-        // share > saved, not just "saved handling found nothing".
         saveNewPuzzle(makeSavedGameState(), [0]);
         const d = deps({ tryLoadShared: vi.fn(async () => true) });
         await runBootSequence(d);
@@ -107,8 +100,6 @@ describe('runBootSequence', () => {
     });
 
     it('marks a brand-new visitor as first-run', async () => {
-        // No save and no touched image preference: gets the bundled image,
-        // not a random one.
         await runBootSequence(deps());
         expect(start.mock.calls[0][1].imageSource).toBe('first-run');
         expect(console.error).not.toHaveBeenCalled();
@@ -117,8 +108,6 @@ describe('runBootSequence', () => {
     it('is not first-run when an image-source preference exists, even with no save', async () => {
         saveImageSourcePreference('unsplash');
         await runBootSequence(deps());
-        // Assert the concrete value, not `not.toBe('first-run')` — that would
-        // pass for `undefined` too and prove nothing was read.
         expect(start.mock.calls[0][1].imageSource).toBe('unsplash');
         expect(console.error).not.toHaveBeenCalled();
     });
@@ -126,8 +115,6 @@ describe('runBootSequence', () => {
     it('is not first-run when an image-category preference exists, even with no save', async () => {
         saveImageCategoryPreference('nature');
         await runBootSequence(deps());
-        // No image-source preference saved, so the non-first-run reading is
-        // `undefined` (unset), not the 'first-run' sentinel.
         expect(start.mock.calls[0][1].imageSource).toBeUndefined();
         expect(console.error).not.toHaveBeenCalled();
     });
@@ -139,7 +126,6 @@ describe('runBootSequence', () => {
     });
 
     it('leaves the overlay up when a rescue reload is pending', async () => {
-        // Otherwise the page flashes blank for the gap before the reload lands.
         await runBootSequence(deps({
             tryLoadShared: vi.fn(async () => true),
             isRescueReloadPending: () => true,
@@ -158,8 +144,6 @@ describe('runBootSequence', () => {
     });
 
     it('drops the per-style configs but keeps size, image, vibrancy and rotation in the fallback', async () => {
-        // Seed both the per-style preferences the fallback must drop and the
-        // ones it must keep.
         saveCutStylePreference('fractal');
         saveFractalConfigPreference({ borderless: true });
         saveWavyConfigPreference({ borderless: true });
@@ -173,8 +157,6 @@ describe('runBootSequence', () => {
             .mockImplementationOnce(async () => { hasGame = true; });
         await runBootSequence(deps({ start: failing }));
 
-        // Contrast case: the preferred start must still carry the per-style
-        // configs, or dropping them from both calls would also pass.
         const preferredOptions = failing.mock.calls[0][1];
         expect(preferredOptions).toEqual({
             cutStyle: 'fractal',
@@ -196,7 +178,6 @@ describe('runBootSequence', () => {
             rotationEnabled: true,
         });
 
-        // The fallback keeps the grid size, doesn't resize it.
         expect(failing.mock.calls[1][0]).toEqual(failing.mock.calls[0][0]);
     });
 
@@ -228,8 +209,6 @@ describe('runBootSequence', () => {
     });
 
     it('does not convert a stale composable preference when the cut style is not composable', async () => {
-        // A stale composable slider preference (player switched to Fractal)
-        // must not leak into a Fractal start.
         saveCutStylePreference('fractal');
         saveComposableConfigPreference({
             baseCut: 'sine',
@@ -264,8 +243,6 @@ describe('runBootSequence', () => {
         });
 
         it('reports the installed state as resumed, after installing it', async () => {
-            // #507: `install` clears the cached analytics, so restoring them
-            // before it would be wiped.
             saveNewPuzzle(makeSavedGameState(), [0]);
             await runBootSequence(deps());
             expect(onResumed).toHaveBeenCalledTimes(1);
@@ -361,9 +338,6 @@ describe('runBootSequence', () => {
                 'save-recovery',
                 expect.objectContaining({ downloaded: false }),
             );
-            // A returning user (unreadable save) keeps random-image behavior,
-            // not first-run. No source preference saved here, so it reads
-            // `undefined` (unset).
             expect(start.mock.calls[0][1].imageSource).toBeUndefined();
             expect(console.error).not.toHaveBeenCalled();
         });

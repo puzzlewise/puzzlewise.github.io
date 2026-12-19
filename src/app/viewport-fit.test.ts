@@ -11,10 +11,6 @@ import { makeGameState, makeCenteredGroup, makeRectPiece } from '../test-helpers
 import { getGroupImageCenter } from '../game/index.js';
 import { gatherAndZoomToFit, zoomToFitCompletedPuzzle } from './viewport-fit.js';
 
-/**
- * Two real groups so `computeGatheredPositions`/`applyGatheredPositions` have
- * something to pack and move.
- */
 function makeMultiGroupState(): GameState {
     const pieces = [
         makeRectPiece({ id: 0, width: 100, height: 100 }),
@@ -27,10 +23,6 @@ function makeMultiGroupState(): GameState {
     return makeGameState({ pieces, groups });
 }
 
-/**
- * The single group a completed puzzle has — one piece suffices, the completion
- * math only needs real bounds.
- */
 function makeCompletedState(): GameState {
     const pieces = [makeRectPiece({ id: 0, width: 100, height: 100 })];
     const groups: PieceGroup[] = [makeCenteredGroup(0, 0, { x: 100, y: 100 })];
@@ -41,15 +33,11 @@ describe('gatherAndZoomToFit', () => {
     let container: HTMLElement;
     let renderer: FakeRenderer;
     let viewportTransform: ViewportTransform;
-    // `Mock<() => void>`, not `ReturnType<typeof vi.fn>` — the latter widens
-    // and stops being assignable to `ViewportFitDeps.applyTransform`.
     let applyTransform: Mock<() => void>;
     let renderCurrent: Mock<() => void>;
 
     beforeEach(() => {
         container = document.createElement('div');
-        // jsdom reports 0 for clientWidth/Height; the code falls back to
-        // window.innerWidth/Height, which jsdom defaults to 1024x768.
         renderer = createFakeRenderer();
         viewportTransform = new ViewportTransform();
         applyTransform = vi.fn();
@@ -58,10 +46,6 @@ describe('gatherAndZoomToFit', () => {
 
     it('scales to fit with 10% padding and centers the layout', () => {
         const state = makeMultiGroupState();
-        // Independent reference: computeGatheredPositions is deterministic for
-        // this fixture (two identical groups, so the shuffle can't change the
-        // bounds), so the expected scale/offset derive from the real layout
-        // instead of magic numbers.
         const aspectRatio = window.innerWidth / window.innerHeight;
         const { layoutBounds } = computeGatheredPositions(state.groups, aspectRatio, state.piecesById);
         const expectedScale = Math.min(
@@ -118,8 +102,6 @@ describe('zoomToFitCompletedPuzzle', () => {
     let container: HTMLElement;
     let renderer: FakeRenderer;
     let viewportTransform: ViewportTransform;
-    // `Mock<() => void>`, not `ReturnType<typeof vi.fn>` — the latter widens
-    // and stops being assignable to `ViewportFitDeps.applyTransform`.
     let applyTransform: Mock<() => void>;
     let renderCurrent: Mock<() => void>;
     let deps: Parameters<typeof zoomToFitCompletedPuzzle>[2];
@@ -140,15 +122,10 @@ describe('zoomToFitCompletedPuzzle', () => {
 
         zoomToFitCompletedPuzzle(state, group, deps, () => {});
 
-        // 350° takes the +10° short way to an upright resting angle.
         expect(group.rotation).toBe(0);
     });
 
     it('compensates position so the puzzle does not move when the pivot changes', () => {
-        // Re-anchoring transform-origin to the image center must keep the same
-        // world point, or it jumps before the spin. Exact value, not just
-        // "changed": a sign flip or wrong angle would also change position but
-        // land wrong.
         const state = makeCompletedState();
         const group = state.groups[0];
         group.rotation = 90;

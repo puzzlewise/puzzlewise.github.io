@@ -11,7 +11,6 @@ describe('generateFractalPuzzle', () => {
         const rows = 3;
         const pieces = generateFractalPuzzle(cols, rows, imageSize, defaultSeed);
 
-        // Exact count varies with organic growth, so only bound it.
         expect(pieces.length).toBeGreaterThan(0);
         expect(pieces.length).toBeLessThan(cols * rows * 2);
 
@@ -66,7 +65,6 @@ describe('generateFractalPuzzle', () => {
     });
 
     test('handles small grid (2x2)', () => {
-        // 2×2 is the minimum viable grid (diagonal connections need ≥2 tiles).
         const pieces = generateFractalPuzzle(2, 2, { width: 100, height: 100 }, 42);
 
         expect(pieces.length).toBeGreaterThanOrEqual(1);
@@ -131,8 +129,6 @@ describe('generateFractalPuzzle', () => {
     });
 
     test('every drawable sub-path op has a matching Edge object (issues #214, #211)', () => {
-        // Each drawable op in the shape string (A or L) must correspond to exactly
-        // one Edge — otherwise part of the boundary has no mate lookup and can't merge.
         const cases: Array<[number, number, number]> = [
             [4, 4, 1], [4, 4, 2], [4, 4, 3],
             [6, 4, 42], [8, 6, 7], [6, 6, 99],
@@ -158,14 +154,10 @@ describe('generateFractalPuzzle', () => {
             }
         }
 
-        // Ensure at least one case produced an extra sub-path, so the test isn't
-        // vacuously passing on all-main-contour puzzles.
         expect(totalExtras).toBeGreaterThan(0);
     });
 
     test('borderless mode keeps curved outer edges (no straight L segments for mateless edges)', () => {
-        // Borderless disables the straight-line collapse, so mateless outer-border
-        // edges stay curved arcs — removing the "border pieces look different" cue.
         const cases: Array<[number, number, number]> = [
             [4, 4, 1], [4, 4, 7], [6, 4, 42], [6, 6, 99],
         ];
@@ -194,11 +186,6 @@ describe('generateFractalPuzzle', () => {
     });
 
     test('a non-boolean borderless generates the bordered puzzle, not the borderless one', () => {
-        // This layer coerces its own input rather than trusting the caller: a crafted
-        // `__reproPuzzle` param or a pre-tightening save can carry a string, and
-        // truthiness would generate a BORDERLESS puzzle that `applyStyleConfigs`
-        // re-shares as `ff: { bl: false }`. The geometry layer must guard its own
-        // invariant since it stays usable without the game layer.
         const cols = 4, rows = 4, seed = 7;
         const bordered = generateFractalPuzzle(cols, rows, imageSize, seed);
         const borderless = generateFractalPuzzle(
@@ -207,8 +194,6 @@ describe('generateFractalPuzzle', () => {
         const shapes = (pieces: ReturnType<typeof generateFractalPuzzle>) =>
             pieces.map((p) => buildShape(p.edges));
 
-        // Control: the flag isn't inert here, so the equality below is a coercion,
-        // not a puzzle that ignores it.
         expect(shapes(borderless)).not.toEqual(shapes(bordered));
 
         for (const crafted of ['yes', 'true', 1, {}]) {
@@ -222,9 +207,6 @@ describe('generateFractalPuzzle', () => {
     });
 
     test('borderless mode omits orphan-disc sub-paths for known orphan seed', () => {
-        // Seed (4,4,1) produces orphan tiles that default mode attaches as disc
-        // sub-paths; borderless skips that attachment, so the orphan isn't covered.
-        // Verify by counting shape sub-paths.
         const cols = 4, rows = 4, seed = 1;
 
         const defaultPieces = generateFractalPuzzle(cols, rows, imageSize, seed);
@@ -244,10 +226,6 @@ describe('generateFractalPuzzle', () => {
     });
 
     test('every mateless edge is a straight line on the puzzle outer border (issue #211)', () => {
-        // The outer border is flattened by trimming `rad` per side and replacing
-        // runs of mateless arcs with straight segments. So every mateless edge must
-        // be a line ("L") with BOTH endpoints on the outer rectangle — a single-
-        // endpoint check would still pass for interior arcs touching the border at a vertex.
         const cases: Array<[number, number, number]> = [
             [4, 4, 1], [4, 4, 7], [4, 4, 11],
             [6, 4, 42], [6, 6, 99],
@@ -329,14 +307,12 @@ describe('scaleFractalGrid', () => {
     });
 
     test('framed grid effective aspect (cols-1)/(rows-1) matches image aspect closely', () => {
-        // The framed generator scales the trimmed (cols-1)×(rows-1) rectangle, so
-        // that aspect drives disc circularity.
         for (const target of [24, 48, 96, 192]) {
             for (const imageAspect of [1.0, 4 / 3, 3 / 2, 16 / 9, 2 / 3]) {
                 const { cols, rows } = scaleFractalGrid(target, imageAspect, false);
                 const actualAspect = (cols - 1) / (rows - 1);
                 const relErr = Math.abs(actualAspect - imageAspect) / imageAspect;
-                expect(relErr).toBeLessThan(0.05); // <5% ovalness
+                expect(relErr).toBeLessThan(0.05);
             }
         }
     });

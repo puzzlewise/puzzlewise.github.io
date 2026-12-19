@@ -1,8 +1,3 @@
-/**
- * Offsets are relative to the group anchor (piece 0). Mated edges run in
- * opposite directions, so `edge.start` meets the neighbor's `mateEdge.end`.
- */
-
 import type { GameState, Piece, PieceGroup, Point } from '../model/types.js';
 import { buildGroupIndexes, normalizeDegrees } from '../model/helpers.js';
 
@@ -37,13 +32,10 @@ export function computeMergedOffsets(
             if (!want.has(mateId)) continue;
             if (offsets.has(mateId)) continue;
 
-            // Safe: every `want` id was validated against `byId` at entry.
             const mate = byId.get(mateId)!;
             const mateEdge = mate.edges.find((e) => e.id === edge.mateEdgeId);
             if (!mateEdge) return null;
 
-            // Align edge.start (on current) with mateEdge.end (on mate):
-            //     currentOffset + edge.start === mateOffset + mateEdge.end
             const mateOffset: Point = {
                 x: currentOffset.x + edge.start.x - mateEdge.end.x,
                 y: currentOffset.y + edge.start.y - mateEdge.end.y,
@@ -64,7 +56,6 @@ export interface ProgressInput {
 }
 
 export function applyProgress(state: GameState, progress: ProgressInput): boolean {
-    // Validate every merge first so we can abort without mutating state.
     const reconstructed: Array<Map<number, Point>> = [];
     const absorbedIds = new Set<number>();
     for (const ids of progress.m) {
@@ -77,12 +68,6 @@ export function applyProgress(state: GameState, progress: ProgressInput): boolea
 
     let idCursor = Math.max(0, ...state.groups.map((g) => g.id)) + 1;
 
-    // Remove any starting group whose pieces are absorbed by a reconstructed
-    // merge; otherwise both the starting auto-group and the merge would hold
-    // the same pieces and last-write-wins on `pieceToGroup` corrupts state.
-    // Partial absorption is unreachable: a merge touching an auto-grouped piece
-    // already lists the whole auto-group, and `computeMergedOffsets` rejects
-    // disconnected sets.
     state.groups = state.groups.filter((g) => {
         for (const pid of g.pieces.keys()) {
             if (absorbedIds.has(pid)) return false;
@@ -90,19 +75,15 @@ export function applyProgress(state: GameState, progress: ProgressInput): boolea
         return true;
     });
 
-    // Wire format: 'free' carries degrees 0..359 directly; 'quarter-turn'
-    // carries 0..3 counts that ×90 give degrees.
     const isFree = state.rotationMode === 'free';
 
     reconstructed.forEach((offsets, idx) => {
         const wireValue = progress.mr?.[idx] ?? 0;
-        // Free values are normalized to [0, 360) to mirror the encoder and
-        // clamp out-of-range values from a hand-crafted link.
         const rotation = isFree ? normalizeDegrees(wireValue) : wireValue * 90;
         const group: PieceGroup = {
             id: idCursor++,
             pieces: offsets,
-            position: { x: 0, y: 0 }, // gatherAndZoomToFit re-lays-out after this.
+            position: { x: 0, y: 0 },
             rotation,
         };
         state.groups.push(group);
@@ -116,7 +97,6 @@ export function applyProgress(state: GameState, progress: ProgressInput): boolea
         for (let i = 0; i + 1 < progress.sr.length; i += 2) {
             const pid = progress.sr[i];
             const wireValue = progress.sr[i + 1] ?? 0;
-            // Free values normalized to [0, 360) to mirror the encoder.
             const rot = isFree ? normalizeDegrees(wireValue) : wireValue * 90;
             const g = state.pieceToGroup.get(pid);
             if (g && g.pieces.size === 1) g.rotation = rot;

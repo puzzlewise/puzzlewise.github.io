@@ -42,8 +42,6 @@ describe('buildReproParams', () => {
     });
 
     it('omits imageUrl and imageSize rather than emitting undefined keys', () => {
-        // A hand-built or legacy state can lack fields the current type
-        // declares as required.
         const state = classicTracedState() as Partial<ReturnType<typeof classicTracedState>>;
         delete state.imageUrl;
         delete state.imageSize;
@@ -148,8 +146,6 @@ describe('reproParamsToPayload', () => {
 
     it('throws naming the field when it is null rather than absent', () => {
         const params = buildReproParams(classicTracedState());
-        // A hand-edited params object can carry an explicit `null`; without
-        // `required` the `imageSize.width` read throws an unattributed TypeError.
         (params as { imageSize?: unknown }).imageSize = null;
         expect(() => reproParamsToPayload(params)).toThrow(/imageSize/);
     });
@@ -168,16 +164,12 @@ describe('reproParamsToPayload', () => {
 
     it('throws naming cutStyle for a non-string that stringifies to a style', () => {
         const params = buildReproParams(classicTracedState());
-        // `hasOwnProperty` coerces its key, so `['classic']` passes membership;
-        // the predicate's `typeof` check names the field here instead of the
-        // decoder's unattributed `null`.
         (params as { cutStyle?: unknown }).cutStyle = ['classic'];
         expect(() => reproParamsToPayload(params)).toThrow(/cutStyle/);
     });
 
     it('throws naming rotationMode when it is not a known mode', () => {
         const params = buildReproParams(classicTracedState());
-        // The typo a screenshot invites: the block prints 'quarter-turn'.
         params.rotationMode = 'quarter turn';
         expect(() => reproParamsToPayload(params)).toThrow(/rotationMode/);
     });

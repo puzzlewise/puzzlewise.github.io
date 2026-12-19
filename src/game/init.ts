@@ -12,7 +12,6 @@ import type { GenerationRequest, GenerationResult } from './generation-core.js';
 import { generatePiecesOffThread } from './generate-async.js';
 import type { OffThreadGeneration } from './generate-async.js';
 
-/** Opt-in via `?tabDebug=1` (any value but `0`/`false`); false when no `window`. */
 function tabDebugEnabled(): boolean {
     if (typeof window === 'undefined' || !window.location) return false;
     const v = new URLSearchParams(window.location.search).get('tabDebug');
@@ -25,9 +24,7 @@ export const DEFAULT_ROWS = 6;
 export const VIEWPORT_MARGIN = 20;
 
 export interface InitOptions {
-    /** Random number generator: returns a value in [0, 1). Default: Math.random */
     random?: () => number;
-    /** PRNG seed for procedural cut generation. If omitted, a random seed is generated. */
     seed?: number;
     cutStyle?: CutStyle;
     composableConfig?: ComposableConfig;
@@ -35,18 +32,10 @@ export interface InitOptions {
     wavyConfig?: { borderless?: boolean; traceSetVersion?: number };
     trianglesConfig?: { traceSetVersion?: number };
     classicConfig?: { traceSetVersion?: number };
-    /** Defaults to `'none'`. `'quarter-turn'` gives each piece a random {0..3}×90° start. */
     rotationMode?: 'none' | 'quarter-turn' | 'free';
-    /**
-     * Fires when generation produced a different piece count than the base cut
-     * declared (#512). Called synchronously before this function returns, so a
-     * caller must capture it into a local and act after the return. Optional;
-     * omitting discards the diagnostic.
-     */
     onPieceCountMismatch?: (mismatch: PieceCountMismatch) => void;
 }
 
-/** `imageUrl` may be null for a blank puzzle. */
 export function createNewGame(
     imageUrl: string | null,
     imageSize: Size,
@@ -59,25 +48,13 @@ export function createNewGame(
     return assembleGameState(imageUrl, viewport, gridSize, options, seed, result);
 }
 
-/**
- * How one generation ran, for the `new-game-started` analytics fields. Derived
- * from {@link OffThreadGeneration} (not redeclared) so a new optional field
- * can't be silently dropped by `createNewGameAsync`'s rebuild.
- */
 export type GenerationOutcome = Omit<OffThreadGeneration, 'result'> & { durationMs: number };
 
-/** State plus how its generation ran, for the `new-game-started` analytics. */
 export interface CreateNewGameAsyncResult {
     state: GameState;
     generation: GenerationOutcome;
 }
 
-/**
- * Async counterpart of {@link createNewGame}: same inputs and state, but the
- * generate phase runs in a Web Worker when available, else synchronously.
- * `options.onPieceCountMismatch` fires before the promise resolves. Rejects
- * with {@link GenerationCanceledError} when `signal` aborts.
- */
 export async function createNewGameAsync(
     imageUrl: string | null,
     imageSize: Size,
@@ -88,8 +65,6 @@ export async function createNewGameAsync(
 ): Promise<CreateNewGameAsyncResult> {
     const seed = options.seed ?? generateSeed();
     const startedAt = performance.now();
-    // Rest spread (not field-by-field) so a new `OffThreadGeneration` field
-    // reaches analytics automatically and absent optionals stay absent.
     const { result, ...ranAs } = await generatePiecesOffThread(
         buildGenerationRequest(gridSize, imageSize, seed, options),
         signal,
@@ -169,13 +144,6 @@ function assembleGameState(
     };
 }
 
-/**
- * `autoGroups` omitted/empty: each piece becomes its own group (legacy Fractal
- * / pre-upgrade Classic). Provided: it dictates the partition — one
- * `PieceGroup` per {@link AutoGroup}, anchor = lowest piece id at local
- * `(0,0)`, others offset from `imageOffset` deltas so the image is seamless.
- * One world position and rotation per group, not per piece.
- */
 export function createInitialGroups(
     pieces: Piece[],
     imageSize: Size,
@@ -221,14 +189,6 @@ export function createInitialGroups(
     }));
 }
 
-/**
- * Anchor = lowest piece id (also the group id), at local `(0,0)`; others get
- * `anchor.imageOffset - piece.imageOffset`. The sign flips because
- * `imageOffset` is "image relative to clip-path", so pieces render seamlessly
- * when their clip-path positions differ by minus their `imageOffset` delta.
- * (Mid-game merges derive the same delta from world coords; here the pieces
- * aren't placed yet.)
- */
 function buildGroupPieceMap(
     group: AutoGroup,
     piecesById: Map<number, Piece>,
@@ -239,8 +199,6 @@ function buildGroupPieceMap(
         return out;
     }
 
-    // `pieceIds` is sorted ascending (`autoGroupSmallPieces`) and the group id
-    // equals the smallest piece id (union-find root), so the anchor is `[0]`.
     const anchorId = group.pieceIds[0];
     const anchor = piecesById.get(anchorId);
     if (!anchor) {

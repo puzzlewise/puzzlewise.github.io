@@ -3,17 +3,10 @@ import type { Rgba, RendererAppearance } from '../appearance.js';
 export const HALO_STATES = ['idle', 'selected', 'dragging', 'selected-dragging'] as const;
 export type HaloState = (typeof HALO_STATES)[number];
 
-/**
- * `sigma` is in world units and equals the CSS drop-shadow blur length: Chromium
- * blurs with that standard deviation (measured), as Filter Effects specifies,
- * not half of it as box-shadow does. `color` is opaque RGB and `alpha` the full
- * step opacity.
- */
 export interface HaloStep {
     sigma: number;
     color: Rgba;
     alpha: number;
-    /** Marks the Shadow preset's leading step, which does not set the halo resolution. */
     prefix?: true;
 }
 
@@ -55,11 +48,6 @@ export function gaussianKernel(sigma: number, texelsPerUnit: number): Float32Arr
     return kernel;
 }
 
-/**
- * Chained blurs add variances, and the halo is stored in 8 bits: past three
- * combined σ its tail rounds to zero long before the truncated kernels' summed
- * support ends.
- */
 export function haloMargin(steps: readonly HaloStep[]): number {
     if (steps.length === 0) return 0;
     const support = steps.reduce((sum, step) => sum + 3 * step.sigma, 0);

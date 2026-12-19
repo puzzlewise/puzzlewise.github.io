@@ -1,14 +1,5 @@
-/**
- * Color-source agnostic (swatches passed as data), so it backs both the
- * background and piece-outline color pickers.
- */
-
 import { attachDismissablePopover } from './dismissable-overlay.js';
 
-/**
- * All fields must be caller-trusted: `color` → `style.backgroundColor`, `label` →
- * `aria-label`/`title`. Never pass untrusted strings.
- */
 export interface SwatchEntry {
     id: string;
     label: string;
@@ -17,13 +8,8 @@ export interface SwatchEntry {
 
 export interface SwatchPickerOptions {
     container: HTMLElement;
-    /** `className` positions the button. */
     button: { icon: SVGElement | null; title: string; className: string };
     ariaLabel: string;
-    /**
-     * Extra class on the grid panel (alongside `swatch-grid`), positioning it
-     * against the `.swatch-anchor` around the button.
-     */
     panelClassName?: string;
     swatches: readonly SwatchEntry[];
     selectedId: string;
@@ -115,11 +101,6 @@ export function fitPanelToClip(panel: HTMLElement, marginPx: number): void {
 }
 
 export interface SwatchPickerHandle {
-    /**
-     * Update the highlighted swatch for an external selection change. Does NOT fire
-     * `onSelect`; dismisses any open panel (the grid rebuilds from the current id
-     * on next open).
-     */
     setSelected: (id: string) => void;
     dispose: () => void;
 }

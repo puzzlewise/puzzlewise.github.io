@@ -159,7 +159,7 @@ describe('reproducibility', () => {
         const pieces1 = generateProceduralPuzzle(8, 6, imageSize, 1);
         const pieces2 = generateProceduralPuzzle(8, 6, imageSize, 2);
 
-        const interiorPiece1 = pieces1.find((p) => p.id === 9)!; // row 1, col 1
+        const interiorPiece1 = pieces1.find((p) => p.id === 9)!;
         const interiorPiece2 = pieces2.find((p) => p.id === 9)!;
 
         expect(buildShape(interiorPiece1.edges)).not.toBe(buildShape(interiorPiece2.edges));
@@ -216,27 +216,11 @@ describe('edge path variation', () => {
 
         const uniquePaths = new Set(internalPaths);
 
-        // 4×4 grid: 24 shared internal edges × 2 sides = 48 paths. Both sides of a
-        // shared edge differ (tab vs blank), so many should be unique.
         expect(uniquePaths.size).toBeGreaterThan(internalPaths.length / 4);
     });
 });
 
 describe('legacy geometry contract', () => {
-    /**
-     * Every pre-upgrade Classic share link and save reproduces its puzzle by
-     * replaying this generator from the stored seed, so its output for a seed is a
-     * compatibility contract. The other tests are same-run self-consistency checks
-     * that would pass even if the geometry moved; this one pins it. If these shapes
-     * change, the count/order of `random()` calls (or the geometry) changed and
-     * every existing Classic link renders different pieces — do NOT edit the
-     * expected values to make this pass.
-     *
-     * Inline rather than a `.snap` file on purpose: `vitest -u` silently rewrites a
-     * snapshot, the exact failure this fixture catches. Safe to freeze — the only
-     * non-arithmetic op is `Math.sqrt` (IEEE-754 correctly rounded), so output is
-     * bit-identical across engines.
-     */
     it('produces byte-identical shapes for a fixed seed and grid', () => {
         const pieces = generateProceduralPuzzle(3, 2, { width: 300, height: 200 }, 12345);
         expect(pieces.map((p) => buildShape(p.edges))).toEqual([

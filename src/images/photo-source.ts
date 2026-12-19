@@ -4,10 +4,6 @@ export type PhotoSource =
     | { kind: 'search'; query: string }
     | { kind: 'topic'; slug: string };
 
-/**
- * Large photo topics that stand in for an unfiltered "Any" draw. Search needs
- * a query, and the editorial feed has no orientation filter.
- */
 export const ANY_TOPICS: readonly string[] = [
     'nature',
     'architecture-interior',
@@ -21,10 +17,6 @@ export const ANY_TOPICS: readonly string[] = [
     'experimental',
 ];
 
-/**
- * Search reports up to ~10,000 results, but in a 2026-10-27 probe pages past
- * ~5,000 results (page 167+ at 30 per page) came back empty.
- */
 export const SEARCH_PAGE_CAP = 166;
 
 export const PER_PAGE = 30;
@@ -36,7 +28,6 @@ export function pickPhotoSource(query: string | undefined, random: () => number)
     return { kind: 'topic', slug: ANY_TOPICS[Math.floor(random() * ANY_TOPICS.length)] };
 }
 
-/** Skips the last reported page, which can hold as little as one photo. */
 export function usablePages(source: PhotoSource, reportedPages: number): number {
     const withoutLast = reportedPages - 1;
     const capped = source.kind === 'search' ? Math.min(withoutLast, SEARCH_PAGE_CAP) : withoutLast;

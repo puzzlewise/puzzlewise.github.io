@@ -5,7 +5,6 @@ export const PAGE_COUNT_CACHE_KEY = 'puzzle-image-page-counts';
 
 export const PAGE_COUNT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
-/** Bounds growth from player-typed queries, each of which gets its own key. */
 export const MAX_PAGE_COUNT_ENTRIES = 64;
 
 interface PageCountEntry {
@@ -52,11 +51,6 @@ function loadEntries(): Entries {
     return entries;
 }
 
-/**
- * Counts whose write failed (storage full or unavailable). Without them every
- * draw for the session would fall back to page 1: a fixed 30 photos, fewer
- * than the old random endpoint gave.
- */
 const unsaved: Entries = {};
 
 let reportedUnsaved = false;

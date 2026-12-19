@@ -1,8 +1,3 @@
-/**
- * Disabled (default) = intersect: select every group the box touches. Enabled =
- * contain: select only groups fully inside the box.
- */
-
 import { createBooleanPreference } from './preference-store.js';
 
 export const MARQUEE_CONTAIN_KEY = 'puzzle-marquee-contain';

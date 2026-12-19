@@ -2,34 +2,20 @@ import { describe, it, expect } from 'vitest';
 import { Bezier } from 'bezier-js';
 import { completeReduction } from './complete-reduction.js';
 
-/**
- * Curves probed from bezier-js 6.1.4, one per shape of `reduce()`
- * result; the per-field docs record what its `reduce()` returns.
- */
 const CURVES = {
-    /** Reduces cleanly, covering [0, 1] in 9 parts. */
     tightLoop: () => new Bezier(0, 0, 200, 100, -200, 100, 0, 0.001),
-    /** Plain, simple arc — reduces to full coverage. */
     simpleArc: () => new Bezier(0, 0, 30, 40, 70, 40, 100, 0),
-    /** #498: x-extremum at t=0.9758 leaves a dropped tail [0.9758, 1]. */
     droppedTail: () => new Bezier(
         94.8845119780905, 654.5454545454545,
         94.477045388968, 676.3636363636364,
         91.92740345570223, 698.1818181818181,
         89.43080069151513, 720,
     ),
-    /** Cusp — reduces to a single part [0, 0.495], dropping the rest. */
     cusp: () => new Bezier(0, 0, 100, 100, 0, 100, 100, 0),
-    /** Reduces to [0, 0.209] and [0.5, 0.786]: a middle gap AND a tail gap. */
     sharpReversal: () => new Bezier(0, 0, 100, 0, -100, 0, 0, 0),
-    /** Degenerate: `reduce()` returns nothing at all. */
     point: () => new Bezier(0, 0, 0, 0, 0, 0, 0, 0),
 };
 
-/**
- * Structural identity of a part: a separate `reduce()` recomputes fresh
- * `Bezier` objects, so parts match by shape, not reference.
- */
 function shapeOf(part: Bezier): string {
     return JSON.stringify([part._t1, part._t2, part.points]);
 }
@@ -38,8 +24,6 @@ function expectCoversWholeCurve(parts: Bezier[]): void {
     expect(parts.length).toBeGreaterThan(0);
     expect(parts[0]._t1).toBeCloseTo(0, 9);
     for (const part of parts) {
-        // Adjacency alone accepts an inverted part: [0,0.5],[0.5,0.3],
-        // [0.3,1] is "gap-free" end to end.
         expect(part._t2).toBeGreaterThan(part._t1);
     }
     for (let i = 1; i < parts.length; i++) {
@@ -48,15 +32,6 @@ function expectCoversWholeCurve(parts: Bezier[]): void {
     expect(parts[parts.length - 1]._t2).toBeCloseTo(1, 9);
 }
 
-/**
- * A stand-in `reduce()` result: parts of `curve` covering exactly `ranges`.
- *
- * Real `reduce()` always walks `t` forwards, so a stand-in is the only way
- * to reach the cursor's `Math.max` guard against an out-of-order part
- * rewinding over already-covered `t`. The failure it prevents is a
- * redundant fill (duplicating a sub-curve, or turning a pass-through
- * into a modified array), not an inverted range.
- */
 function partsCovering(curve: Bezier, ranges: ReadonlyArray<[number, number]>): Bezier[] {
     return ranges.map(([t1, t2]) => {
         const part = curve.split(t1, t2);
@@ -72,13 +47,7 @@ describe('completeReduction', () => {
             'returns %s\'s own reduce() output unchanged',
             (name) => {
                 const curve = CURVES[name]();
-                // Assert the block's premise: bezier-js already covers these
-                // end to end, so a bump that opens a gap fails here as
-                // "premise broken" rather than as an opaque array diff below.
                 expectCoversWholeCurve(curve.reduce());
-                // Same count/t-ranges/control points as `intersects()` would
-                // pair off — keeps generated geometry bit-identical so
-                // existing share links and saves survive.
                 expect(completeReduction(curve).map(shapeOf))
                     .toEqual(curve.reduce().map(shapeOf));
             },
@@ -110,7 +79,6 @@ describe('completeReduction', () => {
 
     it('fills a gap in the middle as well as at the end', () => {
         const curve = CURVES.sharpReversal();
-        // Two parts with a hole between them, and a third hole at the end.
         expect(curve.reduce().map(p => [p._t1, p._t2])).toHaveLength(2);
 
         const completed = completeReduction(curve);
@@ -167,9 +135,6 @@ describe('completeReduction', () => {
         );
 
         it('tags the filled tail with absolute t-bounds', () => {
-            // `pairiteration` maps hits through `_t1`/`_t2`, so a filled
-            // piece tagged with the wrong range would place the crossing
-            // elsewhere entirely.
             const curve = CURVES.droppedTail();
             const tail = completeReduction(curve).at(-1)!;
 

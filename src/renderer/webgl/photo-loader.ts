@@ -11,11 +11,6 @@ function createSettle(): Settle {
     return { promise, resolve };
 }
 
-/**
- * Texture uploads need a CORS-clean image, so every request, prefetches
- * included, is made in `anonymous` mode; a prefetch in another mode would
- * miss the cache.
- */
 export class PhotoLoader {
     private readonly onPhoto: (image: HTMLImageElement | null) => void;
     private readonly createImage: () => HTMLImageElement;
@@ -33,7 +28,6 @@ export class PhotoLoader {
         this.createImage = createImage;
     }
 
-    /** Call once per new game; a blank puzzle (`null`) never settles. */
     load(url: string | null): void {
         this.settle = createSettle();
         if (url !== null && url === this.url && this.outcome === 'loaded') {

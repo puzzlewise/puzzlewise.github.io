@@ -1,4 +1,3 @@
-/** `latencyMs` runs from the loss to the browser's restore event. */
 export type ContextEvent =
     | { phase: 'lost' }
     | { phase: 'gave-up' }
@@ -7,11 +6,6 @@ export type ContextEvent =
 
 export const CONTEXT_RESTORE_TIMEOUT_MS = 5000;
 
-/**
- * One report per phase, so the caller's message and analytics can't disagree.
- * After 'gave-up' the caller shows a failure message, so a late restore is
- * reported but never resumes drawing behind it.
- */
 export class ContextLossMonitor {
     private readonly report: (event: ContextEvent) => void;
     private readonly now: () => number;

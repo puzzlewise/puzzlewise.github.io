@@ -13,13 +13,10 @@ import {
 
 export interface PieceMesh {
     pieceId: number;
-    /** Piece-local xy pairs. */
     fillVertices: Float32Array;
     fillIndices: Uint32Array;
-    /** For hit-testing, even-odd. */
     loops: Point[][];
     bounds: PieceBounds;
-    /** Outlines of one loop are contiguous, in boundary order. */
     edgeOutlines: EdgeOutline[];
     tolerance: number;
     fillOmitted: boolean;
@@ -76,20 +73,14 @@ function distanceToLoop(loop: Point[], p: Point): number {
 }
 
 const BOUNDARY_EPSILON = 1e-4;
-// Strokes only: fills keep every flattened point so mate seams stay bit-identical.
 const STROKE_SIMPLIFY_FRACTION = 0.25;
 const DIRECTION_EPSILON = 1e-9;
-// World units: half a CSS pixel at the maximum zoom of 5.
 export const FLATTEN_TOLERANCE = 0.1;
 
-// earcut turns quadratic or worse on comb-shaped and dense outlines (#759).
-// Compactness is perimeter² / 4π·area.
 export const SPIKY_MIN_POINTS = 1024;
 export const MAX_COMPACTNESS = 64;
 export const MAX_FILL_POINTS = 3000;
 
-// Sibling regions of a piece often touch along shared edges, so a vertex of
-// `inner` can lie on `outer`'s boundary; only a vertex clear of it is decisive.
 function loopInside(inner: Point[], outer: Point[]): boolean {
     const probe = inner.find(p => distanceToLoop(outer, p) > BOUNDARY_EPSILON);
     return probe !== undefined && insideEvenOdd([outer], probe.x, probe.y);
@@ -216,8 +207,6 @@ export function buildPieceFill(piece: Piece, tolerance: number, triangulateFill 
     edgeLoops.forEach((loop, i) => {
         const counterClockwise = areas[i] > 0;
         const isHole = depth[i] % 2 !== 0;
-        // The loop's own interior is on the left when it winds counterclockwise;
-        // a hole's piece interior is outside its loop.
         const interiorSide = counterClockwise !== isHole ? 1 : -1;
         loop.edges.forEach((edge, k) => {
             edgeOutlines.push({ edgeId: edge.id, polyline: loop.polylines[k], interiorSide, loop: i });
@@ -319,11 +308,6 @@ export interface Corner extends CornerDirections {
     convex: boolean;
 }
 
-/**
- * The corner where outline `k` ends and the next outline of its loop starts; undefined
- * when they do not meet or either side has no length. Its directions are chords a stroke
- * width long, so a hook at an edge's end shorter than the stroke is wide does not decide it.
- */
 export function endCorner(outlines: readonly EdgeOutline[], k: number, next: number): Corner | undefined {
     const a = outlines[k];
     const b = outlines[next];

@@ -78,7 +78,6 @@ describe('slotSize', () => {
     test('is the largest state over every preset, plus gutters, aligned to 8', () => {
         const bounds = { minX: 0, minY: 0, maxX: 100, maxY: 40 };
         const size = slotSize(bounds);
-        // Outline selected-dragging: the stroke, then 0.25 texel/unit with a margin of 96.
         expect(size.w).toBe(Math.ceil((Math.ceil((103 + 192) * 0.25) + 2 * ATLAS_GUTTER) / 8) * 8);
         expect(size.h).toBe(Math.ceil((Math.ceil((43 + 192) * 0.25) + 2 * ATLAS_GUTTER) / 8) * 8);
     });
@@ -133,12 +132,6 @@ describe('haloRegion', () => {
     });
 });
 
-/**
- * The halo alpha per texel across a straight silhouette edge at `edge`, as the
- * build computes it: the blur pass stored in R8 and each step blended into
- * RGBA8. `across` is the pass that crosses the edge; the other one sees a
- * constant. Texels from `end` on lie outside the build region and read as zero.
- */
 function edgeProfile(steps: readonly HaloStep[], edge: number, across: 'x' | 'y', end: number): Float64Array {
     const q8 = (v: number) => Math.round(v * 255) / 255;
     const n = Math.ceil(edge) + 200;
@@ -250,7 +243,6 @@ describe('planAtlas', () => {
     });
 });
 
-/** Replays the steps, checking no move lands on another slot's halo; returns the final positions. */
 function replay(live: ReadonlyMap<number, AtlasRect>, steps: RepackStep[]): Map<number, AtlasRect> {
     const occupied = new Map(live);
     for (const step of steps) {

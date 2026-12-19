@@ -5,10 +5,6 @@ import { silhouetteStroke } from './halo-atlas-plan.js';
 import { HALO_STATES, type HaloState, haloSteps } from './halo-recipe.js';
 import type { SceneChanges } from './scene.js';
 
-/**
- * Piece ids restart at 0 each game, so ids can't tell games apart. The count
- * and first piece's edges also catch a piece array replaced in place.
- */
 export interface GameIdentity {
     pieces: GameState['pieces'];
     count: number;
@@ -71,7 +67,6 @@ export function appearanceDirt(prev: RendererAppearance, next: RendererAppearanc
     };
 }
 
-/** Everything in the appearance that the pixels of a halo in `state` depend on. */
 export function haloKey(appearance: RendererAppearance, state: HaloState): string {
     const steps = haloSteps(state, appearance.outline, appearance.selectionGlowColor);
     return JSON.stringify([silhouetteStroke(appearance), steps]);
@@ -85,14 +80,12 @@ export function haloState(flags: { selected: boolean; dragging: boolean }): Halo
 type GroupFlags = { selected: boolean; dragging: boolean };
 
 export function groupStateDirt(prev: GroupFlags, next: GroupFlags, appearance: RendererAppearance): Dirt {
-    // The app re-applies every selected group's flag on each drag frame.
     if (prev.selected === next.selected && prev.dragging === next.dragging) return { ...NO_DIRT };
     const steps = (flags: GroupFlags) =>
         JSON.stringify(haloSteps(haloState(flags), appearance.outline, appearance.selectionGlowColor));
     return { ...NO_DIRT, halos: steps(prev) !== steps(next) };
 }
 
-/** `rect` is the canvas's client rect; `cssSize` its layout size, which differs under an ancestor's CSS transform. */
 export function clientToCanvas(
     point: Point,
     rect: { left: number; top: number; width: number; height: number },

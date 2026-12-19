@@ -46,7 +46,6 @@ describe('ViewportTransform', () => {
 
         it('should account for both scale and offset', () => {
             const vt = new ViewportTransform({ scale: 2, offset: { x: 50, y: 30 } });
-            // world = (screen - offset) / scale = (150 - 50) / 2 = 50, (130 - 30) / 2 = 50
             expect(vt.screenToWorld({ x: 150, y: 130 })).toEqual({ x: 50, y: 50 });
         });
 

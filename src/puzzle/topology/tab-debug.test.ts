@@ -5,7 +5,6 @@ import { setTracedTabChoiceRecorder } from '../composable/traced-tab-recorder.js
 import { preloadTracedTabGenerator } from './traced-tab-loader.js';
 
 describe('TabDebugSession', () => {
-    // Traced tabs are a stub that throws unless this preload has run.
     beforeAll(async () => {
         await preloadTracedTabGenerator();
     });
@@ -24,7 +23,6 @@ describe('TabDebugSession', () => {
         });
         const report = result.tabDebugReport!;
         expect(report).toBeDefined();
-        // 3x3 grid has 9 pieces.
         const pieceIds = Object.keys(report).map(Number);
         expect(pieceIds.length).toBeGreaterThan(0);
         expect(pieceIds.length).toBeLessThanOrEqual(9);

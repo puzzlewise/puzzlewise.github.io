@@ -18,16 +18,10 @@ export type ImageCategoryId =
 export interface ImageCategoryOption {
     id: ImageCategoryId;
     label: string;
-    /** Undefined means no query (random). */
     query: string | undefined;
     description: string;
 }
 
-/**
- * Extra words AND-narrow the search, so add one only to tighten a category
- * whose deep result pages drift off-topic (`face` drifted to animals and
- * non-faces).
- */
 export const IMAGE_CATEGORY_OPTIONS: readonly ImageCategoryOption[] = [
     {
         id: 'any',
@@ -55,8 +49,6 @@ export const IMAGE_CATEGORY_OPTIONS: readonly ImageCategoryOption[] = [
     },
     {
         id: 'astronomy',
-        // Not 'space': that query with the vibrant terms appended drifts to
-        // neon abstracts rather than astronomy (#568).
         label: 'Astronomy',
         query: 'astronomy',
         description: 'Space & astronomy',
@@ -97,10 +89,6 @@ export const IMAGE_CATEGORY_PREFERENCE_KEY = 'puzzle-image-category';
 
 export const VIBRANT_PREFERENCE_KEY = 'puzzle-image-vibrant';
 
-/**
- * Appended to the Unsplash query for vibrant/colorful photos. Unsplash has no
- * saturation filter, so we bias the search via descriptive tags.
- */
 export const VIBRANT_QUERY_TERMS = 'vibrant colorful';
 
 export function buildImageQuery(
@@ -127,11 +115,6 @@ export function isCustomQuery(queryOverride: string | undefined): boolean {
     return effectiveOverride(queryOverride) !== undefined;
 }
 
-/**
- * A non-empty (trimmed) override replaces the category's query outright; an
- * absent/blank one leaves the category query in force. The override is the raw
- * Unsplash search from the dev-only field in the new-game dialog.
- */
 export function resolveQueryOverride(
     categoryQuery: string | undefined,
     queryOverride: string | undefined,
@@ -158,10 +141,6 @@ export const saveImageCategoryPreference = categoryStore.save;
 
 export const loadImageCategoryPreference = categoryStore.load;
 
-/**
- * Whether any image-category preference is stored — used with the
- * source check to detect a first-run visitor.
- */
 export const imageCategoryPreferenceExists = categoryStore.exists;
 
 const vibrantStore = createBooleanPreference({

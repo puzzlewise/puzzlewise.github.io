@@ -47,7 +47,6 @@ import type { SettingChangedData } from '../analytics/index.js';
 export interface SettingsModalOptions {
     container: HTMLElement;
     onSolve?: () => void;
-    /** Used by the Debug panel's repro block; when absent the block is omitted. */
     getState?: () => GameState | null | undefined;
 }
 

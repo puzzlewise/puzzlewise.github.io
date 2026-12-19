@@ -1,7 +1,3 @@
-/**
- * Pressing it clears the selection but does NOT deactivate the tool.
- */
-
 import type { SelectionManager } from '../interaction/selection-manager.js';
 import { createDeselectIcon } from './tool-icons.js';
 

@@ -1,7 +1,6 @@
 export interface ToolbarButtonOptions {
     container: HTMLElement;
     className: string;
-    /** The button shows only `icon`; this is its accessible name and tooltip. */
     label: string;
     icon: SVGElement;
     onClick: () => void;

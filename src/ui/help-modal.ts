@@ -20,11 +20,9 @@ import { ROTATE_CCW_LABEL, ROTATE_CW_LABEL } from './rotate-buttons.js';
 
 export interface HelpModalOptions {
     container: HTMLElement;
-    /** Current game state; when provided, a "Share this puzzle" section is rendered. */
     state?: GameState;
 }
 
-/** Keeps the static help-text builders compact without resorting to innerHTML. */
 type InlineNode = string | Node | [tag: string, text: string, attrs?: Record<string, string>];
 
 function appendInlineLi(parent: HTMLElement, parts: InlineNode[]): HTMLLIElement {

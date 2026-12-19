@@ -20,10 +20,6 @@ function faceArea(face: Face): number {
 }
 
 describe('curveBroadPhasePairs', () => {
-    // Completeness: the broad-phase may only PRUNE pairs that provably can't
-    // intersect, never drop one whose boxes are within `margin` (that would
-    // vanish a real intersection and corrupt the topology). Assert the output
-    // is a superset of the brute-force within-margin set.
     function withinMargin(a: BoundingBox, b: BoundingBox, m: number): boolean {
         return (
             a.minX - m <= b.maxX && a.maxX + m >= b.minX &&
@@ -44,8 +40,6 @@ describe('curveBroadPhasePairs', () => {
     it('never drops a pair whose boxes are within the margin (completeness)', () => {
         const rng = seeded(12345);
         const margin = 6;
-        // Mix small lattice-scale boxes with a few full-span ones — the two
-        // regimes the heuristic must handle.
         const boxes: BoundingBox[] = [];
         for (let i = 0; i < 200; i++) {
             const x = rng() * 800, y = rng() * 600;
@@ -65,7 +59,6 @@ describe('curveBroadPhasePairs', () => {
                 }
             }
         }
-        // Sanity: the test data actually exercises both regimes.
         expect(expectedCount).toBeGreaterThan(0);
     });
 
@@ -86,8 +79,6 @@ describe('curveBroadPhasePairs', () => {
     });
 
     it('prunes far-apart pairs (returns far fewer than n²/2)', () => {
-        // 20×20 grid of well-separated boxes: almost no pair within margin,
-        // so the broad-phase rejects the vast majority.
         const boxes: BoundingBox[] = [];
         for (let r = 0; r < 20; r++) {
             for (let c = 0; c < 20; c++) {
@@ -107,25 +98,15 @@ describe('curveBroadPhasePairs', () => {
 });
 
 describe('VertexPool merge equivalence', () => {
-    // Locks the share-link-critical merge rule: a query within
-    // VERTEX_MERGE_TOLERANCE of several vertices spread across grid cells must
-    // return the LOWEST-id one, matching the old O(V²) scan (first-inserted
-    // wins). Diverging here breaks every share link that relied on it.
     it('merges a cross-cell query to the lowest-id candidate', () => {
         const pool = new VertexPool();
 
-        // Two vertices straddling the cell boundary at x=0 (cell size = 3).
-        // 5.8px apart so they don't merge, and they land in different cells
-        // (floor(2.9/3)=0 vs floor(-2.9/3)=-1).
-        const v0 = pool.getOrCreate({ x: 2.9, y: 0 });   // id 0, cell (0, 0)
-        const v1 = pool.getOrCreate({ x: -2.9, y: 0 });  // id 1, cell (-1, 0)
+        const v0 = pool.getOrCreate({ x: 2.9, y: 0 });
+        const v1 = pool.getOrCreate({ x: -2.9, y: 0 });
         expect(v0.id).toBe(0);
         expect(v1.id).toBe(1);
         expect(v0).not.toBe(v1);
 
-        // Midpoint is within 2.9px of BOTH. The 9-cell scan visits cell
-        // (-1,*) (higher-id v1) before (0,*), so without the lowest-id
-        // tie-break it would return v1; it must return v0.
         const merged = pool.getOrCreate({ x: 0, y: 0 });
         expect(merged).toBe(v0);
 
@@ -142,9 +123,6 @@ describe('VertexPool merge equivalence', () => {
 });
 
 describe('DCEL: 2 crossing lines', () => {
-    // 2 crossing lines alone make 4 unbounded regions, not enclosed faces;
-    // a border rectangle (always present for puzzle cuts) encloses them.
-
     it('rectangle + cross creates 4 inner faces', () => {
         const border = [
             Curve.line({ x: 0, y: 0 }, { x: 100, y: 0 }),
@@ -162,7 +140,6 @@ describe('DCEL: 2 crossing lines', () => {
         const inner = innerFaces(result);
         expect(inner).toHaveLength(4);
 
-        // Each quadrant ≈ 2500 area (50×50)
         for (const face of inner) {
             const area = faceArea(face);
             expect(area).toBeGreaterThan(2000);
@@ -271,8 +248,8 @@ describe('DCEL: nonIntersectingGroups', () => {
         const withHints = buildDCEL({
             curves: [top, right, bottom, left, hCut, vCut],
             nonIntersectingGroups: [
-                [top, bottom, hCut],  // horizontal curves don't intersect each other
-                [left, right, vCut],  // vertical curves don't intersect each other
+                [top, bottom, hCut],
+                [left, right, vCut],
             ],
         });
 
@@ -361,7 +338,6 @@ describe('DCEL: single horizontal cut', () => {
         const inner = innerFaces(result);
         expect(inner).toHaveLength(2);
 
-        // Each face should be roughly 100×50 = 5000 area
         for (const face of inner) {
             const area = faceArea(face);
             expect(area).toBeGreaterThan(4000);

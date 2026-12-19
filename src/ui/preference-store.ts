@@ -1,5 +1,3 @@
-/** Factories that centralize preset + localStorage load/save with validation. */
-
 export interface IndexedPreferenceStore<T> {
     getPreset: (index: number) => T;
     save: (index: number) => void;
@@ -77,10 +75,6 @@ export function createJsonPreference<T>(opts: {
 export interface StringPreferenceStore<T extends string | undefined> {
     save: (value: string) => void;
     load: () => T;
-    /**
-     * Distinguishes "never chose" from "chose the default", which
-     * `load()` cannot (it returns the default either way).
-     */
     exists: () => boolean;
 }
 
@@ -137,21 +131,12 @@ export function createStringPreference(opts: {
     };
 }
 
-/**
- * Reads accept the id form or a legacy integer index (via `legacyOrder`) so old
- * saved preferences keep working; writes always use the id form, overwriting the
- * legacy value on the next change.
- */
 export interface IdPreferenceStore<T extends { id: string }> {
     getPreset: (id: string) => T;
     save: (id: string) => void;
     load: () => string;
 }
 
-/**
- * `legacyOrder` captures the pre-migration storage order so a raw
- * value of `'N'` (numeric string) resolves to `legacyOrder[N]`.
- */
 export function createIdPreferenceStore<T extends { id: string }>(opts: {
     key: string;
     presets: readonly T[];

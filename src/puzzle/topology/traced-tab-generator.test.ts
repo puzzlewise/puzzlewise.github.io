@@ -29,7 +29,7 @@ describe('tracedTabGenerator', () => {
         let calls = 0;
         const counting = (): number => {
             calls++;
-            return 0.5; // mid-range — always succeeds.
+            return 0.5;
         };
         const edge = Curve.line({ x: 0, y: 0 }, { x: 240, y: 0 });
         const result = tracedTabGenerator.generate(edge, counting, {});
@@ -70,7 +70,7 @@ describe('tracedTabGenerator.generateVariants', () => {
     it('every yielded variant keeps the edge endpoints', () => {
         const edge = Curve.line({ x: 0, y: 0 }, { x: 240, y: 0 });
         for (const v of tracedTabGenerator.generateVariants!(edge, createSeededRandom(3), {})) {
-            if (!v) continue; // a rung may yield null if its splice fails
+            if (!v) continue;
             expect(v.start.x).toBeCloseTo(0);
             expect(v.end.x).toBeCloseTo(240);
         }
@@ -93,9 +93,6 @@ describe('tracedTabGenerator.generateVariants', () => {
     });
 
     it('deep ladder shares its first three rungs with the default ladder', () => {
-        // Order contract: rungs 0-2 (place, invert, shrink 0.8) are identical in
-        // both ladders; deep diverges at rung 3 (inverts the 0.8 tab vs pulling
-        // toward center).
         const edge = Curve.line({ x: 0, y: 0 }, { x: 240, y: 0 });
         const def = [...tracedTabGenerator.generateVariants!(edge, createSeededRandom(7), {})];
         const deep = [

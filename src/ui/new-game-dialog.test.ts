@@ -126,7 +126,7 @@ describe('createNewGameDialog', () => {
         });
 
         const overlay = container.querySelector<HTMLElement>('.size-picker-overlay')!;
-        overlay.click(); // click on backdrop, not dialog
+        overlay.click();
 
         expect(container.querySelector('.size-picker-overlay')).toBeNull();
         expect(onCancel).toHaveBeenCalled();
@@ -659,7 +659,7 @@ describe('createNewGameDialog — composable visibility', () => {
         createNewGameDialog({
             container,
             selectedSizeId: '48',
-            selectedCutStyleId: 'composable',  // saved value not visible on prod
+            selectedCutStyleId: 'composable',
             onSelect: vi.fn(),
         });
         const classicBtn = container.querySelector(
@@ -949,7 +949,6 @@ describe('createNewGameDialog — responsive layout structure', () => {
         const start = container.querySelector('.dialog-group--start')!;
         expect(settings.querySelector('.cut-style-section')).not.toBeNull();
         expect(settings.querySelector('.rotation-row')).not.toBeNull();
-        // Fractal and wavy borderless sections share the .cut-style-options class.
         expect(settings.querySelectorAll('.cut-style-options')).toHaveLength(2);
         expect(settings.querySelector('.composable-sliders')).not.toBeNull();
         expect(settings.querySelector('.image-options-section')).not.toBeNull();
@@ -981,7 +980,6 @@ describe('composable base-cut picker', () => {
 
     function openDialogAndSelectComposable(onSelect = vi.fn()): ReturnType<typeof vi.fn> {
         createNewGameDialog({ container, selectedSizeId: '48', onSelect });
-        // Composable is dev-visible under vitest (import.meta.env.DEV).
         const composableBtn = Array.from(
             container.querySelectorAll<HTMLButtonElement>('.cut-style-option'),
         ).find(b => b.textContent?.toLowerCase().includes('composable'));

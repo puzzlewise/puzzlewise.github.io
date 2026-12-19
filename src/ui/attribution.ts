@@ -1,7 +1,3 @@
-/**
- * Photographer credit is required by the Unsplash API guidelines.
- */
-
 import type { ImageAttribution } from '../model/types.js';
 import { isSafeHttpUrl } from '../sharing/safe-url.js';
 import { creditFor, creditText, type CreditRole } from '../images/credit.js';
@@ -21,10 +17,6 @@ export function createAttributionElement(
             continue;
         }
 
-        // Defense-in-depth: the fallback credit is built from unvalidated
-        // fields, so a non-http(s) URL is dropped here too rather than
-        // smuggling a `javascript:` scheme into the DOM (the anchor renders as
-        // plain text).
         const link = document.createElement('a');
         if (isSafeHttpUrl(segment.href)) {
             link.href = segment.href;

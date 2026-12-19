@@ -109,7 +109,6 @@ describe('page-count cache', () => {
         const cache = await freshCache();
         const umamiTrack = vi.fn();
         (window as unknown as { umami: { track: typeof umamiTrack } }).umami = { track: umamiTrack };
-        // jsdom's DOMException is not instanceof this realm's Error; a browser's is.
         vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
             throw Object.assign(new Error('full'), { name: 'QuotaExceededError' });
         });

@@ -52,8 +52,8 @@ describe('getMateEdge', () => {
     });
 
     it('returns the mate piece and edge for a connected edge', () => {
-        const e1 = edge(0, 1, 1); // edge 0 on piece 0, mates with edge 1 on piece 1
-        const e2 = edge(1, 0, 0); // edge 1 on piece 1, mates with edge 0 on piece 0
+        const e1 = edge(0, 1, 1);
+        const e2 = edge(1, 0, 0);
         const p0 = piece(0, [e1]);
         const p1 = piece(1, [e2]);
 
@@ -65,7 +65,7 @@ describe('getMateEdge', () => {
     });
 
     it('throws if mate piece is not found', () => {
-        const e1 = edge(0, 1, 99); // references non-existent piece 99
+        const e1 = edge(0, 1, 99);
         const p0 = piece(0, [e1]);
 
         expect(() => getMateEdge(p0, e1, makeGameState({ pieces: [p0] }))).toThrow(
@@ -74,9 +74,9 @@ describe('getMateEdge', () => {
     });
 
     it('throws if mate edge is not found on the mate piece', () => {
-        const e1 = edge(0, 99, 1); // references non-existent edge 99 on piece 1
+        const e1 = edge(0, 99, 1);
         const p0 = piece(0, [e1]);
-        const p1 = piece(1, [edge(2)]); // piece 1 has edge 2, not edge 99
+        const p1 = piece(1, [edge(2)]);
 
         expect(() =>
             getMateEdge(p0, e1, makeGameState({ pieces: [p0, p1] })),
@@ -173,7 +173,7 @@ describe('getBorderEdges', () => {
     });
 
     it('excludes border edges of the puzzle (no mate)', () => {
-        const borderEdge = edge(0); // no mate
+        const borderEdge = edge(0);
         const p0 = piece(0, [borderEdge]);
         const g1 = group(0, [0]);
 
@@ -186,12 +186,10 @@ describe('getBorderEdges', () => {
     });
 
     it('returns multiple border edges from different pieces in the group', () => {
-        // Piece 0 has mate with piece 2, piece 1 has mate with piece 3
-        // Pieces 0,1 in group A; pieces 2,3 in group B
         const e0 = edge(0, 4, 2);
         const e1 = edge(1, 5, 3);
-        const e2 = edge(2); // border
-        const e3 = edge(3); // border
+        const e2 = edge(2);
+        const e3 = edge(3);
         const e4 = edge(4, 0, 0);
         const e5 = edge(5, 1, 1);
 
@@ -231,14 +229,12 @@ describe('rotatePoint (degrees)', () => {
     it('handles non-quarter-turn angles', () => {
         const p = { x: 1, y: 0 };
         const r = rotatePoint(p, 47);
-        // 47° CW rotation, screen-y-down coords.
         expect(r.x).toBeCloseTo(0.6820, 3);
         expect(r.y).toBeCloseTo(0.7314, 3);
     });
 
     it('handles negative and >360° inputs (no normalization needed at this layer)', () => {
         const p = { x: 1, y: 0 };
-        // -90° == +270°
         const a = rotatePoint(p, -90);
         const b = rotatePoint(p, 270);
         expect(a.x).toBeCloseTo(b.x);
@@ -378,16 +374,11 @@ describe('signedAngularDelta', () => {
         expect(signedAngularDelta(-90, 0)).toBe(-90);
     });
 
-    // The completion spin lands upright via `start + signedAngularDelta(0, start)`;
-    // the no-jump reconciliation assumes that target is upright-equivalent (≡ 0
-    // mod 360) reached by a ≤180° turn. Pin both so a delta-convention change
-    // fails here rather than producing a visible jump on completion.
     it('yields an upright-equivalent target within 180° for any start angle', () => {
         for (let start = 0; start < 360; start += 7.5) {
             const turn = signedAngularDelta(0, start);
             const target = start + turn;
             expect(Math.abs(turn)).toBeLessThanOrEqual(180);
-            // Measured directly so a value just under 360 still counts as upright.
             expect(target - Math.round(target / 360) * 360).toBeCloseTo(0);
         }
     });

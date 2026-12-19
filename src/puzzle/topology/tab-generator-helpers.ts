@@ -1,8 +1,3 @@
-/**
- * Template-agnostic: takes a TabTemplate by parameter and produces a spliced
- * curve.
- */
-
 import type { Point } from '../../model/types.js';
 import { Curve } from './curve.js';
 import type { BezierSegment } from './curve.js';
@@ -12,9 +7,7 @@ import { mirrorBezierPathY } from '../composable/bezier-path.js';
 import type { TabSplicer } from './plugin-types.js';
 
 export interface TabPlacementConfig {
-    /** Minimum edge arc length (in pixels) to receive a tab. */
     minEdgeLength: number;
-    /** Allowed range for tab center position along the edge (0–1). */
     centerRange: [number, number];
 }
 
@@ -24,16 +17,11 @@ export const DEFAULT_TAB_PLACEMENT: TabPlacementConfig = {
 };
 
 export interface PreparedTab {
-    /** In world coordinates. */
     tabCurve: Curve;
     before: Curve;
     after: Curve;
 }
 
-/**
- * Returns null if the tab is too wide for the edge. Split from the full flow so
- * the geometry can be inspected/rejected before `commitTab` joins it.
- */
 export function prepareTab(
     curve: Curve,
     tCenter: number,
@@ -44,12 +32,6 @@ export function prepareTab(
     return prepareTabFromPath(curve, tCenter, isTab, template.generate(random));
 }
 
-/**
- * Like {@link prepareTab} but takes an already-generated normalized tab path.
- * Consumes no randomness, so the same path can be re-spliced (shrunk, moved,
- * sign-flipped) without advancing the PRNG. `tabPath` is in tab orientation
- * (bump protruding); `isTab=false` mirrors it to a blank.
- */
 export function prepareTabFromPath(
     curve: Curve,
     tCenter: number,
@@ -61,27 +43,18 @@ export function prepareTabFromPath(
         normalizedPath = mirrorBezierPathY(normalizedPath);
     }
 
-    // Template start/end x = how much of the edge the tab occupies (edge-length
-    // fractions).
     const templateStartX = normalizedPath[0].x;
     const templateEndX = normalizedPath[normalizedPath.length - 1].x;
 
-    // Placement is in arc-length fraction space (s ∈ [0,1]), then converted to
-    // uniform t for splitting: uniform t distributes across segment indices, NOT
-    // proportional to length, so multi-segment curves need this.
-
     const templateMidX = (templateStartX + templateEndX) / 2;
 
-    // Full x-extent, including head control points that bulge beyond the neck.
     const allXs = normalizedPath.map(p => p.x);
     const tabMinX = Math.min(...allXs);
     const tabMaxX = Math.max(...allXs);
 
-    // Head overhang from center (edge-length fractions).
     const headOverhangLeft = templateMidX - tabMinX;
     const headOverhangRight = tabMaxX - templateMidX;
 
-    // Full extent (incl. head) must stay ≥ margin from both endpoints.
     const margin = 0.12;
     const sCenterMin = margin + headOverhangLeft;
     const sCenterMax = 1 - margin - headOverhangRight;
@@ -90,10 +63,8 @@ export function prepareTabFromPath(
         return null;
     }
 
-    // tCenter is a [0,1] placement hint; treat as arc-length fraction and clamp.
     let sCenter = Math.max(sCenterMin, Math.min(sCenterMax, tCenter));
 
-    // Splice points in arc-length space
     const sLeft = Math.max(0.001, sCenter + (templateStartX - templateMidX));
     const sRight = Math.min(0.999, sCenter + (templateEndX - templateMidX));
 
@@ -103,15 +74,11 @@ export function prepareTabFromPath(
     const pLeft = curve.pointAt(tLeft);
     const pRight = curve.pointAt(tRight);
 
-    // Template space → edge coordinates; x and y are edge-length fractions.
     const edgeLength = curve.arcLength();
     const transformedPath = transformTabToEdge(
         normalizedPath, pLeft, pRight, edgeLength,
     );
 
-    // Split in segment-local coords to avoid global-t remapping precision loss:
-    // after splitting, `rest`'s first segment is partial, but pointAt/splitAt
-    // treat all segments' t equally.
     const leftResolved = curve.resolveTWithIndex(tLeft);
     const rightResolved = curve.resolveTWithIndex(tRight);
 
@@ -123,23 +90,18 @@ export function prepareTabFromPath(
     let restLocalT: number;
 
     if (rightResolved.segmentIndex === leftResolved.segmentIndex) {
-        // Same segment: remap rightResolved.localT into [0,1] of the portion
-        // remaining after the left split.
         restSegIndex = 0;
         const remainingRange = 1 - leftResolved.localT;
         restLocalT = remainingRange > 1e-10
             ? (rightResolved.localT - leftResolved.localT) / remainingRange
             : 0.5;
     } else {
-        // Different segment: rest's segment 0 is the split segment's tail, so
-        // the right point sits in segment (right - left) of `rest`, same localT.
         restSegIndex = rightResolved.segmentIndex - leftResolved.segmentIndex;
         restLocalT = rightResolved.localT;
     }
 
     const [_middle, after] = rest.splitAtSegmentLocal(restSegIndex, restLocalT);
 
-    // Snap tab endpoints to the split points for exact continuity (no gaps).
     const snappedPath = [...transformedPath];
     snappedPath[0] = { ...before.end };
     snappedPath[snappedPath.length - 1] = { ...after.start };
@@ -152,14 +114,6 @@ export function commitTab(prepared: PreparedTab): Curve {
     return joinCurves([prepared.before, prepared.tabCurve, prepared.after]);
 }
 
-/**
- * **PRNG contract:** when this function returns non-null it consumes
- * exactly two `random()` calls in fixed order (tCenter, then isTab).
- * This count is part of the share-link reproducibility contract for
- * every consumer. Don't refactor it.
- *
- * @returns { tCenter, isTab } or null if the edge is too short
- */
 export function computeTabPlacement(
     curve: Curve,
     config: TabPlacementConfig,
@@ -181,7 +135,6 @@ export function computeTabPlacement(
     return { tCenter, isTab };
 }
 
-/** Px. On a shorter edge the tab would consume most of the edge. */
 export function minTabEdgeLength(config: TabPlacementConfig): number {
     return config.minEdgeLength * 1.5;
 }
@@ -205,11 +158,6 @@ function joinCurves(curves: Curve[]): Curve {
     return new Curve(allSegments);
 }
 
-/**
- * Template space → world. Template x and y are both edge-length fractions,
- * mapped onto the tangent/normal frame at the anchor chord (pLeft → pRight):
- * x along the edge, y perpendicular, both scaled by edgeLength.
- */
 function transformTabToEdge(
     path: BezierPath,
     pLeft: Point,
@@ -222,7 +170,6 @@ function transformTabToEdge(
 
     const ux = dx / chordLen;
     const uy = dy / chordLen;
-    // Perpendicular — tab protrudes left of travel direction
     const px = -uy;
     const py = ux;
 
@@ -248,10 +195,6 @@ function lerp(a: number, b: number, t: number): number {
     return a + (b - a) * t;
 }
 
-/**
- * Default splicer: `prepareTab` + `commitTab`, no post-processing. The join is
- * C0 (positions match, directions can disagree — a corner on flowy templates).
- */
 export const standardTabSplicer: TabSplicer = {
     id: 'standard',
     splice(edge, placement, template, random) {
@@ -260,10 +203,6 @@ export const standardTabSplicer: TabSplicer = {
     },
 };
 
-/**
- * Smoothed splice from an already-generated path (no PRNG). Same output as
- * {@link smoothedTabSplicer}; used to re-splice one path into several variants.
- */
 export function spliceSmoothedFromPath(
     edge: Curve,
     tCenter: number,
@@ -275,11 +214,6 @@ export function spliceSmoothedFromPath(
     return commitTab(alignTangentsAtSplice(prepared));
 }
 
-/**
- * Tangent-aligned splicer: rotates the tab's first cp1 and last cp2 onto the
- * parent tangent at the splices for a C1 join (vs standard's C0). cp distances
- * are preserved, so only handle direction changes, not curvature strength.
- */
 export const smoothedTabSplicer: TabSplicer = {
     id: 'tangent-smoothed',
     splice(edge, placement, template, random) {
@@ -289,11 +223,6 @@ export const smoothedTabSplicer: TabSplicer = {
     },
 };
 
-/**
- * Smoothing distance for a splice angle correction, as a fraction of the tab's
- * splice-to-splice chord. Bigger angle → spread over a longer arc. Breakpoints
- * are empirical (issue #371); retune here against the seed-1086655870 puzzle.
- */
 const SPLICE_SMOOTHING_RAMP: ReadonlyArray<readonly [number, number]> = [
     [10, 0.0],
     [30, 0.05],
@@ -318,13 +247,6 @@ export function spliceSmoothingChordFraction(thetaRadians: number): number {
     return last[1];
 }
 
-/**
- * Bring the tab to a C1 join with the parent at both splices. Near-straight
- * parent: rotate just the outermost cp. Curved parent: drop template anchors
- * within a splice-angle-scaled zone and bridge with one cubic that leaves along
- * the parent tangent, avoiding the sharp corner single-segment rotation leaves
- * (issue #371, Variant B). Pure post-processing, no PRNG — share-link unaffected.
- */
 function alignTangentsAtSplice(prepared: PreparedTab): PreparedTab {
     const { before, after } = prepared;
     const segs = prepared.tabCurve.segments.slice();
@@ -341,7 +263,6 @@ function alignTangentsAtSplice(prepared: PreparedTab): PreparedTab {
     const rightRemoves = lastSurvR < segs.length - 1;
 
     if (!leftRemoves && !rightRemoves) {
-        // Small angles both ends: rotate just the outermost cp at each splice.
         return alignOutermostOnly(prepared, segs, beforeTangent, afterTangent);
     }
 
@@ -369,22 +290,16 @@ function alignTangentsAtSplice(prepared: PreparedTab): PreparedTab {
     return { before, tabCurve: new Curve(result), after };
 }
 
-/** Angle in radians between two unit vectors. */
 function angleBetweenUnit(a: Point, b: Point): number {
     const dot = Math.max(-1, Math.min(1, a.x * b.x + a.y * b.y));
     return Math.acos(dot);
 }
 
-/** Unit vector (dx, dy), falling back to (fbx, fby) when ~zero length. */
 function unitVec(dx: number, dy: number, fbx: number, fby: number): Point {
     const len = Math.hypot(dx, dy);
     return len < 1e-9 ? { x: fbx, y: fby } : { x: dx / len, y: dy / len };
 }
 
-/**
- * Index of the interior anchor farthest (perpendicular) from the first-last
- * chord — the tab's head. Used to keep smoothing zones from consuming the head.
- */
 function farthestAnchorIndex(anchors: Point[]): number {
     const a = anchors[0];
     const b = anchors[anchors.length - 1];
@@ -400,16 +315,6 @@ function farthestAnchorIndex(anchors: Point[]): number {
     return best;
 }
 
-/**
- * Decide which anchors survive at each end: `firstSurvL` (>=1) first survivor
- * from the left, `lastSurvR` (<=m-1) last from the right; `firstSurvL===1` /
- * `lastSurvR===m-1` mean no removal at that end. Guards: the head anchor never
- * falls in a zone, and >=1 original segment survives between the two bridges;
- * when neither holds (tab too short) returns the no-removal sentinel.
- *
- * Exported for unit tests that exercise the guard branches directly — driving
- * m<3, head-clamp, and "bridges would meet" through the full pipeline is brittle.
- */
 export function computeSpliceZones(
     segs: readonly BezierSegment[],
     beforeTangent: Point,
@@ -462,17 +367,11 @@ export function computeSpliceZones(
     }
     lastSurvR = Math.max(lastSurvR, headIndex);
 
-    // Need >= 1 surviving original segment strictly between the bridges.
     if (lastSurvR < firstSurvL + 1) return noRemoval;
 
     return { firstSurvL, lastSurvR };
 }
 
-/**
- * One cubic from the left splice (anchor 0) to the first surviving anchor:
- * leaves along the parent tangent, arrives along the surviving segment's
- * forward tangent (C1). Control magnitudes = chord/3, matching smooth-clusters.py.
- */
 function buildLeftBridge(
     segs: readonly BezierSegment[],
     firstSurvL: number,
@@ -480,7 +379,7 @@ function buildLeftBridge(
 ): BezierSegment {
     const p0 = segs[0].p0;
     const surviving = segs[firstSurvL];
-    const p3 = surviving.p0; // === anchors[firstSurvL]
+    const p3 = surviving.p0;
     const fwd = unitVec(
         surviving.cp1.x - surviving.p0.x, surviving.cp1.y - surviving.p0.y,
         surviving.p3.x - surviving.p0.x, surviving.p3.y - surviving.p0.y,
@@ -494,20 +393,14 @@ function buildLeftBridge(
     };
 }
 
-/**
- * One cubic from the last surviving anchor to the right splice (anchor m):
- * leaves along the preceding segment's tangent (C1), arrives along the parent
- * tangent. Control magnitudes = chord/3, as buildLeftBridge and
- * smooth-clusters.py use — keep the three in step.
- */
 function buildRightBridge(
     segs: readonly BezierSegment[],
     lastSurvR: number,
     parentTangent: Point,
 ): BezierSegment {
     const m = segs.length;
-    const p0 = segs[lastSurvR].p0; // === anchors[lastSurvR]
-    const p3 = segs[m - 1].p3;     // === anchors[m]
+    const p0 = segs[lastSurvR].p0;
+    const p3 = segs[m - 1].p3;
     const prev = segs[lastSurvR - 1];
     const prevExitDir = unitVec(
         prev.p3.x - prev.cp2.x, prev.p3.y - prev.cp2.y,
@@ -522,7 +415,6 @@ function buildRightBridge(
     };
 }
 
-/** Rotate a segment's cp1 onto `tangent`, preserving |p0 -> cp1|. */
 function rotateFirstCp(seg: BezierSegment, tangent: Point): BezierSegment {
     const d = Math.hypot(seg.cp1.x - seg.p0.x, seg.cp1.y - seg.p0.y);
     if (d <= 1e-9) return seg;
@@ -532,7 +424,6 @@ function rotateFirstCp(seg: BezierSegment, tangent: Point): BezierSegment {
     };
 }
 
-/** Rotate a segment's cp2 so (p3 - cp2) is parallel to `tangent`, preserving |p3 -> cp2|. */
 function rotateLastCp(seg: BezierSegment, tangent: Point): BezierSegment {
     const d = Math.hypot(seg.p3.x - seg.cp2.x, seg.p3.y - seg.cp2.y);
     if (d <= 1e-9) return seg;
@@ -542,10 +433,6 @@ function rotateLastCp(seg: BezierSegment, tangent: Point): BezierSegment {
     };
 }
 
-/**
- * Rotate only the tab's outermost control points onto the parent tangents.
- * Used when no anchors fall in either smoothing zone.
- */
 function alignOutermostOnly(
     prepared: PreparedTab,
     segs: readonly BezierSegment[],
@@ -565,7 +452,6 @@ function alignOutermostOnly(
 
 function tangentAtEnd(curve: Curve): Point {
     const lastSeg = curve.segments[curve.segments.length - 1];
-    // Prefer cp2 → p3; fall back to p0 → p3 when cp2 ≈ p3 (degenerate segment).
     let dx = lastSeg.p3.x - lastSeg.cp2.x;
     let dy = lastSeg.p3.y - lastSeg.cp2.y;
     let len = Math.hypot(dx, dy);

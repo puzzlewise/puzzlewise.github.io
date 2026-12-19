@@ -29,9 +29,6 @@ export const GL_CONTEXT_OPTIONS: WebGLContextAttributes = {
     preserveDrawingBuffer: false,
 };
 
-// No webglcontextcreationerror listener on purpose: in Chrome its statusMessage
-// carries the GPU's PCI vendor/device ids and driver name, device data the app
-// doesn't collect without consent.
 export function createGl(canvas: HTMLCanvasElement): WebGL2RenderingContext {
     if (typeof WebGL2RenderingContext === 'undefined') throw new WebGLUnsupportedError('no-webgl2');
     const gl = canvas.getContext('webgl2', GL_CONTEXT_OPTIONS);
@@ -56,13 +53,11 @@ export function onContextLoss(
     };
 }
 
-// Status queries return null while the context is lost: a loss for the restore path, not a shader defect.
 function lostOrThrow(gl: WebGL2RenderingContext, message: string, log: () => string | null): null {
     if (gl.isContextLost()) return null;
     throw new ShaderBuildError(message, log() ?? '');
 }
 
-/** Returns null only when the context is lost; the restore path rebuilds the program. */
 export function createProgram(gl: WebGL2RenderingContext, vs: string, fs: string): WebGLProgram | null {
     const vertex = gl.createShader(gl.VERTEX_SHADER);
     const fragment = gl.createShader(gl.FRAGMENT_SHADER);

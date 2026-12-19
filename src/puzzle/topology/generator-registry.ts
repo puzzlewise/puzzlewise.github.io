@@ -45,6 +45,4 @@ registerBaseCutGenerator(vennCutGenerator);
 registerBaseCutGenerator(triangularCutGenerator);
 registerBaseCutGenerator(ripplesCutGenerator);
 registerTabGenerator(noneTabGenerator);
-// Traced tabs register as a stub that throws until
-// preloadTracedTabGenerator() is awaited. See traced-tab-loader.ts.
 registerTabGenerator(tracedTabGeneratorStub);

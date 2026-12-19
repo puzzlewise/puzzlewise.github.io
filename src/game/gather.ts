@@ -13,17 +13,10 @@ export interface WorldRect {
 }
 
 export interface GatherResult {
-    /** Map of groupId → new world position. */
     positions: Map<number, Point>;
-    /** Bounding box of the entire layout in world coordinates. */
     layoutBounds: { x: number; y: number; width: number; height: number };
 }
 
-/**
- * Uses each group's visual bounding box, so it handles classic and fractal
- * shapes. Does not mutate the groups; the caller should zoom-to-fit the
- * returned `layoutBounds`.
- */
 export function computeGatheredPositions(
     groups: ReadonlyArray<Readonly<PieceGroup>>,
     screenAspectRatio: number,
@@ -50,13 +43,11 @@ export function computeGatheredPositions(
         bounds: getGroupVisualBounds(group, piecesById),
     }));
 
-    // Shuffle so grid position doesn't correlate with solved position
     for (let i = layouts.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
         [layouts[i], layouts[j]] = [layouts[j], layouts[i]];
     }
 
-    // Sort by height descending for better row packing
     layouts.sort((a, b) => b.bounds.height - a.bounds.height);
 
     const aspectRatio = Math.max(0.1, screenAspectRatio);
@@ -92,7 +83,6 @@ export function computeGatheredPositions(
         return height;
     }
 
-    // Binary search: ~10 iterations gives <0.1% precision
     let lo = minWidth;
     let hi = maxWidth;
     for (let i = 0; i < 10; i++) {
@@ -145,7 +135,6 @@ export function computeGatheredPositions(
     }
     totalHeight -= margin;
 
-    // Centered at origin; the caller handles viewport positioning.
     const startX = -maxRowWidth / 2;
     const startY = -totalHeight / 2;
 
@@ -191,10 +180,6 @@ export function splitGatherGutter(imageSize: Size, pieceCount: number): number {
     return SPLIT_GATHER_GUTTER_PIECES * Math.sqrt((imageSize.width * imageSize.height) / pieceCount);
 }
 
-/**
- * Each block gets the screen's aspect ratio on its own, so together they can't
- * fill the screen. Intended (#708): the player zooms into one block and works it.
- */
 export function computeSplitGatheredPositions(
     groups: ReadonlyArray<Readonly<PieceGroup>>,
     selectedGroupIds: ReadonlySet<number>,
@@ -238,7 +223,6 @@ export function computeSplitGatheredPositions(
     };
 }
 
-/** Mutates the groups in place. */
 export function applyGatheredPositions(
     groups: PieceGroup[],
     positions: Map<number, Point>,

@@ -33,7 +33,6 @@ describe('createBackgroundColorPicker', () => {
         (container.querySelector('button.bg-color-button') as HTMLButtonElement).click();
         const swatches = container.querySelectorAll('.swatch-grid .swatch');
         expect(swatches.length).toBe(BACKGROUND_COLOR_PRESETS.length);
-        // The adapter supplies its own panel-positioning class.
         expect(container.querySelector('.swatch-grid.bg-color-panel')).toBeTruthy();
 
         (container.querySelector('[data-swatch-id="blue-default"]') as HTMLButtonElement).click();

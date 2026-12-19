@@ -34,8 +34,6 @@ export function buildFreshGameData(opts: {
         cols: oriented.cols,
         rows: oriented.rows,
         pieceCount: state.pieces.length,
-        // resolveNewGameImageSource honors the 'first-run' sentinel;
-        // classifyImageSource can't (both reuse the bundled URL).
         imageSource: resolveNewGameImageSource(imageSource, state.imageUrl),
         generationMode: generation.mode,
         generationMs: generation.durationMs,
@@ -46,14 +44,10 @@ export function buildFreshGameData(opts: {
     if (generation.fallbackReason !== undefined) {
         data.generationFallbackReason = generation.fallbackReason;
     }
-    // Read off the generated state: createNewGame kept only the config
-    // matching cutStyle.
     const traceSetVersion = traceSetVersionOf(state);
     if (traceSetVersion !== undefined) {
         data.traceSetVersion = traceSetVersion;
     }
-    // Legacy geometry with no traceSetVersion, like pre-upgrade Classic
-    // traffic, so it must be excludable from that query.
     if (bootFallback) {
         data.bootFallback = true;
     }
@@ -87,8 +81,6 @@ export function buildSharedGameData(opts: {
         source: 'shared',
         cutStyle: state.cutStyle ?? 'classic',
         rotationMode: state.rotationMode ?? 'none',
-        // Link stores the post-transpose grid; taller-than-wide, squares read
-        // landscape (matches orientGridSize's normalization).
         orientation:
             state.gridSize.rows > state.gridSize.cols ? 'portrait' : 'landscape',
         cols: state.gridSize.cols,
@@ -107,9 +99,6 @@ export function buildSharedGameData(opts: {
     if (generation.fallbackReason !== undefined) {
         data.generationFallbackReason = generation.fallbackReason;
     }
-    // Read off the generated state, not the payload: createNewGame kept only
-    // the config matching the cut style, so the crafted-link guard is
-    // structural instead of per-style.
     const traceSetVersion = traceSetVersionOf(state);
     if (traceSetVersion !== undefined) {
         data.traceSetVersion = traceSetVersion;

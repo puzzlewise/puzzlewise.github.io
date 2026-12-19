@@ -23,8 +23,6 @@ function filesMentioning(needle: string): string[] {
         .sort();
 }
 
-// Each test takes its modules from dynamic imports after this reset, so the
-// loader's filled slot never leaks between tests or depends on their order.
 beforeEach(() => {
     vi.resetModules();
 });

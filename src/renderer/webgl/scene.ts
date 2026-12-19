@@ -6,7 +6,6 @@ export interface SceneChanges {
     transforms: boolean;
     order: boolean;
     outerEdges: boolean;
-    /** Ids of groups added, removed or altered (position, rotation, membership) since the last sync. */
     groupsChanged: number[];
 }
 
@@ -17,7 +16,6 @@ export const TRANSFORM_TX = 2;
 export const TRANSFORM_TY = 3;
 export const TRANSFORM_GROUP_SLOT = 4;
 
-/** World units; a piece further than this from its home position relative to the group's first piece keeps its own transform. */
 export const HOME_ALIGN_EPSILON = 1e-3;
 
 interface GroupSnapshot {
@@ -30,7 +28,6 @@ interface GroupSnapshot {
 interface RotationOverride {
     deg: number;
     pivot: Point;
-    /** World position of the pivot, pinned when the override was set. */
     anchor: Point;
 }
 
@@ -140,7 +137,6 @@ export class Scene {
                 for (const pieceId of group.pieces.keys()) this.pieceGroup.set(pieceId, group.id);
             }
         }
-        // Group slots shift whenever the order does.
         if (orderChanged) transformsChanged = true;
         if (transformsChanged) this.transformsStale = true;
 
@@ -238,8 +234,6 @@ export class Scene {
         return this.transforms;
     }
 
-    // Vertices are in the image frame, so pieces of one group can share one transform; identical
-    // values on both sides of a seam are what keep it free of float32 cracks (#771).
     private rebuildTransforms(): void {
         this.order.forEach((groupId, groupSlot) => {
             const group = this.groups.get(groupId)!;

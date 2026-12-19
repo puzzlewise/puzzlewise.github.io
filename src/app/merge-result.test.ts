@@ -14,10 +14,6 @@ import { applyMergeResult } from './merge-result.js';
 
 vi.mock('../ui/snap-haptic.js', () => ({ playSnapHaptic: vi.fn() }));
 
-// Plain `vi.spyOn` can't intercept a cross-module call under Vite; wrap the
-// real `reorderGroupsAfterDrop` via `vi.mock` passthrough so the "remaps
-// absorbed ids" test can inspect the array it received, while other tests get
-// real z-order behavior.
 vi.mock('../game/z-order.js', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../game/z-order.js')>();
     return {
@@ -26,11 +22,6 @@ vi.mock('../game/z-order.js', async (importOriginal) => {
     };
 });
 
-/**
- * Two independent single-piece groups: a survivor to merge into and a second
- * left over, so `checkWin` stays false — which the tests that must not trip
- * completion rely on.
- */
 function makeTwoGroupState(): GameState {
     const pieces = [
         makeRectPiece({ id: 0, width: 100, height: 100 }),
@@ -43,11 +34,6 @@ function makeTwoGroupState(): GameState {
     return makeGameState({ pieces, groups });
 }
 
-/**
- * A single group holding every piece: `checkWin` checks `groups.length === 1`
- * and `groups[0].pieces.size === pieces.length`, both true here, so
- * `checkAndMarkWin` passes for the real reason, not a mocked one.
- */
 function makeCompletedState(): GameState {
     const pieces = [
         makeRectPiece({ id: 0, width: 100, height: 100 }),
@@ -69,8 +55,6 @@ describe('applyMergeResult', () => {
     let renderer: FakeRenderer;
     let selectionManager: SelectionManager;
     let rotationFocus: RotationFocus;
-    // `Mock<(state: GameState) => void>`, not bare `ReturnType<typeof vi.fn>`
-    // which widens and stops being assignable to `onCompleted`.
     let onCompleted: Mock<(state: GameState) => void>;
     let umamiTrack: ReturnType<typeof vi.fn>;
 
@@ -81,8 +65,6 @@ describe('applyMergeResult', () => {
         selectionManager = new SelectionManager();
         rotationFocus = new RotationFocus();
         onCompleted = vi.fn();
-        // The z-order mock is module-scoped, so clear its call history or a
-        // later test sees earlier tests' `reorderGroupsAfterDrop` calls.
         vi.mocked(reorderGroupsAfterDrop).mockClear();
         vi.mocked(playSnapHaptic).mockClear();
     });
@@ -145,8 +127,6 @@ describe('applyMergeResult', () => {
     });
 
     it('retargets rotate-handle focus onto the survivor when its anchor was absorbed', () => {
-        // Otherwise the handle stays anchored to a deleted group and the next
-        // pointerdown no-ops until the idle timer expires.
         const state = makeTwoGroupState();
         const survivor = state.groups[0];
         rotationFocus.setFocus(999);
@@ -157,9 +137,6 @@ describe('applyMergeResult', () => {
     });
 
     it('leaves focus alone when the focused group survived', () => {
-        // Focus a different still-live group, not the survivor, so an "always
-        // retarget to survivor" bug is distinguishable — `setFocus` is already
-        // a no-op when the target equals the current focus.
         const state = makeTwoGroupState();
         const survivor = state.groups[0];
         const otherGroup = state.groups[1];
@@ -180,9 +157,6 @@ describe('applyMergeResult', () => {
     });
 
     it('re-applies the selection highlight for every surviving selected group after the re-render', () => {
-        // renderState can recreate the highlighted DOM elements, so the
-        // re-apply must run strictly after it — asserting mere presence
-        // wouldn't catch a re-apply that runs before the re-render.
         const state = makeTwoGroupState();
         const survivor = state.groups[0];
         const other = state.groups[1];
@@ -201,9 +175,6 @@ describe('applyMergeResult', () => {
     });
 
     it('remaps absorbed ids to the survivor before reordering z-order', () => {
-        // Every entry the reorder receives must name a live group; 999 never
-        // existed, so it must be remapped to the survivor and the resulting
-        // duplicate collapsed.
         const state = makeTwoGroupState();
         const survivor = state.groups[0];
 
@@ -255,10 +226,6 @@ describe('applyMergeResult', () => {
     });
 
     it('reports the completion before handing off to the celebration', () => {
-        // Order, not co-occurrence: `onCompleted` does synchronous work (DOM
-        // queries, re-anchor, overlay fallback) before its rAF, so the reverse
-        // order lets a throw there swallow `puzzle-completed` and lose the
-        // completion from the funnel.
         const state = makeCompletedState();
         const survivor = state.groups[0];
 

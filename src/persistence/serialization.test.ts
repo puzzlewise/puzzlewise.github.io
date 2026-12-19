@@ -384,9 +384,6 @@ describe('deserializeState', () => {
     });
 
     it('migrates v1 state by deriving imageSize from pieces', () => {
-        // v1 blob: no imageSize, and no `bounds` (pre-v12). Stripping bounds
-        // pins the migrate-before-derive order — deriveImageSize reads
-        // piece.bounds, so running on un-migrated pieces would throw.
         const pieces = [makeRectPiece({ id: 0 }), makeRectPiece({ id: 1 }), makeRectPiece({ id: 2 })]
             .map(({ bounds: _bounds, ...rest }) => rest);
         const v1Serialized: SerializedGameState = {
@@ -407,7 +404,6 @@ describe('deserializeState', () => {
     });
 
     it('migrates v2 state by defaulting gridSize to 8×6', () => {
-        // Simulate a v2 saved state (has imageSize but no gridSize)
         const v2Serialized: SerializedGameState = {
             version: 2,
             pieces: [makeRectPiece({ id: 0 }), makeRectPiece({ id: 1 })],
@@ -471,7 +467,6 @@ describe('deserializeState', () => {
 
         const restored = deserializeState(v7Serialized);
 
-        // v7 → v10: legacy fields project onto sine baseCutConfig + tabGenerator='none'.
         expect(restored.composableConfig).toEqual({
             baseCutGenerator: 'sine',
             baseCutConfig: { ha: 0.2, hf: 1.5, va: 0.1, vf: 2 },
@@ -494,8 +489,6 @@ describe('deserializeState', () => {
             cutStyle: 'composable',
             rotationMode: 'none',
             completed: false,
-            // Cast: v9 used the legacy long-name shape, but the type advertises
-            // the v10 opaque shape; the migration accepts legacy keys at runtime.
             composableConfig: {
                 horizontalAmplitude: 0.13,
                 horizontalFrequency: 7.1,
@@ -610,7 +603,6 @@ describe('deserializeState', () => {
                     id: 0,
                     pieces: [[0, { x: 0, y: 0 }]],
                     position: { x: 0, y: 0 },
-                    // rotation intentionally omitted
                 },
             ],
             imageUrl: 'test.jpg',
@@ -899,14 +891,11 @@ describe('readSelection', () => {
     });
 
     it('drops entries that do not survive JSON as finite numbers', () => {
-        // The load path always comes through JSON.parse, where JSON.stringify
-        // already turned NaN/Infinity into `null`. Exercise that shape.
         const onDisk = JSON.stringify({
             ...makeSerialized(),
             selection: [1, NaN, 2, Infinity, 3],
         });
         const parsed = JSON.parse(onDisk) as SerializedGameState;
-        // Sanity-check the precondition: NaN/Infinity serialized to null.
         expect(parsed.selection).toEqual([1, null, 2, null, 3]);
         expect(readSelection(parsed)).toEqual([1, 2, 3]);
     });
@@ -1027,8 +1016,6 @@ describe('v12+ pieces', () => {
     it('rejects a v12 piece with non-finite bounds', () => {
         const state = makeStateWith([v12Piece()]);
         const blob = JSON.parse(JSON.stringify(serializeStatic(state)));
-        // Not JSON'd here — Infinity would collapse to `null` (the "missing"
-        // case above); a corrupt in-memory save can carry a literal non-finite.
         blob.pieces[0].bounds = { minX: 0, minY: 0, maxX: Infinity, maxY: 10 };
         const progress = JSON.parse(JSON.stringify(serializeProgress(state)));
         expect(() => recombine(blob, progress)).toThrow(/bounds/);
@@ -1043,8 +1030,6 @@ describe('v12+ pieces', () => {
     });
 
     it('rejects a v12 piece with bounds: null', () => {
-        // Distinct from "missing": `{"bounds":null}` yields a present key with
-        // value null, which the `== null` check catches without dereferencing.
         const state = makeStateWith([v12Piece()]);
         const blob = JSON.parse(JSON.stringify(serializeStatic(state)));
         blob.pieces[0].bounds = null;
@@ -1053,8 +1038,6 @@ describe('v12+ pieces', () => {
     });
 
     it('rejects a v12 piece with an inverted bounding box', () => {
-        // Finite but backwards: `getPieceBounds` subtracts, so this would hand
-        // the renderer a negative width via `deriveImageSize`.
         const state = makeStateWith([v12Piece()]);
         const blob = JSON.parse(JSON.stringify(serializeStatic(state)));
         blob.pieces[0].bounds = { minX: 10, minY: 0, maxX: 0, maxY: 10 };
@@ -1071,22 +1054,18 @@ describe('v12+ pieces', () => {
     });
 
     it('drops curve samples a v12 blob should not be carrying', () => {
-        // No writer produces this — `SerializedEdge` merely allows it, and
-        // sealed model edges must never have `curvePoints`.
         const state = makeStateWith([v12Piece()]);
         const blob = JSON.parse(JSON.stringify(serializeStatic(state)));
         blob.pieces[0].edges[0].curvePoints = [{ x: 0, y: 0 }, { x: 5, y: -5 }];
         const progress = JSON.parse(JSON.stringify(serializeProgress(state)));
         const restored = recombine(blob, progress);
         expect('curvePoints' in restored.pieces[0].edges[0]).toBe(false);
-        // Stored bounds win: the stray samples do not widen the box.
         expect(restored.pieces[0].bounds).toEqual({ minX: 0, minY: 0, maxX: 10, maxY: 10 });
     });
 });
 
 describe('v≤11 piece migration', () => {
     it('computes bounds from stored curvePoints and drops them (recombine)', () => {
-        // Hand-built v11 static blob: shape always present, curve samples on the edge.
         const v11Blob: SerializedStaticState = {
             version: 11,
             imageUrl: 'img',
@@ -1115,8 +1094,6 @@ describe('v≤11 piece migration', () => {
     });
 
     it('computes bounds from stored curvePoints and drops them (deserializeState, legacy full blob)', () => {
-        // Hand-built legacy (pre-split) full blob, as `deserializeState` still
-        // loads: shape always present, curve samples on the edge, no bounds.
         const legacyBlob: SerializedGameState = {
             version: 9,
             imageUrl: 'img',
@@ -1347,12 +1324,6 @@ describe('v14 mate path dedup', () => {
         expect(deserializeState(blob).pieces).toEqual(state.pieces);
     });
 
-    /**
-     * The one assertion that fails if the bytes a v14 load rebuilds change: a
-     * hand-written blob with mate paths omitted, so the expected strings are the
-     * on-disk contract. On failure the fix is a STATE_VERSION bump, not a new
-     * expectation here.
-     */
     it('rebuilds omitted mate paths to pinned byte strings', () => {
         type BlobEdge = SerializedStaticState['pieces'][number]['edges'][number];
         const e = (

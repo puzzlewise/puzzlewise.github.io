@@ -12,20 +12,10 @@ import { getGroupLocalBounds, getGroupVisualBounds, processDrop } from '../game/
 import { localToWorld } from '../model/helpers.js';
 import { activeSnapTolerances } from './snap-tolerances.js';
 
-/**
- * Deliberately the whole public surface — everything else the module builds is
- * handed to the two controls, so the composition root needs none of it.
- */
 export interface RotationUi {
     syncVisibility: (state: GameState | undefined) => void;
 }
 
-/**
- * Returns closures, not a class instance, so `syncVisibility` works as a bare
- * value (no `.bind`). It's passed into the session's `onInstalled`, making
- * "rotation UI before session" a compiler-enforced data dependency rather than
- * a source-order coincidence.
- */
 export function createRotationUi(deps: {
     container: HTMLElement;
     renderer: Renderer;
@@ -81,7 +71,6 @@ export function createRotationUi(deps: {
             rotateGroup(group, state.piecesById, deltaDeg);
 
             renderer.renderState(state);
-            // Re-apply selection visuals: renderState may recreate elements.
             for (const selectedId of selectionManager.selectedGroupIds) {
                 renderer.setGroupSelected(selectedId, true);
             }
@@ -95,17 +84,12 @@ export function createRotationUi(deps: {
         getTolerances: activeSnapTolerances,
     });
 
-    // Sticky pivot for the current handle drag: latched once in onRotateStart,
-    // cleared on drag end. Never re-picked mid-gesture (would move the pivot
-    // under the player's hand). Carries the group id so a latch can't apply to
-    // the wrong group.
     let manualPivot: { groupId: number; pivotLocal: Point } | null = null;
 
     const handleRender = createFrameCoalescer(() => {
         const state = getState();
         if (!state) return;
         renderer.renderState(state);
-        // Re-apply selection visuals: renderState may recreate elements.
         for (const selectedId of selectionManager.selectedGroupIds) {
             renderer.setGroupSelected(selectedId, true);
         }
@@ -119,14 +103,6 @@ export function createRotationUi(deps: {
             if (!state) return null;
             const group = state.groupsById.get(groupId);
             if (!group) return null;
-            // A mate within snap distance pins the pivot to that piece for the
-            // whole drag, and the assist anchors to the same piece so the
-            // gesture has one winner. With no mate in range the assist stays
-            // off: bbox-center rotation sweeps each candidate's piece-anchored
-            // distance, so a far mate could latch mid-drag and translate a pure
-            // rotation. Pivots about the tab-inclusive bounds center so the
-            // handle tracks a mid-assembly group's visible footprint (the
-            // completion spin instead uses the corner-only image center).
             const picked = pickManualRotationPivot(
                 state, group, activeSnapTolerances(state).tolerancePx,
             );
@@ -153,7 +129,6 @@ export function createRotationUi(deps: {
             );
             snapPosition.onGroupRotated();
             handleRender.schedule();
-            // Don't autoSave on every drag tick — autoSave fires on commit.
         },
         onCommit: (groupId) => {
             handleRender.flush();

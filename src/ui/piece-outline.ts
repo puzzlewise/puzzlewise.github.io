@@ -1,7 +1,6 @@
 import { createIdPreferenceStore } from './preference-store.js';
 
 export interface PieceOutlinePreset {
-    /** Persisted in localStorage — must stay stable. */
     id: string;
     label: string;
     description: string;

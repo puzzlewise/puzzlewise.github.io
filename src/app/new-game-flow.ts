@@ -1,9 +1,3 @@
-/**
- * The preference writes are kept as one flat sequence, not folded into a
- * helper, so each stays independently greppable against its `load*`
- * counterpart. A dropped write just reverts that setting next time.
- */
-
 import type { GridSize, Orientation } from '../model/types.js';
 import type { CutStyle } from '../game/cut-styles.js';
 import { isDevDeploy, loadCutStylePreference, saveCutStylePreference } from '../game/cut-styles.js';
@@ -54,7 +48,6 @@ import type { StartNewGameOptions } from './start-new-game.js';
 export interface OpenNewGameDialogDeps {
     container: HTMLElement;
     start: (gridSize: GridSize, options: StartNewGameOptions) => Promise<void>;
-    /** The puzzle on screen when the dialog opens, for the visit's analytics. */
     currentGame?: () => { completed: boolean } | undefined;
 }
 
@@ -175,8 +168,6 @@ export function openNewGameDialog(deps: OpenNewGameDialogDeps): void {
                 saveWavyConfigPreference(wavyConfig);
             }
             saveRotationEnabledPreference(rotationEnabled);
-            // No UI reads this preference, but first-run detection depends on
-            // the key existing and analytics still classifies by it.
             saveImageSourcePreference(imageChoice.kind === 'blank' ? 'blank' : 'random');
             saveImageCategoryPreference(imageCategory);
             saveVibrantPreference(vibrant);
@@ -184,13 +175,6 @@ export function openNewGameDialog(deps: OpenNewGameDialogDeps): void {
 
             const option = getSizeOption(sizeId);
             const cutStyle = cutStyleId as CutStyle;
-            // The current save is left alone: `deps.start` persists the new
-            // puzzle only once generation fully succeeds, so a cancel (#489) or
-            // throw leaves the previous save intact, matching the in-memory
-            // puzzle the player keeps. An eager clear used to destroy it on
-            // those paths. Also, a puzzle exceeding the storage quota writes
-            // nothing (#399), so the previous puzzle stays on disk and a reload
-            // resumes it.
             const newGame = deps.start(toGridSize(option), {
                 cutStyle,
                 composableConfig: composableConfig
@@ -204,12 +188,9 @@ export function openNewGameDialog(deps: OpenNewGameDialogDeps): void {
                 wavyConfig,
                 vibrant,
                 rotationEnabled,
-                // seed omitted — fresh random for every dialog game
                 pickedImage: imageChoice.kind === 'photo' ? imageChoice.photo : undefined,
             });
             void runWithErrorReport({
-                // The toast keeps the click from silently doing nothing;
-                // `new-game-failed` records it.
                 run: () => newGame,
                 warnMessage: 'Failed to start new game:',
                 event: 'new-game-failed',

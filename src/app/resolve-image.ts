@@ -69,9 +69,6 @@ export async function resolveUnsplashImage(
         }
         return image;
     } catch (error) {
-        // A canceled start aborts the fetch; surface it as the same cancellation
-        // the generation phase throws so `startNewGame` tears the overlay down,
-        // and don't file it as a fetch failure.
         if (signal?.aborted) throw new GenerationCanceledError();
         diagnostics.warn('Failed to fetch Unsplash image, using fallback:', error);
         track('image-fetch-failed', {

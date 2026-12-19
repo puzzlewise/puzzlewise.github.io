@@ -1,9 +1,3 @@
-/**
- * Rotation lives as its own top-level preference in
- * `src/ui/rotation-preference.ts` — it applies to every cut style, not just
- * fractal.
- */
-
 import { createJsonPreference } from '../ui/preference-store.js';
 
 export const FRACTAL_CONFIG_KEY = 'puzzle-fractal-config';

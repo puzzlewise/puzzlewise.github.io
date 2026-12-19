@@ -45,9 +45,6 @@ describe('runGeneration', () => {
     });
 
     it('survives structuredClone losslessly with autoGroups and tabDebugReport populated', () => {
-        // Wavy populates autoGroups (its minPieceArea is always set) and
-        // tabDebug:true forces a TabDebugSession, so this exercises both fields'
-        // clone-ability — legacy classic leaves them undefined, cloning trivially.
         const request: GenerationRequest = {
             cutStyle: 'wavy',
             gridSize: { cols: 4, rows: 3 },

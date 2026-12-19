@@ -143,19 +143,16 @@ describe('ViewportController — pinch', () => {
             fakePointerEvent({ pointerId: 1, clientX: 100, clientY: 100 }),
             fakePointerEvent({ pointerId: 2, clientX: 300, clientY: 100 }),
         );
-        // distance went from 100 → 200, factor 2 → scale doubled
         expect(transform.getScale()).toBeCloseTo(2.0, 5);
     });
 
     it('handlePinchMove pans by midpoint movement', () => {
         const { vc, panSpy } = setup();
-        // fingers at (0,0) and (100,0) → midpoint (50,0)
         vc.handlePinchStart(
             fakePointerEvent({ pointerId: 1, clientX: 0, clientY: 0 }),
             fakePointerEvent({ pointerId: 2, clientX: 100, clientY: 0 }),
         );
         panSpy.mockClear();
-        // move finger 2 to (110,10) → midpoint (55,5) → pan delta (5,5)
         vc.handlePinchMove(
             fakePointerEvent({ pointerId: 1, clientX: 0, clientY: 0 }),
             fakePointerEvent({ pointerId: 2, clientX: 110, clientY: 10 }),
@@ -175,13 +172,11 @@ describe('ViewportController — pinch', () => {
 
     it('ignores zero-distance pinch (avoids divide-by-zero on touch overlap)', () => {
         const { vc, zoomSpy } = setup();
-        // Both touches at the same point → distance 0
         vc.handlePinchStart(
             fakePointerEvent({ pointerId: 1, clientX: 50, clientY: 50 }),
             fakePointerEvent({ pointerId: 2, clientX: 50, clientY: 50 }),
         );
         zoomSpy.mockClear();
-        // Move one finger out → newDist/lastPinchDist = newDist/0 = Infinity, skip zoom
         vc.handlePinchMove(
             fakePointerEvent({ pointerId: 1, clientX: 50, clientY: 50 }),
             fakePointerEvent({ pointerId: 2, clientX: 100, clientY: 50 }),
@@ -229,7 +224,6 @@ describe('ViewportController — wheel', () => {
     });
 
     it('clamps extreme positive deltaY to factor 0.75', () => {
-        // deltaY 99999 → clamped to 50 → factor = 1 - 50*0.005 = 0.75
         const { vc, zoomSpy } = setup();
         const evt = fakeWheelEvent({ deltaY: 99999, clientX: 100, clientY: 200 });
         vc.handleWheel(evt);
@@ -237,7 +231,6 @@ describe('ViewportController — wheel', () => {
     });
 
     it('clamps extreme negative deltaY to factor 1.25', () => {
-        // deltaY -99999 → clamped to -50 → factor = 1 - (-50)*0.005 = 1.25
         const { vc, zoomSpy } = setup();
         const evt = fakeWheelEvent({ deltaY: -99999, clientX: 0, clientY: 0 });
         vc.handleWheel(evt);
@@ -245,7 +238,6 @@ describe('ViewportController — wheel', () => {
     });
 
     it('uses small deltaY without clamping (trackpad pinch)', () => {
-        // deltaY 10 → factor = 1 - 10*0.005 = 0.95
         const { vc, zoomSpy } = setup();
         const evt = fakeWheelEvent({ deltaY: 10, clientX: 0, clientY: 0 });
         vc.handleWheel(evt);

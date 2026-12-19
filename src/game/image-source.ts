@@ -1,9 +1,3 @@
-/**
- * The image source is the provider/strategy for the puzzle image (`'unsplash'`,
- * `'blank'`), distinct from the image *category* (the Unsplash query) in
- * `image-categories.ts`.
- */
-
 import { createStringPreference } from '../ui/preference-store.js';
 
 const IMAGE_SOURCE_PREFERENCE_KEY = 'puzzle-image-source';
@@ -14,8 +8,4 @@ export const saveImageSourcePreference = store.save;
 
 export const loadImageSourcePreference = store.load;
 
-/**
- * Whether any image-source preference is stored — used with the
- * category check to detect a first-run visitor.
- */
 export const imageSourcePreferenceExists = store.exists;

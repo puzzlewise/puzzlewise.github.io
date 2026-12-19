@@ -23,8 +23,6 @@ describe('rotate-handle gesture', () => {
         onRotateStart = vi.fn(() => ({ x: 150, y: 150 }));
         onRotateEnd = vi.fn();
 
-        // jsdom does not implement pointer capture — stub the methods on the
-        // prototype so all buttons created during the test have them.
         HTMLButtonElement.prototype.setPointerCapture = vi.fn();
         HTMLButtonElement.prototype.releasePointerCapture = vi.fn();
         HTMLButtonElement.prototype.hasPointerCapture = vi.fn(() => false);
@@ -32,7 +30,7 @@ describe('rotate-handle gesture', () => {
 
     afterEach(() => {
         document.body.replaceChildren();
-        // @ts-expect-error — deleting stub added in beforeEach
+        // @ts-expect-error
         delete HTMLButtonElement.prototype.setPointerCapture;
         // @ts-expect-error
         delete HTMLButtonElement.prototype.releasePointerCapture;
@@ -51,7 +49,7 @@ describe('rotate-handle gesture', () => {
             getFocusedGroupScreenBounds: () => ({ left: 100, right: 200, top: 100, bottom: 200 }),
             getViewportSize: () => ({ width: 800, height: 600 }),
             getGroupRotation: () => 0,
-            screenToWorld: (cx, cy) => ({ x: cx, y: cy }), // identity for tests
+            screenToWorld: (cx, cy) => ({ x: cx, y: cy }),
             ...opts,
         });
     }
@@ -68,15 +66,12 @@ describe('rotate-handle gesture', () => {
 
         const button = container.querySelector('.rotate-handle')! as HTMLButtonElement;
 
-        // Pointer starts at (250, 150) — pivot (150, 150), so initial angle = 0 rad.
         dispatchPointerEvent(button, 'pointerdown', { clientX: 250, clientY: 150 });
-        // Move to (150, 250) — angle = 90° clockwise.
         dispatchPointerEvent(button, 'pointermove', { clientX: 150, clientY: 250 });
 
         expect(onRotate).toHaveBeenCalled();
         const lastCall = onRotate.mock.calls.at(-1)!;
         expect(lastCall[0]).toBe(0);
-        // Delta from current (0) to target (90) is 90°.
         expect(lastCall[1]).toBeCloseTo(90, 1);
 
         handle.destroy();
@@ -150,9 +145,6 @@ describe('rotate-handle gesture', () => {
     });
 
     it('uses the current group rotation to compute additive delta after re-rotation', () => {
-        // Simulate a host that applies onRotate to the model. After the first
-        // move, the group is at 45°. The next move should emit a delta from
-        // that new rotation, not from R0=0.
         let currentRotation = 0;
         const handle = makeHandle({
             getGroupRotation: () => currentRotation,
@@ -164,10 +156,8 @@ describe('rotate-handle gesture', () => {
         const button = container.querySelector('.rotate-handle')! as HTMLButtonElement;
         dispatchPointerEvent(button, 'pointerdown', { clientX: 250, clientY: 150 });
 
-        // First move: pointer at angle 45° → target 45°, delta 45°.
         dispatchPointerEvent(button, 'pointermove', { clientX: 220.7, clientY: 220.7 });
 
-        // Second move: pointer at angle 90° → target 90°, delta = 90 − 45 = 45°.
         dispatchPointerEvent(button, 'pointermove', { clientX: 150, clientY: 250 });
 
         expect(currentRotation).toBeCloseTo(90, 0);
@@ -185,8 +175,6 @@ describe('rotate-handle gesture', () => {
 
         rotationFocus.setFocus(1);
 
-        // No direct way to observe the detached window listener; instead
-        // verify a pointermove on the old button no longer emits onRotate.
         onRotate.mockClear();
         dispatchPointerEvent(button, 'pointermove', { clientX: 150, clientY: 250 });
         expect(onRotate).not.toHaveBeenCalled();
@@ -208,9 +196,6 @@ describe('rotate-handle gesture', () => {
     });
 
     it('never opens the gesture when the group rotation is unavailable', () => {
-        // Guard order in pointerdown is load-bearing: the rotation check must
-        // run before onRotateStart, or a declined drag leaves the host with
-        // an opened gesture (snap context, pivot latch) it never unwinds.
         const handle = makeHandle({ getGroupRotation: () => null });
         handle.show();
         rotationFocus.setFocus(0);
@@ -242,10 +227,6 @@ describe('rotate-handle gesture', () => {
     });
 
     it('calls onRotateEnd (no onCommit) when focus switches mid-drag', () => {
-        // This cancel path nulls the module-level active handle before the
-        // drag is cancelled; the drag must still end for the group it
-        // belonged to, or a host's per-gesture latch survives into the next
-        // drag.
         const handle = makeHandle();
         handle.show();
         rotationFocus.setFocus(0);

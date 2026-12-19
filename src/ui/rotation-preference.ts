@@ -1,8 +1,3 @@
-/**
- * Own localStorage key rather than nested in per-style config: rotation is
- * orthogonal to cut style.
- */
-
 import { createBooleanPreference } from './preference-store.js';
 
 export const ROTATION_ENABLED_PREFERENCE_KEY = 'puzzle-rotation-enabled';

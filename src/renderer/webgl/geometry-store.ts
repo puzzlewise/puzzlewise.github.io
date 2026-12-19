@@ -27,12 +27,10 @@ export interface StrokeParts {
     band: Uint32Array;
     startCap: Uint32Array;
     endCap: Uint32Array;
-    /** The band without the triangles the inner tails replace. */
     body: Uint32Array;
     startInnerTail: Uint32Array;
     endInnerTail: Uint32Array;
     bothInnerTails: Uint32Array;
-    /** The band without the fragment-clip tails, which replace it with constant-width inner outlines. */
     clipBody: Uint32Array;
     startClipTail: Uint32Array;
     endClipTail: Uint32Array;
@@ -43,7 +41,6 @@ type ClipTailKey = 'startClipTail' | 'endClipTail' | 'bothClipTails';
 
 const NO_INDICES = new Uint32Array(0);
 
-/** Corners in the image frame (world units) and their atlas UVs. */
 export interface HaloQuad {
     refSlot: number;
     x0: number;
@@ -66,7 +63,6 @@ export interface EdgeCorners {
     endConvex: boolean;
 }
 
-/** Index arrays hold absolute indices into `vertices()`. Halo quads take the first `haloCapacity` × 4 vertices. */
 export class GeometryStore {
     readonly haloCapacity: number;
     private data = new Float32Array(INITIAL_VERTICES * MAIN_VERTEX_FLOATS);
@@ -101,7 +97,6 @@ export class GeometryStore {
         }
     }
 
-    /** Corner records, 4 floats per texel; a clip tail's tags are texel offsets into it. */
     clipRecords(): { data: Float32Array; texels: number } {
         return { data: this.clipData, texels: this.clipTexels };
     }
@@ -110,7 +105,6 @@ export class GeometryStore {
         return this.data.subarray(0, this.count * MAIN_VERTEX_FLOATS);
     }
 
-    /** One slot's 4 vertices, which start `index` × 4 vertices into `vertices()`. */
     haloVertices(index: number): Float32Array {
         return this.data.subarray(index * 4 * MAIN_VERTEX_FLOATS, (index + 1) * 4 * MAIN_VERTEX_FLOATS);
     }
@@ -125,7 +119,6 @@ export class GeometryStore {
         return indices;
     }
 
-    /** A null quad collapses the slot's vertices to a point, which draws nothing. */
     writeHalo(index: number, quad: HaloQuad | null): void {
         const q = quad ?? { x0: 0, y0: 0, x1: 0, y1: 0, u0: 0, v0: 0, u1: 0, v1: 0, layer: 0, refSlot: 0 };
         const corners = [[q.x0, q.y0, q.u0, q.v0], [q.x1, q.y0, q.u1, q.v0],
@@ -199,7 +192,6 @@ export class GeometryStore {
         return this.copies.get(kind)?.get(edgeId);
     }
 
-    /** A vertex's kind picks its look within the one draw call, so restyled strokes need their own vertices. */
     addStrokeCopies(kind: StrokeCopyKind): boolean {
         if (this.copies.has(kind) || this.stroked.size !== this.pieces.size) return false;
         const edges = [...this.strokeRanges].filter(([edgeId]) => kind !== KIND_MATELESS || this.mateless.has(edgeId));
@@ -258,8 +250,6 @@ export class GeometryStore {
         return Uint32Array.from(triangles, (source) => base + copies.get(source)!);
     }
 
-    // The fringe only draws outside the edge, so triangles with no exterior
-    // vertex would be discarded entirely by the shader.
     private addFringe(info: PieceInfo, stroke: StrokeMesh): Uint32Array {
         const { indices, sides } = stroke;
         const remap = new Int32Array(sides.length).fill(-1);
@@ -302,7 +292,6 @@ export class GeometryStore {
         d[o + A.side.offset] = side;
         d[o + A.slot.offset] = info.slot;
         d[o + A.kind.offset] = kind;
-        // Stroke fragments never read the image position, so the slot carries their clip tags.
         if (kind === KIND_STROKE) {
             d[o + A.imagePosition.offset] = -1;
             d[o + A.imagePosition.offset + 1] = -1;
@@ -363,7 +352,6 @@ function samePoint(a: Point, b: Point): boolean {
     return Math.abs(a.x - b.x) < CHAIN_EPSILON && Math.abs(a.y - b.y) < CHAIN_EPSILON;
 }
 
-/** A corner is convex when the boundary turns toward the piece interior there. */
 function findCorners(outlines: readonly EdgeOutline[]): Map<number, EdgeCorners> {
     const corners = new Map<number, EdgeCorners>();
     const cornersOf = (edgeId: number): EdgeCorners => {

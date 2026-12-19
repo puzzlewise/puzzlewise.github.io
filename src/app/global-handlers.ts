@@ -1,29 +1,14 @@
-/**
- * Global page-level wiring not owned by any feature. Call once, early in boot:
- * the ordering — analytics before error tracking before the service-worker
- * error bridge — puts every reporting channel up before anything that can throw.
- */
-
 import { initAnalytics, initErrorTracking, installFirstInteractionTracking } from '../analytics/index.js';
 import { initSwErrorReporting } from '../pwa/sw-error-bridge.js';
 import { isOnPuzzleTable } from '../renderer/puzzle-table.js';
 
 export function installGlobalHandlers(container: HTMLElement): void {
-    // Suppress the context menu on the puzzle table only: on touch (esp. iPad)
-    // a long-press would trigger it mid-drag. The table is created later by
-    // renderer.init, so delegate from #app and check the target — context
-    // menus in the help and settings modals must still reach the browser for
-    // long-press copy of share links and repro params.
     container.addEventListener('contextmenu', (e) => {
         if (isOnPuzzleTable(e.target)) {
             e.preventDefault();
         }
     });
 
-    // iOS shows its text-selection loupe on tap-then-hold despite
-    // `user-select: none`, and only a cancelled `touchstart` stops it
-    // (cancelling `pointerdown` doesn't) (#751). Cancelling `touchstart` also
-    // suppresses `click`, so this is limited to the pointer-driven table.
     container.addEventListener('touchstart', (e) => {
         if (isOnPuzzleTable(e.target)) {
             e.preventDefault();
@@ -33,21 +18,12 @@ export function installGlobalHandlers(container: HTMLElement): void {
     initAnalytics();
     installFirstInteractionTracking();
 
-    // Global backstop for unhandled rejections / uncaught errors. Observe-only;
-    // never swallows them.
     initErrorTracking();
 
-    // Companion backstop for the worker's scope (#430): page-realm `window`
-    // listeners never see worker exceptions, so the worker posts them here.
     initSwErrorReporting();
 
-    // Resource Timing entries back the traced-chunk `cacheState` dimension
-    // (detectCacheState in traced-tab-loader.ts). The 250-entry default buffer
-    // can evict the chunk's entry on long PWA sessions, degrading the signal to
-    // `unknown`; a larger buffer keeps it reliable at negligible cost.
     performance.setResourceTimingBufferSize?.(500);
 
-    // Injected at build time by the deploy workflow via VITE_APP_VERSION.
     const appVersion = import.meta.env.VITE_APP_VERSION as string | undefined;
     if (appVersion) {
         const versionEl = document.createElement('div');

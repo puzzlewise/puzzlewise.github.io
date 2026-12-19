@@ -2,10 +2,6 @@ import { describe, it, expect } from 'vitest';
 import type { GameState } from '../model/types.js';
 import { traceSetVersionOf } from './trace-set-version.js';
 
-/**
- * Only the config fields matter here, so the rest of the state is stubbed —
- * the function reads nothing else.
- */
 function stateWith(fields: Partial<GameState>): GameState {
     return {
         pieces: [],
@@ -44,8 +40,6 @@ describe('traceSetVersionOf', () => {
     });
 
     it('is undefined for a legacy Classic puzzle, which has no classicConfig', () => {
-        // Presence is the generator discriminator for Classic, so absence
-        // must not be papered over with a default.
         expect(traceSetVersionOf(stateWith({ cutStyle: 'classic' }))).toBeUndefined();
     });
 
@@ -57,8 +51,6 @@ describe('traceSetVersionOf', () => {
     });
 
     it('ignores a config block belonging to a different cut style', () => {
-        // A crafted share link or hand-edited save could carry one; gating on
-        // cutStyle stops it mis-attributing a version.
         expect(traceSetVersionOf(stateWith({
             cutStyle: 'classic',
             wavyConfig: { traceSetVersion: 7 },

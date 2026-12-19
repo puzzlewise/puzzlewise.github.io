@@ -31,7 +31,6 @@ describe('compression helper', () => {
     });
 
     it('the marker cannot collide with JSON.stringify output', () => {
-        // JSON.stringify of an object always starts with "{".
         expect(COMPRESSED_MARKER.startsWith('{')).toBe(false);
         expect(JSON.stringify({}).startsWith(COMPRESSED_MARKER)).toBe(false);
     });

@@ -1,7 +1,3 @@
-/**
- * Edge-based composition — no grid concepts (rows, columns, directions).
- */
-
 import type { GeneratedEdge, GeneratedPiece, Point } from '../../model/types.js';
 import type { PieceDefinition, EdgeDefinition } from './types.js';
 import type { TabTemplate } from './tab-shapes.js';
@@ -15,15 +11,9 @@ import { clampTabToCurve } from './curve-clamp.js';
 import { fmt } from '../../model/path-format.js';
 
 export interface ComposeOptions {
-    /** Skip tab generation; all shared edges become flat lines. */
     disableTabs?: boolean;
 }
 
-/**
- * @param template - Tab shape template; read only when tabs are enabled. May
- *   be `null` for callers with their own tab geometry (e.g. the topology
- *   pipeline, which writes tabs into edge curves before calling here).
- */
 export function composePuzzle(
     pieceDefs: PieceDefinition[],
     template: TabTemplate | null,
@@ -67,9 +57,6 @@ export function composePuzzle(
     });
 }
 
-/**
- * Skips the first point (assumed to be the moveTo/previous endpoint).
- */
 function curvePointsToSvg(points: Point[]): string {
     return points.slice(1).map(p => `L ${fmt(p.x)} ${fmt(p.y)}`).join(' ');
 }
@@ -145,11 +132,6 @@ function buildEdge(
     };
 }
 
-/**
- * Transform a BezierPath from normalized space ((0,0)→(1,0), +Y protrusion)
- * to edge coordinates (start→end) via the tangent/normal frame — the
- * tangent/normal vectors are the rotation, so no explicit angles.
- */
 function transformToEdge(
     path: BezierPath,
     start: Point,
@@ -157,11 +139,9 @@ function transformToEdge(
 ): BezierPath {
     const dx = end.x - start.x;
     const dy = end.y - start.y;
-    // Perpendicular (90° CCW — tab protrudes left of travel)
     const px = -dy;
     const py = dx;
 
-    // The template may not span [0,1] — normalize first.
     const xMin = path[0].x;
     const xMax = path[path.length - 1].x;
     const xRange = xMax - xMin || 1;

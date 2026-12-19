@@ -1,9 +1,3 @@
-/**
- * Pipeline order: createPiece (grow from a random empty tile) → fillHoles
- * (extend pieces into slack) → adoptOrphanTiles (attach visited-but-unassigned
- * tiles) → fillEmptyCells (close star-shaped gaps between pieces).
- */
-
 import { diagnostics } from '../../diagnostics.js';
 import type { CellGrid } from './cell-grid.js';
 import type { DiagonalConnection, Tile } from './types.js';
@@ -38,10 +32,6 @@ function findPossibleConnections(
     return pcs;
 }
 
-/**
- * Detect pinwheel/swastika shapes — a tile with connections in all 4 quadrants,
- * an unfortunate resemblance to avoid.
- */
 function hasPinwheelShape(connections: DiagonalConnection[]): boolean {
     const quadsByTile = new Map<string, Set<number>>();
     for (const c of connections) {
@@ -151,9 +141,6 @@ export function fillHoles(
     return filled;
 }
 
-/**
- * Attach visited-but-unassigned tiles to an adjacent piece via a new diagonal.
- */
 export function adoptOrphanTiles(
     grid: CellGrid,
     pieces: DiagonalConnection[][],
@@ -206,10 +193,6 @@ export function adoptOrphanTiles(
     }
 }
 
-/**
- * A cell's 4 corner tiles are (cx,cy), (cx+1,cy), (cx,cy+1), (cx+1,cy+1). An
- * empty cell has no diagonal through it, leaving a visible star-shaped hole.
- */
 export function fillEmptyCells(
     grid: CellGrid,
     pieces: DiagonalConnection[][],

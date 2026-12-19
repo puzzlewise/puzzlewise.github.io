@@ -213,7 +213,6 @@ describe('SelectionManager', () => {
 
             expect(mgr.toolActive).toBe(false);
             expect(mgr.hasSelection).toBe(false);
-            // onChange fires first (from clearAll), then onToolActiveChange
             expect(calls).toEqual(['change', 'toolActive']);
         });
 
@@ -291,7 +290,7 @@ describe('SelectionManager', () => {
 
         it('disabling marquee leaves the tool on and the selection intact', () => {
             const mgr = new SelectionManager();
-            mgr.toggleMarquee(); // both on
+            mgr.toggleMarquee();
             mgr.select(1);
             mgr.select(2);
             const toolListener = vi.fn();
@@ -315,7 +314,7 @@ describe('SelectionManager', () => {
 
         it('turning the tool off forces marquee off (invariant)', () => {
             const mgr = new SelectionManager();
-            mgr.toggleMarquee(); // both on
+            mgr.toggleMarquee();
             const marqueeListener = vi.fn();
             mgr.onMarqueeActiveChange(marqueeListener);
 

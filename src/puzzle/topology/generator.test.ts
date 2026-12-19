@@ -15,10 +15,6 @@ function seededRandom(seed: number): () => number {
     };
 }
 
-/**
- * Mirrors the legacy config shape so the tests remain readable after
- * the new opaque configuration replaced the per-parameter fields.
- */
 function sineConfig(opts: {
     ha?: number;
     hf?: number;
@@ -137,8 +133,6 @@ describe('generateTopologyPuzzle', () => {
             seededRandom(42),
             sineConfig({ ha: 0, va: 0, disableTabs: false }),
         );
-        // Tabs may create additional pieces where they cross other cuts,
-        // but should produce at least the base grid count
         expect(pieces.length).toBeGreaterThanOrEqual(4);
         for (const piece of pieces) {
             expect(piece.edges.length).toBeGreaterThan(0);
@@ -163,8 +157,6 @@ describe('generateTopologyPuzzle', () => {
         expect(pieces.length).toBeGreaterThanOrEqual(4);
     });
 
-    // Regression coverage for segment-level splitting of wavy Bézier cuts.
-
     it('wavy 3×2 with freq 1 produces correct piece count', () => {
         const { pieces } = generateTopologyPuzzle(
             3, 2, { width: 300, height: 200 },
@@ -175,21 +167,12 @@ describe('generateTopologyPuzzle', () => {
     });
 
     it('wavy 2×2 with freq 10 produces at least 4 pieces', () => {
-        // High-frequency waves may carve extra "island" pieces from multiple
-        // crossings — at least the base grid count.
         const { pieces, pieceCountMismatch } = generateTopologyPuzzle(
             2, 2, { width: 200, height: 200 },
             seededRandom(42),
             sineConfig({ ha: 0.15, hf: 10, va: 0.15, vf: 10, disableTabs: true }),
         );
         expect(pieces.length).toBeGreaterThanOrEqual(4);
-        // A real, legitimate mismatch (not a fused-piece bug): at this
-        // frequency the sine cuts self-intersect and carve extra "island"
-        // faces, so the DCEL yields more than cols x rows. `actual: 6` comes
-        // straight out of bezier-js's intersections, making this a geometry
-        // tripwire like dcel-broad-phase-equivalence.test.ts. If it goes red,
-        // find what moved geometry (a bezier-js bump, cut/DCEL change) and
-        // decide whether to take it — do NOT re-record.
         expect(pieceCountMismatch).toEqual({ expected: 4, actual: 6, baseCutId: 'sine' });
     });
 
@@ -249,8 +232,6 @@ describe('generateTopologyPuzzle borderless', () => {
     });
 
     it('borderless 9x1 oversizes both axes (11x3 → strip → 9) not just one', () => {
-        // Guards against oversizing only one dimension: 9x1 → (11x3)=33 →
-        // strip ring → 9x1 = 9. A one-axis bug would give a different count.
         const { pieces } = generateTopologyPuzzle(9, 1, FRAME, rng, {
             baseCutConfig: { ha: 0, hf: 0, va: 0, vf: 0 }, tabGeneratorId: 'none', minPieceArea: 0,
             borderless: true,
@@ -259,11 +240,8 @@ describe('generateTopologyPuzzle borderless', () => {
     });
 
     it('ignores borderless for a base cut generator without the capability', () => {
-        // Register a grid-less fake generator that emits a fixed 2x2 grid and
-        // does NOT advertise supportsBorderless. Borderless must be a no-op.
         const fake: BaseCutGenerator = {
             id: 'fake-grid-2x2-no-borderless',
-            // no supportsBorderless
             generate: () => [
                 Curve.line({ x: 0, y: 0 }, { x: 400, y: 0 }),
                 Curve.line({ x: 400, y: 0 }, { x: 400, y: 400 }),
@@ -278,18 +256,11 @@ describe('generateTopologyPuzzle borderless', () => {
             baseCutGeneratorId: fake.id, tabGeneratorId: 'none', minPieceArea: 0,
             borderless: true,
         });
-        // 4 pieces, ring NOT stripped (generator doesn't support borderless).
         expect(pieces.length).toBe(4);
     });
 });
 
 describe('generateTopologyPuzzle with triangular base cut', () => {
-    // Unlike triangular-cut-generator.test.ts (which inspects raw Curve[]),
-    // these run the lattice through the full DCEL and assert well-formedness
-    // (M…Z shapes, unique ids, bidirectional mates). Mate-consistency is a
-    // topological proxy for a sound face set (no area-coverage check here) —
-    // the degree-6 vertices a triangular lattice produces are what a per-curve
-    // test can't exercise.
     function triangularConfig(jitter: number): TopologyGeneratorConfig {
         return {
             baseCutGeneratorId: 'triangular',
@@ -351,11 +322,6 @@ describe('generateTopologyPuzzle with triangular base cut', () => {
 });
 
 describe('generateTopologyPuzzle grid-dim clamp (issue #440)', () => {
-    // A crafted share link can smuggle an out-of-range `rows`/`cols` into the
-    // opaque `baseCutConfig` (`cf.bgc`). The generator must not let that
-    // override the clamped dims — a generator that scales work by rows/cols
-    // (sine) would otherwise allocate unbounded cuts and hang the tab. The
-    // clamp lives in the shared path, covering every base-cut generator.
     const FLAT_SINE = { ha: 0, hf: 0, va: 0, vf: 0 } as const;
 
     it('ignores rows/cols smuggled into baseCutConfig (override neutralized)', () => {
@@ -368,8 +334,6 @@ describe('generateTopologyPuzzle grid-dim clamp (issue #440)', () => {
             3, 3, { width: 300, height: 300 }, seededRandom(42),
             {
                 baseCutGeneratorId: 'sine',
-                // 70 is above MAX_GRID_DIM (64); mimics a crafted `cf.bgc`
-                // override. It must not win over the 3×3 grid args.
                 baseCutConfig: { ...FLAT_SINE, rows: 70, cols: 70 },
                 tabGeneratorId: 'none',
             },
@@ -380,9 +344,6 @@ describe('generateTopologyPuzzle grid-dim clamp (issue #440)', () => {
     });
 
     it('clamps oversized grid args themselves to MAX_GRID_DIM (defense in depth)', () => {
-        // The decoder already clamps `g` to 64 upstream; this asserts the
-        // generator independently bounds an out-of-range dimension. A
-        // 1000×1000 request must behave like the clamped 64×64 grid.
         const clamped = generateTopologyPuzzle(
             1000, 1000, { width: 640, height: 640 }, seededRandom(42),
             { baseCutGeneratorId: 'sine', baseCutConfig: { ...FLAT_SINE }, tabGeneratorId: 'none' },
@@ -395,12 +356,6 @@ describe('generateTopologyPuzzle grid-dim clamp (issue #440)', () => {
     });
 
     it('an in-range rows/cols in baseCutConfig is inert (no crash, identical geometry)', () => {
-        // Companion to the out-of-range case. The generator overwrites
-        // `cols`/`rows` unconditionally, so this can't distinguish "honored"
-        // from "dropped" alone; it proves an in-range rows/cols in
-        // `baseCutConfig` neither throws nor perturbs the seeded geometry
-        // (pieces byte-identical to no override). Together they show a `bgc`
-        // rows/cols never affects output, in range or out.
         const withoutOverride = generateTopologyPuzzle(
             4, 5, { width: 400, height: 500 }, seededRandom(7),
             { baseCutGeneratorId: 'sine', baseCutConfig: { ...FLAT_SINE }, tabGeneratorId: 'none' },
@@ -416,9 +371,6 @@ describe('generateTopologyPuzzle grid-dim clamp (issue #440)', () => {
 });
 
 describe('generateTopologyPuzzle deep-resolution gating', () => {
-    // A fake tab generator that records the opaque config it's handed, so we
-    // assert deepResolve is threaded through the real path (not by reading
-    // internals). Applies no tabs.
     function recordingTabGenerator(id: string, sink: { config?: unknown }): TabGenerator {
         return {
             id,
@@ -455,9 +407,6 @@ describe('generateTopologyPuzzle deep-resolution gating', () => {
 
 describe('generateTopologyPuzzle piece-count invariant', () => {
     it('reports a mismatch when a generator produces fewer faces than it declared', () => {
-        // Declares a 2x2 grid but emits only the horizontal cut, so the DCEL
-        // extracts 2 faces, not 4 — the shape of the real failure mode (a
-        // missed crossing fusing faces) without relying on a now-fixed bug.
         const fake: BaseCutGenerator = {
             id: 'fake-declares-4-emits-2',
             expectedPieceCount: () => 4,
@@ -509,7 +458,6 @@ describe('generateTopologyPuzzle piece-count invariant', () => {
     });
 
     it('exempts a generator that declares no expected count', () => {
-        // Same 2-face output as the mismatch case, but no hook -> no report.
         const fake: BaseCutGenerator = {
             id: 'fake-no-expectation',
             generate: () => [
@@ -533,17 +481,12 @@ describe('generateTopologyPuzzle piece-count invariant', () => {
     it.each(['venn', 'triangular', 'ripples'])(
         'exempts the real %s generator, which declares no count',
         (baseCutGeneratorId) => {
-            // These legitimately produce counts unrelated to cols x rows;
-            // adding an expectedPieceCount to either turns this red, forcing a
-            // proof the derivation is right.
             expect(getBaseCutGenerator(baseCutGeneratorId).expectedPieceCount)
                 .toBeUndefined();
         },
     );
 
     it('compares against the pre-strip count in borderless mode', () => {
-        // The sine grid oversizes to 4x4 = 16 faces, then the strip removes the
-        // outer ring leaving 4 pieces. The check must see 16 vs 16, not 4 vs 16.
         const { pieces, pieceCountMismatch } = generateTopologyPuzzle(
             2, 2, FRAME, rng,
             { baseCutGeneratorId: 'sine', tabGeneratorId: 'none', minPieceArea: 0,
@@ -555,12 +498,6 @@ describe('generateTopologyPuzzle piece-count invariant', () => {
     });
 });
 
-/**
- * Covers the `diagnostics.warn` the check emits alongside `PieceCountMismatch`.
- * On a local `npm run dev` it's the only signal a developer sees (the Umami
- * event needs a website ID), so a transposed `cols`/`rows` or a dropped
- * borderless arm would degrade it silently.
- */
 describe('generateTopologyPuzzle piece-count warning', () => {
     function spyOnWarn() {
         return vi.spyOn(diagnostics, 'warn').mockImplementation(() => {});
@@ -568,14 +505,10 @@ describe('generateTopologyPuzzle piece-count warning', () => {
     let warn: ReturnType<typeof spyOnWarn> | undefined;
 
     afterEach(() => {
-        // `diagnostics` is a module singleton and `vite.config.ts` sets no
-        // `restoreMocks`, so restore explicitly or the stubbed warn leaks to
-        // other tests.
         warn?.mockRestore();
         warn = undefined;
     });
 
-    /** Border plus one horizontal cut: two faces, whatever grid is declared. */
     const twoFaceCurves = () => [
         Curve.line({ x: 0, y: 0 }, { x: 400, y: 0 }),
         Curve.line({ x: 400, y: 0 }, { x: 400, y: 400 }),
@@ -593,8 +526,6 @@ describe('generateTopologyPuzzle piece-count warning', () => {
         registerBaseCutGenerator(fake);
         warn = spyOnWarn();
 
-        // 3x2, not a square grid: a transposed `cols`/`rows` in the message
-        // would otherwise read identically.
         generateTopologyPuzzle(
             3, 2, FRAME, rng,
             { baseCutGeneratorId: fake.id, tabGeneratorId: 'none', minPieceArea: 0 },
@@ -608,10 +539,6 @@ describe('generateTopologyPuzzle piece-count warning', () => {
     });
 
     it('says so when the expectation counts an oversized borderless grid', () => {
-        // User grid and counted grid legitimately disagree under borderless, so
-        // the message must say which is which (else "16x12 … expected 252"
-        // reads as nonsense). The fake declares 99 against a 4x4 layout to
-        // force the branch.
         const fake: BaseCutGenerator = {
             id: 'fake-warns-borderless',
             supportsBorderless: true,

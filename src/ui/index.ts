@@ -1,21 +1,3 @@
-// Barrel for `src/ui/`: modules consumed from outside `src/ui/` are re-exported
-// here; deep imports between files inside `src/ui/` are fine. An options type is
-// re-exported alongside the function that takes it; a caller-only result type is not.
-//
-// `preference-store.ts` is deliberately NOT re-exported: `game/` uses it directly
-// and some of those load transitively through this barrel, so routing it here
-// would create an import cycle.
-//
-// Mocking this barrel needs the `importOriginal` passthrough form — the module
-// under test reaches other names here too (often transitively), else the run
-// fails with "No export is defined on the mock". Type-only names are erased;
-// value names pass through unchanged.
-//
-// UI factory return shape: default to a cleanup fn `() => void` (component
-// self-manages from injected deps); return `{ ...handlers; destroy }` only when
-// external collaborators must drive state with no reactive source to subscribe
-// (e.g. `createRotateButtons` show()/hide(), driven by the host's cut style).
-
 export {
     shouldConfirmNewGame,
     createNewGameButton,

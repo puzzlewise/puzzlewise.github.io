@@ -13,15 +13,8 @@ export type ComposableBaseCut = 'sine' | 'triangular' | 'ripples';
 
 export const DEFAULT_BASE_CUT: ComposableBaseCut = 'sine';
 
-/** Default triangular irregularity (fraction of side length). */
 export const DEFAULT_JITTER = 0.15;
 
-/**
- * Legacy `disableTabs: boolean` → `tabGenerator` enum. Centralized so the
- * localStorage, save-file, and share-link legacy paths share one mapping.
- * Permanent migration (keep-old-save-migrations): pre-traced-tabs saves/links
- * still hold `disableTabs`.
- */
 export function legacyDisableTabsToTabGenerator(
     rawDisableTabs: unknown,
 ): ComposableTabGenerator {
@@ -60,7 +53,6 @@ function parseComposableConfig(
 
     const config = raw as Record<string, unknown>;
 
-    // Legacy { disableTabs } migration; kept indefinitely (feedback_keep_old_save_migrations).
     let tabGenerator: ComposableTabGenerator;
     if (config.tabGenerator === 'classic' || config.tabGenerator === 'traced' || config.tabGenerator === 'none') {
         tabGenerator = config.tabGenerator;
@@ -72,8 +64,6 @@ function parseComposableConfig(
 
     const baseCut: ComposableBaseCut =
         config.baseCut === 'triangular' || config.baseCut === 'ripples' ? config.baseCut : DEFAULT_BASE_CUT;
-    // Clamp to the slider's [0, 0.5] range so a hand-edited/stale localStorage
-    // value can't smuggle out-of-range jitter into the UI (generator re-clamps too).
     const jitterRaw = Number(config.jitter);
     const jitter = Number.isFinite(jitterRaw)
         ? Math.min(0.5, Math.max(0, jitterRaw))
@@ -112,10 +102,6 @@ export const saveComposableConfigPreference = store.save;
 
 export const loadComposableConfigPreference = store.load;
 
-/**
- * Triangular emits `{jitter}` (rows are injected downstream from the
- * size grid) and never borderless.
- */
 export function composableGeneratorConfigForNewGame(
     slider: ComposableSliderPreference,
 ): ComposableConfig {

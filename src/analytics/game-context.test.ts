@@ -163,7 +163,6 @@ describe('game context store', () => {
     });
 
     it('keeps the other fields when a required one is missing', () => {
-        // A record written before a required field was added to NewGameData.
         const { generationMs: _dropped, ...rest } = freshData;
         writeRaw({ seed: 42, data: rest });
 
@@ -199,8 +198,6 @@ describe('game context store', () => {
     });
 
     it('drops the previous record when the write fails', () => {
-        // A share link replays its originator's seed, so a stale record for
-        // the same seed would otherwise be read back as this game's context.
         saveGameContext(42, freshData, startedAt);
         vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
             throw new DOMException('quota', 'QuotaExceededError');

@@ -51,8 +51,6 @@ export function buildShareSection(state: GameState, baseUrl: string): HTMLElemen
     button.textContent = webShareAvailable ? 'Share\u2026' : 'Copy link';
     section.appendChild(button);
 
-    // <input readonly> (not a <div>) gives Chrome Android a long-press "Copy"
-    // toolbar; auto-select on focus so one tap selects the whole URL.
     const preview = document.createElement('input');
     preview.type = 'text';
     preview.readOnly = true;

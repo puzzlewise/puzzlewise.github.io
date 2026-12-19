@@ -1,13 +1,3 @@
-/**
- * Gated measurement: traced-tab rejection rate at the user's real Composable
- * settings. Skipped unless MEASURE_TABS=1:
- *
- *   MEASURE_TABS=1 npx vitest run src/puzzle/topology/tab-rejection-measurement.test.ts
- *
- * Baseline before the retry ladder: ~20.7% of internal edges flat (all R4
- * crossings); with the ladder ~2%.
- */
-
 import { describe, it, expect } from 'vitest';
 import { createSeededRandom } from '../seeded-random.js';
 import { sineCutGenerator } from './sine-cut-generator.js';
@@ -26,16 +16,11 @@ describe('traced-tab rejection measurement', () => {
         const frame = { width: 1600, height: 1200 };
         const SEEDS = 15;
 
-        // SAME path the app uses: preload the lazy chunk, then resolve from the
-        // registry (the stub). Exercises the stub forwarding, so the number
-        // reflects what players get, not a direct-import shortcut.
         await preloadTracedTabGenerator();
         const generator = getTabGenerator('traced');
 
         let total = 0;
         let accepted = 0;
-        // Per-rung recovery: how many edges committed at each ladder rung
-        // (0 = base, 1 = flip, 2 = shrink, 3 = shrink+center).
         const rungCommits = [0, 0, 0, 0];
         for (let s = 0; s < SEEDS; s++) {
             const random = createSeededRandom(s);
@@ -56,10 +41,6 @@ describe('traced-tab rejection measurement', () => {
         console.log(`eligible=${total} accepted=${accepted} flat=${(total - accepted)} reject=${rejectPct.toFixed(1)}%`);
         console.log(`per-rung commits: base=${base} flip=${flip} shrink=${shrink} shrink+center=${shrinkCenter}`);
         expect(total).toBeGreaterThan(0);
-        // MANUAL-ONLY: it.skip in CI (needs MEASURE_TABS=1), so this numeric
-        // assertion is NOT a CI gate — the "ladder is wired" gate is the
-        // stub-forwarding test in traced-tab-loader.test.ts. Pre-ladder ~20.7%,
-        // with the ladder ~2%.
         expect(rejectPct).toBeLessThan(6);
     });
 
@@ -71,8 +52,6 @@ describe('traced-tab rejection measurement', () => {
 
         let total = 0;
         let accepted = 0;
-        // Deep ladder has 10 rungs (see deepRungs in traced-tab-generator.ts):
-        // scale x invert for 1.0/0.8/0.64/0.512, then 0.512 center upright/invert.
         const rungCommits = Array.from({ length: 10 }, () => 0);
         for (let s = 0; s < SEEDS; s++) {
             const random = createSeededRandom(s);

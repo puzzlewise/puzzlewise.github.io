@@ -41,8 +41,6 @@ describe('preloadTracedTabGenerator analytics', () => {
         expect(loaded.durationMs).toEqual(expect.any(Number));
         expect(loaded.durationMs as number).toBeGreaterThanOrEqual(0);
         expect(loaded.attempt).toBe(1);
-        // Mocked import has no Resource Timing entry → 'unknown' here; the
-        // cacheState branches are covered below.
         expect(['cold', 'warm', 'revalidated', 'unknown']).toContain(loaded.cacheState);
     });
 
@@ -61,9 +59,6 @@ describe('preloadTracedTabGenerator analytics', () => {
     });
 
     it('emits failed with reason, kind and attempt on rejection', async () => {
-        // Simulate a failed import: a throwing getter — the loader's
-        // `.then(m => m.tracedTabGenerator)` turns the throw into a rejection,
-        // matching the real network-failure shape.
         vi.doMock('./traced-tab-generator.js', () => ({
             get tracedTabGenerator(): never {
                 throw new Error('Failed to fetch dynamically imported module');
@@ -101,8 +96,6 @@ describe('preloadTracedTabGenerator analytics', () => {
         expect(callsNamed('traced-chunk-preload-started')).toHaveLength(2);
         expect(callsNamed('traced-chunk-load-failed')).toHaveLength(1);
         expect(callsNamed('traced-chunk-loaded')).toHaveLength(1);
-        // The attempt counter advances across the retry, so failed→loaded isn't
-        // confused with two cold loads.
         expect(payloadOf('traced-chunk-load-failed').attempt).toBe(1);
         expect(payloadOf('traced-chunk-loaded').attempt).toBe(2);
     });
@@ -123,7 +116,6 @@ describe('preloadTracedTabGenerator analytics', () => {
         const failed = payloadOf('traced-chunk-load-failed');
         expect(failed.reason).toBe('Failed to fetch dynamically imported module: <url>');
         expect(failed.reason).not.toContain('example.com');
-        // Classification still works on the redacted text.
         expect(failed.kind).toBe('network');
     });
 
@@ -189,9 +181,6 @@ describe('preloadTracedTabGenerator analytics', () => {
 
     it('treats a missing tracedTabGenerator export as a parse failure, not a load', async () => {
         vi.doMock('./traced-tab-generator.js', () => ({
-            // Chunk parses but the export is absent (tree-shake/rename regression).
-            // A real ESM namespace returns undefined for a missing export; declare
-            // it explicitly so the loader's guard, not vitest's mock proxy, fires.
             tracedTabGenerator: undefined,
         }));
 
@@ -212,9 +201,6 @@ describe('tracedTabGeneratorStub delegation', () => {
     });
 
     it('forwards generateVariants to the loaded generator after preload', async () => {
-        // Regression: the stub must expose generateVariants so applyTabs runs the
-        // retry ladder via the registry path; a generate()-only stub falls back to
-        // a single candidate and the ladder never runs in the app.
         const fakeVariants = ['v0', 'v1', 'v2'];
         vi.doMock('./traced-tab-generator.js', () => ({
             tracedTabGenerator: {
@@ -238,7 +224,7 @@ describe('tracedTabGeneratorStub delegation', () => {
             tracedTabGenerator: {
                 id: 'traced',
                 generate: () => null,
-                generateVariants: function* () { /* unused */ },
+                generateVariants: function* () {},
             },
         }));
         const mod = await import('./traced-tab-loader.js');

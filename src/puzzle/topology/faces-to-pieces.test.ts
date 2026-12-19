@@ -67,7 +67,6 @@ describe('facesToPieceDefinitions: single rectangle', () => {
             Curve.line({ x: 0, y: 80 }, { x: 0, y: 0 }),
         ]);
 
-        // bbox starts at (0,0), so offset is (0,0)
         expect(pieces[0].imageOffset.x).toBeCloseTo(0, 0);
         expect(pieces[0].imageOffset.y).toBeCloseTo(0, 0);
     });
@@ -154,7 +153,6 @@ describe('facesToPieceDefinitions: 2×2 grid', () => {
     it('edges are in piece-local coordinates', () => {
         const pieces = buildPipeline(curves);
         for (const p of pieces) {
-            // Piece-local coords (relative to bbox top-left) are non-negative.
             for (const edge of p.edges) {
                 expect(edge.start.x).toBeGreaterThanOrEqual(-0.5);
                 expect(edge.start.y).toBeGreaterThanOrEqual(-0.5);
@@ -209,7 +207,6 @@ describe('facesToPieceDefinitions: image offsets', () => {
     it('bottom-right piece has correct offset', () => {
         const pieces = buildPipeline(makeGrid(2, 2, 100, 100));
 
-        // The bottom-right quadrant piece has imageOffset near (-50, -50).
         const bottomRight = pieces.find(p =>
             Math.abs(p.imageOffset.x - (-50)) < 2 &&
             Math.abs(p.imageOffset.y - (-50)) < 2,
@@ -239,7 +236,6 @@ describe('facesToPieceDefinitions: curvePoints', () => {
     });
 });
 
-/** Same algorithm as generator.ts. */
 function generateSineCurve(
     start: { x: number; y: number },
     end: { x: number; y: number },
@@ -293,10 +289,8 @@ function generateSineCurve(
     return Curve.fromBezierPath(bezierPoints);
 }
 
-// Lens-face merging (issue #219/#220 — no holes from small faces).
 describe('facesToPieceDefinitions: mate consistency under degenerate intersections', () => {
     it('merges 2-edge lens faces instead of creating holes', () => {
-        // Two close parallel sine waves with opposite phase — creates lenses
         const curves = [
             Curve.line({ x: 0, y: 0 }, { x: 400, y: 0 }),
             Curve.line({ x: 400, y: 0 }, { x: 400, y: 400 }),
@@ -323,7 +317,6 @@ describe('facesToPieceDefinitions: mate consistency under degenerate intersectio
     });
 
     it('no mate references point to non-existent pieces (no holes)', () => {
-        // Extreme settings: 6x4 grid, high amplitude, high frequency
         const w = 600;
         const h = 400;
         const cols = 6;
@@ -342,7 +335,6 @@ describe('facesToPieceDefinitions: mate consistency under degenerate intersectio
             Curve.line({ x: 0, y: h }, { x: 0, y: 0 }),
         ];
 
-        // Seeded phases for reproducibility
         let seed = 42;
         const rng = () => {
             seed = (seed * 16807) % 2147483647;
@@ -375,17 +367,11 @@ describe('facesToPieceDefinitions: mate consistency under degenerate intersectio
             }
         }
 
-        // At least cols*rows pieces — extra intersections may add more, but
-        // never fewer (no holes).
         expect(pieces.length).toBeGreaterThanOrEqual(cols * rows);
     });
 });
 
 describe('facesToPieceDefinitions: piece with hole', () => {
-    /**
-     * A flat edge list is one or more loops chained end-to-start; a loop
-     * boundary is an edge whose `start` doesn't match the previous `end`.
-     */
     function countLoops(edges: PieceDefinition['edges']): number {
         if (edges.length === 0) return 0;
         let loops = 1;

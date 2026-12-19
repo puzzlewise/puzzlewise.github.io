@@ -1,7 +1,5 @@
 import { describe, it, expect, vi, beforeAll } from 'vitest';
 
-// Passthrough mock: inspect the config the triangles strategy builds while still
-// running real generation. See reference_vitest_spy_internal_module_call.
 vi.mock('../puzzle/composable-generator.js', async (importActual) => {
     const actual = await importActual<typeof import('../puzzle/composable-generator.js')>();
     return { ...actual, generateComposablePuzzle: vi.fn(actual.generateComposablePuzzle) };
@@ -15,16 +13,12 @@ import { tracedTabGenerator } from '../puzzle/topology/traced-tab-generator.js';
 import { CURRENT_TRACE_SET_VERSION } from '../puzzle/composable/traces/trace-set-version.js';
 import { buildShape } from '../test-helpers/build-shape.js';
 
-// Swap the lazy-load stub for the real traced generator so traced generation
-// runs synchronously in tests (otherwise the stub throws "not loaded").
 beforeAll(() => {
     registerTabGenerator(tracedTabGenerator);
 });
 
 const size = { width: 1080, height: 720 };
 
-// Real traced generation with the deep tab ladder runs ~2-3s per puzzle on CI,
-// past vitest's 5s default for the multi-generation tests — hence the timeout.
 describe('triangles strategy generation', { timeout: 30_000 }, () => {
     it('builds the fixed production config (jitter 0.5, smooth, traced, no minPieceArea)', () => {
         vi.mocked(generateComposablePuzzle).mockClear();
@@ -81,6 +75,6 @@ describe('triangles strategy generation', { timeout: 30_000 }, () => {
         });
         expect(state.trianglesConfig).toEqual({ traceSetVersion: 1 });
         expect(state.cutStyle).toBe('triangles');
-        expect(state.gridSize).toEqual({ cols: 6, rows: 4 }); // user grid, not the scaled one
+        expect(state.gridSize).toEqual({ cols: 6, rows: 4 });
     });
 });
