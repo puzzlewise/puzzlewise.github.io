@@ -1,9 +1,8 @@
-/**
- * Extended color palette ported from lime-elements'
- * color-palette-extended.css (hues only — brand colors, absolute
- * white/black, and the contrast grayscale are excluded). Light values on
- * :root; the dark-mode override redefines each to its dimmer dark shade,
- * so anything using var(--color-*) flips with the OS theme for free.
+/*
+ * Modified from lime-elements' src/style/color-palette-extended.css.
+ * Copyright 2019 Lime Technologies. Licensed under the Apache License,
+ * Version 2.0; see THIRD-PARTY-NOTICES.md. Changed from the original: only
+ * the hue colors are kept, written as hex values.
  */
 
 :root {
