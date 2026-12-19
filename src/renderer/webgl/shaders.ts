@@ -201,7 +201,6 @@ vec4 clipTexel(int texel) {
     return texelFetch(${u.clips}, ivec2(texel % ${CLIP_TEXTURE_WIDTH}, texel / ${CLIP_TEXTURE_WIDTH}), 0);
 }
 
-// Port of outsideCorner in corner-clip.ts; keep the two in step.
 bool outsideCorner(int record, vec2 x, float extent) {
     vec4 header = clipTexel(record);
     vec4 neighbor = clipTexel(record + 1);
