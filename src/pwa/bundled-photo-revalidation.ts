@@ -10,9 +10,6 @@ export function createBundledPhotoRevalidation(base: string): {
     return {
         requestWillFetch: async ({ request }) => {
             if (!photoPaths.has(new URL(request.url).pathname)) return request;
-            // Workbox's `reload` downloads the photo the page has just loaded a
-            // second time. Not `default`: Pages serves `max-age=600`, so a
-            // pre-deploy copy could be stored under the new revision.
             return new Request(request, { cache: 'no-cache' });
         },
     };

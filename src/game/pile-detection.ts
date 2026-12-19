@@ -1,21 +1,11 @@
-/**
- * Suppress accidental merges when dragging a loose piece through a pile: if
- * many non-matching groups overlap the drop, skip the merge. Exception:
- * placing into a gap in an assembled section, where matching neighbors are
- * expected to be close (and are larger groups, not loose singles).
- */
-
 import type { GameState, PieceGroup } from '../model/types.js';
 import { tryGetGroup } from '../model/helpers.js';
 import { getGroupBounds, type BoundingRect } from './group-bounds.js';
 
-/** Min non-matching overlapping groups (also must exceed matching count) to suppress. */
 export const PILE_OVERLAP_THRESHOLD = 3;
 
-/** Padding (px) around a group's bounds for overlap checks; compensates for tabs. */
 export const OVERLAP_PADDING_PX = 20;
 
-/** World-space AABB from corner endpoints only (no tabs; padding compensates). */
 function pileBounds(group: PieceGroup, state: GameState): BoundingRect {
     return getGroupBounds(group, state.piecesById, {
         space: 'world',
@@ -67,7 +57,6 @@ export function shouldSuppressMerge(
     const movedGroup = tryGetGroup(state, movedGroupId);
     if (!movedGroup) return false;
 
-    // Don't suppress for larger groups: dragging a big chunk is intentional.
     if (movedGroup.pieces.size > 1) return false;
 
     const movedBounds = padRect(
@@ -93,7 +82,6 @@ export function shouldSuppressMerge(
         }
     }
 
-    // Outnumber requirement keeps gap-placement in assembled sections working.
     return nonMateOverlapCount >= PILE_OVERLAP_THRESHOLD &&
            nonMateOverlapCount > mateOverlapCount;
 }

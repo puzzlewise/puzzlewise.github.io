@@ -1,7 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
-// `importOriginal` keeps the real `tracedTabGeneratorStub`, which
-// `generator-registry.ts` registers at import time.
 vi.mock('../puzzle/topology/traced-tab-loader.js', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../puzzle/topology/traced-tab-loader.js')>();
     return { ...actual, preloadTracedTabGenerator: vi.fn() };
@@ -41,40 +39,20 @@ class StubWorker {
     postMessage(msg: unknown) { this.posted.push(msg); }
     terminate() { this.terminated = true; }
 
-    /**
-     * Production registers via `addEventListener`; tests drive the captured
-     * handlers directly. One handler per type, which is all production installs.
-     */
     addEventListener(type: string, handler: (event: never) => void): void {
         if (type === 'message') this.messageHandler = handler as StubWorker['messageHandler'];
         else if (type === 'error') this.errorHandler = handler as StubWorker['errorHandler'];
         else if (type === 'messageerror') this.messageErrorHandler = handler as StubWorker['messageErrorHandler'];
-        // Throw rather than drop: silently accepting an unmodeled type would
-        // leave a real handler unwired with every test still green.
         else throw new Error(`StubWorker: unmodeled event type '${type}'`);
     }
 }
 
-/**
- * A `postMessage` that throws synchronously, as a real Worker's does on a
- * request it can't structured-clone (`DataCloneError`).
- *
- * Not reachable today (nothing writes `ComposableConfig.tabDebug` before
- * `buildGenerationRequest`, and `Omit<…, 'tabDebug'>` pins that in the type),
- * but the runtime guard keeps a future non-cloneable field from wedging the
- * overlay instead of falling back.
- */
 class ThrowingPostMessageWorker extends StubWorker {
     postMessage(): never {
         throw new DOMException('could not clone request', 'DataCloneError');
     }
 }
 
-/**
- * A `new Worker(...)` that throws (blocked/missing script). Must be a class,
- * not a factory — production reaches it via `new Worker(...)`, so the throw
- * must happen during construction.
- */
 // eslint-disable-next-line @typescript-eslint/no-extraneous-class
 class ThrowingConstructorWorker {
     constructor() { throw new Error('worker script blocked'); }
@@ -84,7 +62,6 @@ const originalWorker = (globalThis as { Worker?: unknown }).Worker;
 
 beforeEach(() => {
     StubWorker.instances = [];
-    // Stands in for the chunk: loading it registers a generator under 'traced'.
     vi.mocked(preloadTracedTabGenerator).mockReset().mockImplementation(async () => {
         registerTabGenerator({ ...classicTabGenerator, id: 'traced' });
     });
@@ -131,9 +108,6 @@ describe('generatePiecesOffThread', () => {
     });
 
     it('puts the worker-side error name in front of the fallback reason', async () => {
-        // `generationFallbackReason` is the only place a worker-side failure
-        // reaches analytics, and `sanitizeErrorReason` reads `.message` only —
-        // without the prefix the worker's `name` is dropped before it arrives.
         (globalThis as { Worker?: unknown }).Worker = StubWorker;
         const promise = generatePiecesOffThread(REQUEST);
         StubWorker.instances[0].messageHandler!({
@@ -159,8 +133,6 @@ describe('generatePiecesOffThread', () => {
     });
 
     it('rethrows a worker generation error instead of re-running it here', async () => {
-        // Pure function of the request: a main-thread rerun would freeze and
-        // throw identically. With a fallback the assertion below would resolve.
         (globalThis as { Worker?: unknown }).Worker = StubWorker;
         const promise = generatePiecesOffThread(REQUEST);
         StubWorker.instances[0].messageHandler!({
@@ -173,19 +145,11 @@ describe('generatePiecesOffThread', () => {
         });
         const rejection: unknown = await promise.then(() => null, (err: unknown) => err);
         expect(StubWorker.instances[0].terminated).toBe(true);
-        // The worker-side type is folded into the message, not `name`: this is
-        // the one error that leaves the module, and its reason comes from
-        // `sanitizeErrorReason` (reads `.message` only). Asserted through the
-        // sanitizer to pin what analytics receives.
         expect(sanitizeErrorReason(rejection)).toBe('TypeError: x is not a function');
         expect(rejection).toMatchObject({ name: 'WorkerGenerationError' });
     });
 
     it('does not spend the rethrown reason budget on a bare Error name either', async () => {
-        // Same budget rule as the fallback branch, pinned separately: the two
-        // branches fold the name in at different call sites, so a regression
-        // here alone would ship a useless `'Error: boom'` with the other
-        // branch's assertions still green.
         (globalThis as { Worker?: unknown }).Worker = StubWorker;
         const promise = generatePiecesOffThread(REQUEST);
         StubWorker.instances[0].messageHandler!({
@@ -204,8 +168,6 @@ describe('generatePiecesOffThread', () => {
         expect(outcome.mode).toBe('sync-fallback');
         expect(outcome.fallbackKind).toBe('worker-error');
         expect(StubWorker.instances[0].terminated).toBe(true);
-        // Uncanceled, the worker's error event is re-reported on the parent's
-        // global scope, shipping a spurious `unhandled-error` analytics event.
         expect(preventDefault).toHaveBeenCalledOnce();
     });
 
@@ -230,16 +192,11 @@ describe('generatePiecesOffThread', () => {
     });
 
     it('falls back when the worker posts a response that cannot be read', async () => {
-        // Reading `.ok` off a malformed message throws inside `settle`; without
-        // it catching, the promise never settles and the overlay stays up until
-        // reload.
         (globalThis as { Worker?: unknown }).Worker = StubWorker;
         const promise = generatePiecesOffThread(REQUEST);
         StubWorker.instances[0].messageHandler!({ data: null });
         const outcome = await promise;
         expect(outcome.mode).toBe('sync-fallback');
-        // Bucketed as an unusable response, not the `'spawn-failed'` catch-all,
-        // which would name a cause that didn't happen.
         expect(outcome.fallbackKind).toBe('message-error');
         expect(StubWorker.instances[0].terminated).toBe(true);
     });
@@ -262,18 +219,11 @@ describe('generatePiecesOffThread', () => {
 
         expect(outcome.mode).toBe('sync-fallback');
         expect(outcome.result).toEqual(runGeneration(REQUEST));
-        // Without routing the synchronous throw through `settle`, the worker is
-        // constructed and never terminated.
         expect(StubWorker.instances[0].terminated).toBe(true);
-        // The abort listener attached before `postMessage` must also be
-        // cleaned up, or it (and the signal it closes over) leaks.
         expect(removeEventListenerSpy).toHaveBeenCalledWith('abort', expect.any(Function));
     });
 
     it('honors an abort that lands while a worker error is being handled', async () => {
-        // The worker path has already settled (`settle` detached the abort
-        // listener), so only the re-check before the sync rerun can honor this
-        // cancel — else the player gets a puzzle they asked not to have.
         (globalThis as { Worker?: unknown }).Worker = StubWorker;
         const controller = new AbortController();
         const promise = generatePiecesOffThread(REQUEST, controller.signal);
@@ -283,10 +233,6 @@ describe('generatePiecesOffThread', () => {
     });
 
     it('honors a Cancel that lands during the synchronous fallback generation', async () => {
-        // A click during a blocking generation can't dispatch until it returns,
-        // so the abort queues as a task ahead of the fallback's post-generation
-        // yield — the ordering this timer reproduces. Without that yield the
-        // click is dropped: the puzzle installs and nothing is counted.
         delete (globalThis as { Worker?: unknown }).Worker;
         const controller = new AbortController();
         setTimeout(() => controller.abort(), 0);
@@ -327,8 +273,6 @@ describe('generatePiecesOffThread', () => {
     it('honors a Cancel that lands during the fallback chunk download', async () => {
         delete (globalThis as { Worker?: unknown }).Worker;
         let finishLoad!: () => void;
-        // Resolves without registering a generator: if generation ran anyway it
-        // would throw TracedTabLibraryNotLoadedError, not the cancel sentinel.
         vi.mocked(preloadTracedTabGenerator).mockReturnValue(
             new Promise<void>((resolve) => { finishLoad = resolve; }),
         );

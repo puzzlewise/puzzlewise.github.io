@@ -113,7 +113,6 @@ describe('buildShareSection', () => {
     it('tracks share-failed when the share flow has no working mechanism', async () => {
         const umamiTrack = vi.fn();
         window.umami = { track: umamiTrack };
-        // No native share, no clipboard => onError fires with 'No share mechanism available'.
         vi.stubGlobal('navigator', {});
 
         host.appendChild(buildShareSection(state(), 'https://example.com/'));
@@ -130,8 +129,6 @@ describe('buildShareSection', () => {
     it('sanitizes a URL-bearing error message before tracking share-failed', async () => {
         const umamiTrack = vi.fn();
         window.umami = { track: umamiTrack };
-        // No native share; clipboard write rejects with a URL-bearing message.
-        // The call site must run it through sanitizeErrorReason before tracking.
         vi.stubGlobal('navigator', {
             clipboard: {
                 writeText: () =>

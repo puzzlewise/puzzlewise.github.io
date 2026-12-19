@@ -508,8 +508,6 @@ describe('track', () => {
         const umamiTrack = vi.fn();
         (window as unknown as { umami: { track: typeof umamiTrack } }).umami = { track: umamiTrack };
 
-        // `'repro'` not `'fresh'`: the schema must express dev-console sources,
-        // or the widening is decorative.
         track('generation-canceled', {
             source: 'repro',
             cutStyle: 'wavy',

@@ -9,7 +9,6 @@ import { generateRipples } from '../puzzle/topology/ripples-cut-generator.js';
 
 export const TIMEOUT_MS = 60_000;
 
-/** 1080 px wide like every image the app delivers: the face builder's tolerances are in pixels. */
 export const FRAMES = {
     '4:3': { width: 1080, height: 810 },
     '3:4': { width: 1080, height: 1440 },
@@ -21,11 +20,6 @@ export const BUNDLED_IMAGE = { width: 1080, height: 722 };
 
 const MAX_LARGEST = { 1: 4, 2: 7, 3: 10 } as const;
 
-/**
- * Called from several test files, each with its own share of the piece
- * counts: vitest runs a file on one worker, and the whole matrix in one file
- * set the length of the CI test step.
- */
 export function describeRipplesSizes(includes: (pieceCount: number) => boolean): void {
     describe.each(
         PUZZLE_SIZE_OPTIONS.filter(o => includes(o.pieceCount)).map(o => [o.pieceCount, o.cols, o.rows] as const),

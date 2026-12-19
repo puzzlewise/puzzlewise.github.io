@@ -1,5 +1,3 @@
-/** See issue #171 for design discussion. */
-
 import type { Point } from '../../model/types.js';
 import type { PieceDefinition, EdgeDefinition } from '../composable/types.js';
 import type { Face, HalfEdge, TopologyGraph } from './dcel.js';
@@ -31,13 +29,8 @@ export function facesToPieceDefinitions(
 
     return innerFaces.map(face => {
         const pieceId = faceIdToPieceId.get(face.id)!;
-        // Outer boundary only — inner edges are inside it, so they don't
-        // extend the bbox.
         const bbox = computeFaceBBox(getFaceEdges(face));
 
-        // Loop boundaries are implicit in the flat edge list — the renderer
-        // detects them where consecutive edges' end/start don't match. All
-        // loops share the same piece-local frame (bbox).
         const edges: EdgeDefinition[] = faceBoundaryEdges(face).map(he =>
             halfEdgeToEdgeDef(he, bbox, faceIdToPieceId, halfEdgeToEdgeId),
         );
@@ -68,7 +61,6 @@ function computeFaceBBox(halfEdges: HalfEdge[]): BBox {
     let maxY = -Infinity;
 
     for (const he of halfEdges) {
-        // Sampled, so curved edges get an accurate bbox.
         const pts = he.curve.sample(8);
         for (const p of pts) {
             if (p.x < minX) minX = p.x;
@@ -90,7 +82,6 @@ function halfEdgeToEdgeDef(
     const origin = he.origin.position;
     const target = he.twin.origin.position;
 
-    // Convert to piece-local coordinates (relative to bbox top-left)
     const start: Point = {
         x: origin.x - bbox.minX,
         y: origin.y - bbox.minY,
@@ -135,15 +126,12 @@ function halfEdgeToEdgeDef(
     };
 }
 
-/** Piece-local coordinates; undefined for straight edges (saves space). */
 function extractCurvePoints(he: HalfEdge, bbox: BBox, start: Point, end: Point): Point[] | undefined {
     const pts = he.curve.sample(8);
     if (isEssentiallyStraight(pts)) {
         return undefined;
     }
 
-    // Vertex merging (VERTEX_MERGE_TOLERANCE) leaves the curve's own ends up to
-    // ~1 px off the shared vertex, so the vertices are authoritative.
     const local = pts.map(p => ({
         x: p.x - bbox.minX,
         y: p.y - bbox.minY,

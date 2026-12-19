@@ -27,7 +27,6 @@ const OUTLINE: DrawPasses = { strokesUnder: true, fringe: true, strokesOver: fal
 const INNER: DrawPasses = { strokesUnder: false, fringe: true, strokesOver: true, ...NO_DEBUG };
 const FILLS_ONLY: DrawPasses = { strokesUnder: false, fringe: false, strokesOver: false, ...NO_DEBUG };
 
-// Piece 0's right edge (1) mates piece 1's left edge (7).
 function matedPieces(): Piece[] {
     const pieces = [makeRectPiece({ id: 0, col: 0 }), makeRectPiece({ id: 1, col: 1 })];
     Object.assign(pieces[0].edges[1], { matePieceId: 1, mateEdgeId: 7 });
@@ -48,9 +47,6 @@ function polygonPiece(id: number, firstEdgeId: number, points: Point[]): Piece {
     };
 }
 
-// Piece 0 has a 31° corner at (100, 0) between edges 0 and 1, and right angles at
-// (0, 0) and (0, 30); edge 1 mates piece 1's edge 4. Piece 1's corners at (50, 30)
-// and (150, 30) are 31°, the one at (100, 0) 118°.
 function acutePieces(): Piece[] {
     const pieces = [
         polygonPiece(0, 0, [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 50, y: 30 }, { x: 0, y: 30 }]),
@@ -392,9 +388,6 @@ describe('inner outline at sharp tips, judged against the piece', () => {
         return best;
     }
 
-    // Within `radius` of the tip at the origin: every point inside the piece and within
-    // `extent` of its edge is drawn, and nothing is drawn outside it. With clipped tips a
-    // point under a tagged triangle also has to pass the fragment shader's corner test.
     function expectTipDrawnWithinPiece(piece: Piece, radius: number, extent = OUTLINE_HALF_WIDTH, clippedTips = false): void {
         const { scene, store } = setup([group(10, [[0, 0]])], true, [piece]);
         const indices = assembleIndices(scene, store, { ...FILLS_ONLY, strokesOver: true, clippedTips });
@@ -519,7 +512,6 @@ describe('inner outline at sharp tips, judged against the piece', () => {
         expectTipDrawnWithinPiece(piece(), Math.max(radius, 4 * extent), extent, true);
     });
 
-    // Cut outlines are flattened every 0.1 units or so, far denser than the arcs above.
     test.each([6, 20])('with fragment-clipped tips, a cusp between two densely flattened arcs (extent %f)', (extent) => {
         const subdivide = (points: Point[], parts: number): Point[] => [points[0], ...points.slice(1).flatMap((b, i) => {
             const a = points[i];

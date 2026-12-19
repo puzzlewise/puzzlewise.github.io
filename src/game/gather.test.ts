@@ -95,7 +95,6 @@ describe('computeGatheredPositions', () => {
 
 describe('computeGatheredPositions with tab paths', () => {
     it('should account for tab geometry in layout spacing', () => {
-        // Create pieces with tabs that extend 30px beyond the edge
         const edgesWithTab = [
             { id: 100, mateEdgeId: -1, matePieceId: -1, path: 'L 30 0 C 35 -30, 65 -30, 70 0 L 100 0', start: { x: 0, y: 0 }, end: { x: 100, y: 0 } },
             { id: 101, mateEdgeId: -1, matePieceId: -1, path: '', start: { x: 100, y: 0 }, end: { x: 100, y: 100 } },
@@ -129,7 +128,6 @@ describe('computeGatheredPositions with tab paths', () => {
 
         const { layoutBounds } = computeGatheredPositions(groups, 1.33, buildPiecesById([pieceWithTab, plainPiece]));
 
-        // The layout should be taller than 100px to account for the 30px tab
         expect(layoutBounds.height).toBeGreaterThan(100);
     });
 });

@@ -133,7 +133,6 @@ describe('createToolbarButton', () => {
         const button = container.querySelector('button')!;
         cleanup();
 
-        // Button is detached but click would still fire if listener remained
         button.click();
 
         expect(onClick).not.toHaveBeenCalled();

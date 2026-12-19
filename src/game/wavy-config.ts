@@ -1,8 +1,3 @@
-/**
- * "Borderless" strips the outer ring of pieces so every piece has a
- * tab/blank on all sides.
- */
-
 import { createJsonPreference } from '../ui/preference-store.js';
 
 export const WAVY_CONFIG_KEY = 'puzzle-wavy-config';

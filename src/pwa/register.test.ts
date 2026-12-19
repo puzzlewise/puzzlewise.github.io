@@ -1,15 +1,9 @@
 /**
  * @vitest-environment jsdom
- *
- * The rescue-wiring tests drive `onRegisteredSW` with a truthy registration,
- * which runs the real `setupUpdateChecks` (`document`) and the update
- * controller's fallback path (`location`).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { RegisterSWOptions } from 'vite-plugin-pwa/types';
 
-// `register.ts` is otherwise untestable: it imports the build-time-only
-// `virtual:pwa-register`.
 const { registerSW, capturedOptions } = vi.hoisted(() => {
     const captured: { current: RegisterSWOptions | undefined } = {
         current: undefined,
@@ -22,12 +16,8 @@ const { registerSW, capturedOptions } = vi.hoisted(() => {
 });
 vi.mock('virtual:pwa-register', () => ({ registerSW }));
 
-// Avoid pulling the DOM-dependent UI barrel in; the indicator is only built
-// via `showIndicator`, which this test never triggers.
 vi.mock('../ui/index.js', () => ({ createUpdateAvailableIndicator: vi.fn() }));
 
-// A plain vi.spyOn won't catch `track` called through register.ts's own import
-// binding under Vite, so mock the module and pass the rest through.
 const { track } = vi.hoisted(() => ({ track: vi.fn() }));
 vi.mock('../analytics/index.js', async (importActual) => {
     const actual = await importActual<typeof import('../analytics/index.js')>();
@@ -40,13 +30,10 @@ beforeEach(() => {
     track.mockClear();
     registerSW.mockClear();
     capturedOptions.current = undefined;
-    // jsdom has no matchMedia; the pwa-register-failed payload reads it.
     vi.stubGlobal('matchMedia', () => ({ matches: false }));
 });
 
 afterEach(() => {
-    // Safety net: restores real timers even if the fake-timers test throws
-    // before its own cleanup.
     vi.useRealTimers();
     vi.unstubAllGlobals();
 });
@@ -61,7 +48,6 @@ describe('initPwaUpdates onRegisterError', () => {
             reason: 'Rejected',
             valueType: 'string',
         }));
-        // onRegisterError fires at most once per load, so one failure = one event.
         expect(track).toHaveBeenCalledTimes(1);
     });
 
@@ -114,10 +100,6 @@ describe('initPwaUpdates share-link rescue wiring', () => {
     });
 
     it('applies and resolves updated when the check surfaces a waiting worker', async () => {
-        // Applying the update schedules a 3s fallback reload on the real
-        // setTimeout, which would hit jsdom's unimplemented location.reload as
-        // an async uncaught error. Fake timers keep it pending but unfired; the
-        // assertions depend only on the microtask onNeedRefresh resolution.
         vi.useFakeTimers();
         const updateSW = vi.fn(() => Promise.resolve());
         registerSW.mockImplementationOnce((options?: RegisterSWOptions) => {
@@ -128,8 +110,6 @@ describe('initPwaUpdates share-link rescue wiring', () => {
         const pwa = initPwaUpdates(flush);
         const registration = {
             update: vi.fn(() => {
-                // The real update() kicks off an install that ends in
-                // onNeedRefresh; simulate that resolution order.
                 queueMicrotask(() => capturedOptions.current?.onNeedRefresh?.());
                 return Promise.resolve();
             }),

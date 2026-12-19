@@ -206,7 +206,6 @@ describe('sample', () => {
     it('returns correct number of points', () => {
         const c = Curve.line({ x: 0, y: 0 }, { x: 10, y: 0 });
         const pts = c.sample(8);
-        // 1 segment × 8 points + 1 start point = 9
         expect(pts).toHaveLength(9);
     });
 
@@ -220,7 +219,6 @@ describe('sample', () => {
     it('multi-segment curve returns correct point count', () => {
         const c = twoSegmentLine(0, 10, 20);
         const pts = c.sample(4);
-        // 2 segments × 4 points + 1 start = 9
         expect(pts).toHaveLength(9);
     });
 });
@@ -352,7 +350,6 @@ describe('intersect', () => {
 
     it('finds multiple intersections between a line and a multi-segment curve', () => {
         const h = Curve.line({ x: 0, y: 0 }, { x: 100, y: 0 });
-        // S-curve that crosses y=0 multiple times
         const sCurve = Curve.fromBezierPath([
             { x: 0, y: -10 },
             { x: 15, y: 20 }, { x: 35, y: 20 }, { x: 50, y: -10 },
@@ -369,12 +366,7 @@ describe('intersect', () => {
         expect(ix).toHaveLength(1);
     });
 
-    // #498. bezier-js's `reduce()` drops a sub-curve past a near-endpoint
-    // extremum, making the dropped range unreachable to `intersects()`.
-    // Real cuts from seed 1534700170 @ 12×16 @ 1080×1440: the vertical
-    // cut's x-extremum at t=0.9758 hides a crossing at t=0.9890.
     describe('a crossing past a near-endpoint extremum (#498)', () => {
-        /** Ground truth from dense polyline sampling. */
         const CROSSING = { x: 89.513, y: 719.285 };
 
         const horizontalCut = () => new Curve([{
@@ -407,9 +399,6 @@ describe('intersect', () => {
         });
     });
 
-    // Guards the per-segment reduced-cache indices: every other curve-curve
-    // case here is single-segment (i = j = 0), where a mixed-up index would
-    // go unnoticed. This one crosses at i = 1, j = 0.
     it('finds a crossing between the later segments of two multi-segment curves', () => {
         const wavyH = Curve.fromBezierPath([
             { x: 0, y: 0 },
@@ -427,7 +416,6 @@ describe('intersect', () => {
         expect(ix).toHaveLength(1);
         expect(ix[0].segSelf).toBe(1);
         expect(ix[0].segOther).toBe(0);
-        // Ground truth from dense polyline sampling.
         expect(ix[0].point.x).toBeCloseTo(139.078, 0);
         expect(ix[0].point.y).toBeCloseTo(8.973, 0);
     });
@@ -448,14 +436,13 @@ describe('Curve.circle', () => {
         const samples = c.sample(20);
         for (const p of samples) {
             const r = Math.hypot(p.x, p.y);
-            expect(r).toBeCloseTo(100, 0); // 4-segment kappa fit is ~0.0005 off
+            expect(r).toBeCloseTo(100, 0);
         }
     });
 });
 
 describe('Curve.boundingBox', () => {
     it('covers all control points (superset of the drawn curve)', () => {
-        // A single cubic whose control points bulge above the chord.
         const c = Curve.fromBezierPath([
             { x: 0, y: 0 },
             { x: 10, y: -50 },

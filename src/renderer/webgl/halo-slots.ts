@@ -19,15 +19,12 @@ import type { HaloState, HaloStep } from './halo-recipe.js';
 
 export interface HaloGroupLayout {
     refPiece: number;
-    /** Union of the fill bounds in the image frame. */
     fills: Bounds;
 }
 
 export interface HaloSilhouette {
     refSlot: number;
-    /** In the image frame, including the outline stroke when it is drawn. */
     bounds: Bounds;
-    /** Fills plus outer strokes or fringes, into the shared vertex buffer. */
     indices: Uint32Array;
 }
 
@@ -47,9 +44,7 @@ interface Content {
 
 interface Slot {
     index: number;
-    /** Where its pixels are now. */
     rect: AtlasRect;
-    /** What the packer holds for it; differs from `rect` only while a repack is moving it. */
     reserved: AtlasRect;
     content: Content | null;
     visible: boolean;
@@ -63,9 +58,7 @@ interface Want {
 interface Group {
     refPiece: number;
     slot: Slot | null;
-    /** Undefined until first requested; null when the group has no halo. */
     want: Want | null | undefined;
-    /** Earlier halos (its own or absorbed groups'), drawn until the wanted one is copied in. */
     retiring: Slot[];
     failedSize: SlotSize | null;
 }
@@ -73,7 +66,6 @@ interface Group {
 interface Planning {
     planner: RepackPlanner;
     waiting: { groupId: number; size: SlotSize; index: number }[];
-    /** Slots freed while planning; their targets go back to the new packer. */
     freed: Set<number>;
 }
 
@@ -97,7 +89,6 @@ const sameWant = (content: Content | null, want: Want | null | undefined): boole
 
 export class HaloSlots {
     readonly layers: number;
-    /** Bumped whenever some group's `slotsOf` changes. */
     layoutRevision = 0;
     private readonly source: HaloSource;
     private packer: ShelfPacker;
@@ -110,7 +101,6 @@ export class HaloSlots {
     private planning: Planning | null = null;
     private repackSteps: { slot: Slot; step: RepackStep }[] = [];
 
-    /** `capacity` is the number of slot indices available for halo quads in the vertex buffer. */
     constructor(plan: AtlasPlan, capacity: number, source: HaloSource) {
         this.source = source;
         this.layers = plan.layers;
@@ -160,7 +150,6 @@ export class HaloSlots {
         this.freeRetiring(group);
     }
 
-    /** The group left the table; a group that now holds its pieces keeps drawing its halo until its own is built. */
     release(groupId: number): void {
         const group = this.groups.get(groupId);
         if (!group) return;
@@ -179,7 +168,6 @@ export class HaloSlots {
         this.layoutRevision++;
     }
 
-    /** Every slot the group holds, oldest first; `quad` tells which ones draw. */
     slotsOf(groupId: number): number[] {
         const group = this.groups.get(groupId);
         if (!group) return [];
@@ -188,7 +176,6 @@ export class HaloSlots {
         return out;
     }
 
-    /** Slots whose `quad` changed since the last call. */
     takeChangedSlots(): number[] {
         const out = [...this.changed];
         this.changed.clear();
@@ -244,7 +231,6 @@ export class HaloSlots {
         this.planning = { planner, waiting: placed, freed: new Set() };
     }
 
-    /** False when no plan is in progress. */
     planStep(maxWork: number): boolean {
         if (!this.planning) return false;
         const plan = this.planning.planner.step(maxWork);
@@ -252,7 +238,6 @@ export class HaloSlots {
         return true;
     }
 
-    /** The next halo to copy to its repacked place; evictions on the way are applied here. */
     nextMove(): HaloMove | null {
         for (let next = this.repackSteps.shift(); next; next = this.repackSteps.shift()) {
             const { slot, step } = next;
@@ -298,7 +283,6 @@ export class HaloSlots {
         return !!group && group.slot === build.slot && group.want === build.want;
     }
 
-    /** Call once the build's pixels are in its region. */
     commit(build: HaloBuild): void {
         const { slot, want, layout, silhouette } = build;
         slot.content = { ...want, layout, refSlot: silhouette.refSlot };
@@ -329,7 +313,6 @@ export class HaloSlots {
         this.changed.add(slot.index);
     }
 
-    /** No halo is better than one for another state, once the wanted one can't be placed. */
     private dropOtherStates(group: Group): void {
         const keep = group.retiring.filter((slot) => slot.content?.state === group.want?.state);
         if (keep.length === group.retiring.length) return;
@@ -363,7 +346,6 @@ export class HaloSlots {
         }
         if (group.failedSize && group.failedSize.w === need.w && group.failedSize.h === need.h) return;
         group.failedSize = null;
-        // The plan in progress covers exactly the slots that existed when it started.
         if (!this.planning) group.slot = this.allocSlot(need);
         if (group.slot) this.needSlots.delete(groupId);
         else this.needSlots.set(groupId, need);

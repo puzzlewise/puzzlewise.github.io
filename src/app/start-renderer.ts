@@ -14,10 +14,6 @@ import {
 import { hideLoadingOverlay, showRendererFailure, type RendererFailureKind } from '../ui/index.js';
 import { runInIdleChunks } from './idle-chunks.js';
 
-/**
- * Returns null when WebGL can't start: the failure message is up and the game
- * must not boot. `pieceCount` may be called during `init`.
- */
 export function startRenderer(container: HTMLElement, pieceCount: () => number): Renderer | null {
     const reported = new Set<'halos' | 'fills'>();
     const reportDegradedOnce = (what: 'halos' | 'fills', data: RendererDegradedData): void => {

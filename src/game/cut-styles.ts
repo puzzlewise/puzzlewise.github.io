@@ -6,19 +6,9 @@ export interface CutStyleOption {
     id: CutStyle;
     label: string;
     description: string;
-    /**
-     * Piece rotation when the player enables rotation for a new game. Fractal
-     * uses 90° steps; the rest rotate freely (quarter-turns don't match their
-     * irregular shapes).
-     */
     rotation: 'quarter-turn' | 'free';
 }
 
-/**
- * Storage is id-keyed; declaration order no longer matters for persistence.
- * The legacy-integer migration relies on the pre-migration order, captured
- * separately in `LEGACY_ORDER`.
- */
 export const CUT_STYLE_OPTIONS: readonly CutStyleOption[] = [
     {
         id: 'classic',
@@ -56,10 +46,6 @@ export const DEFAULT_CUT_STYLE_ID: CutStyle = 'classic';
 
 export const CUT_STYLE_PREFERENCE_KEY = 'puzzle-cut-style';
 
-/**
- * Pre-migration storage order — DO NOT reorder. Removable once enough users
- * have loaded the migrated build.
- */
 const LEGACY_ORDER = ['classic', 'fractal', 'composable'] as const;
 
 const store = createIdPreferenceStore({
@@ -73,11 +59,6 @@ export const getCutStyleOption = store.getPreset;
 export const saveCutStylePreference = store.save;
 export const loadCutStylePreference = store.load;
 
-/**
- * True on `npm run dev` (`import.meta.env.DEV`) and the PR-preview deploy
- * (`/dev/`), false on production. Gates dev-only affordances. Computed
- * per call, not cached, so tests can stub the env.
- */
 export function isDevDeploy(): boolean {
     if (import.meta.env.DEV) return true;
     const base = import.meta.env.BASE_URL ?? '';
@@ -93,12 +74,6 @@ export function getVisibleCutStyleOptions(): readonly CutStyleOption[] {
     return CUT_STYLE_OPTIONS.filter((o) => o.id !== 'composable');
 }
 
-/**
- * Reads each style's `rotation` from `CUT_STYLE_OPTIONS`, so a new style must
- * declare its rotation to compile. Only new-game creation uses this; saves and
- * share links carry their own rotationMode, so older quarter-turn puzzles keep
- * loading unchanged.
- */
 export function rotationModeForNewGame(
     cutStyle: CutStyle,
     rotationEnabled: boolean,

@@ -60,7 +60,6 @@ describe('createAttributionElement', () => {
         });
         const links = el.querySelectorAll('a');
 
-        // href left unset, so no javascript: URL reaches the DOM.
         expect(links[0].getAttribute('href')).toBeNull();
         expect(links[1].getAttribute('href')).toBeNull();
         expect(el.textContent).toBe('Photo by Jane Doe on Unsplash');

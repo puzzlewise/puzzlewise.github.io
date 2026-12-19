@@ -13,8 +13,6 @@ export interface StyleCase {
     options: InitOptions & { cutStyle: CutStyle };
 }
 
-// Small grids: precision is per-coordinate, so max piece count isn't needed
-// (and Triangles at 192 takes seconds).
 export const styles: StyleCase[] = [
     {
         name: 'classic (sine + traced tabs)',
@@ -42,9 +40,6 @@ export const styles: StyleCase[] = [
         options: { cutStyle: 'fractal', fractalConfig: {} },
     },
     {
-        // Config arrives from the share link (widest coordinate range). `hf` is
-        // deliberately not 2-decimal: config stays full precision, only the
-        // geometry it produces is rounded.
         name: 'composable',
         grid: { cols: 6, rows: 4 },
         options: {
@@ -58,12 +53,6 @@ export const styles: StyleCase[] = [
     },
 ];
 
-/**
- * The pieces the generator hands `createNewGame`, before quantization. Mirrors
- * its `scaleGrid` → `inscribePuzzleSize` → `generatePieces` sequence, which
- * matters for Fractal (derived grid) — the raw grid would compare a different
- * puzzle.
- */
 export function generateRaw(style: StyleCase): GeneratedPiece[] {
     const strategy = getCutStyleStrategy(style.options.cutStyle);
     const grid = strategy.scaleGrid(style.grid, imageSize, style.options);

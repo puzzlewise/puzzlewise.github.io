@@ -18,7 +18,6 @@ describe('getPathBounds', () => {
     });
 
     it('should include cubic bezier control points (absolute)', () => {
-        // Control points at (50, -30) and (50, 130) extend beyond endpoints
         const bounds = getPathBounds('C 50 -30, 50 130, 100 50', { x: 0, y: 0 });
         expect(bounds.minY).toBe(-30);
         expect(bounds.maxY).toBe(130);
@@ -27,7 +26,7 @@ describe('getPathBounds', () => {
 
     it('should include cubic bezier control points (relative)', () => {
         const bounds = getPathBounds('c 20 -40, 80 -40, 100 0', { x: 0, y: 50 });
-        expect(bounds.minY).toBe(10); // 50 + (-40)
+        expect(bounds.minY).toBe(10);
         expect(bounds.maxX).toBe(100);
     });
 
@@ -60,7 +59,6 @@ describe('getPathBounds', () => {
     });
 
     it('should handle a realistic jigsaw tab path', () => {
-        // Simulates a tab that bulges outward (negative y = upward)
         const path = 'L 30 0 C 35 -25, 65 -25, 70 0 L 100 0';
         const bounds = getPathBounds(path, { x: 0, y: 0 });
         expect(bounds.minY).toBe(-25);

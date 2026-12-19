@@ -1,8 +1,3 @@
-/**
- * Given curves that may intersect, finds all enclosed faces — each
- * becomes a puzzle piece. See issue #168 for the design discussion.
- */
-
 import type { Point } from '../../model/types.js';
 import { Curve } from './curve.js';
 import type { CurveIntersection, BoundingBox } from './curve.js';
@@ -13,7 +8,6 @@ import { walkLoop } from './half-edge-loop.js';
 export interface Vertex {
     id: number;
     position: Point;
-    /** One of the outgoing half-edges (for traversal entry). */
     outgoing: HalfEdge | null;
 }
 
@@ -24,16 +18,9 @@ export interface HalfEdge {
     next: HalfEdge;
     prev: HalfEdge;
     face: Face | null;
-    /** Curve this half-edge represents, in its direction of travel. */
     curve: Curve;
 }
 
-/**
- * Construction-only shape: the cyclic fields (`twin`, `next`, `prev`)
- * can't be set at allocation, so they start null and are wired by
- * `makeTwinPair` (twins) and `linkHalfEdges` (next/prev), then narrowed
- * to `HalfEdge`.
- */
 interface MutableHalfEdge {
     id: number;
     origin: Vertex;
@@ -46,32 +33,16 @@ interface MutableHalfEdge {
 
 export interface Face {
     id: number;
-    /** One of the half-edges on this face's boundary. */
     outerEdge: HalfEdge;
-    /** Whether this is the unbounded outer face. */
     isOuter: boolean;
-    /**
-     * One starting half-edge per inner-boundary (hole) loop; walk .next
-     * to collect each loop. Empty for faces without holes.
-     */
     innerBoundaries: HalfEdge[];
 }
 
 export interface CutSet {
     curves: Curve[];
-    /**
-     * Groups of curves known not to intersect; the builder skips
-     * intersection checks within each group.
-     */
     nonIntersectingGroups?: Curve[][];
 }
 
-/**
- * DCEL (Doubly-Connected Edge List): vertices (intersection points),
- * half-edges (oriented arcs carrying a curve), faces (regions enclosed
- * by half-edge cycles). Built once from the input cuts, then never
- * re-derived — later stages operate on it directly.
- */
 export interface TopologyGraph {
     vertices: Vertex[];
     halfEdges: HalfEdge[];
@@ -79,10 +50,8 @@ export interface TopologyGraph {
     outerFace: Face;
 }
 
-/** Distance threshold for merging nearby vertices. */
 export const VERTEX_MERGE_TOLERANCE = 3;
 
-/** Distance threshold for an endpoint of one curve to lie on another curve (a T-junction). */
 export const ENDPOINT_ON_CURVE_TOLERANCE = 2 * VERTEX_MERGE_TOLERANCE;
 
 export function buildDCEL(cutSet: CutSet): TopologyGraph {
@@ -104,7 +73,6 @@ export function buildDCEL(cutSet: CutSet): TopologyGraph {
         const originVertex = vertexMap.getOrCreate(segment.start);
         const targetVertex = vertexMap.getOrCreate(segment.end);
 
-        // Skip zero-length segments
         if (originVertex === targetVertex) continue;
 
         const [he1, he2] = makeTwinPair(
@@ -157,11 +125,6 @@ function findAllIntersections(
         }
     }
 
-    // Spatial broad-phase: test only curve pairs whose boxes are close
-    // enough to possibly produce a result, in ascending (i, j) order —
-    // identical to the old n²/2 loop minus provably-empty pairs, so the
-    // results array and its order-dependent T-junction dedup stay
-    // byte-for-byte the same. See curveBroadPhasePairs for the margin proof.
     const boxes = curves.map(c => c.boundingBox());
     const pairs = curveBroadPhasePairs(boxes, BROAD_PHASE_MARGIN);
 
@@ -177,8 +140,6 @@ function findAllIntersections(
             });
         }
 
-        // T-junction: an endpoint of one curve lying on the other (e.g.
-        // an internal cut meeting the border).
         addEndpointOnCurve(curves[i], curves[j], i, j, results);
         addEndpointOnCurve(curves[j], curves[i], j, i, results);
     }
@@ -186,37 +147,10 @@ function findAllIntersections(
     return results;
 }
 
-/**
- * Broad-phase proximity margin, in pixels. A pair can only produce a
- * result within this distance — curve-curve crossings need overlapping
- * segment boxes (0.5px), T-junctions need an endpoint within
- * `ENDPOINT_ON_CURVE_TOLERANCE` — so the margin covers the larger and any
- * skipped pair provably produces nothing.
- */
 const BROAD_PHASE_MARGIN = ENDPOINT_ON_CURVE_TOLERANCE;
 
-/**
- * Lower bound on the broad-phase grid cell size, in pixels. Floors the
- * extent-derived cell size so a degenerate all-points input can't collapse
- * the grid to a zero-width cell. The value is arbitrary (cell size never
- * affects correctness, only pruning tightness) and unrelated to
- * VERTEX_MERGE_TOLERANCE despite sharing the value 3.
- */
 const MIN_CELL = 3;
 
-/**
- * Conservative spatial broad-phase over curve bounding boxes. Returns
- * curve-index pairs (i < j) whose boxes lie within `margin`, in ascending
- * (i, j) order; any pair not returned is separated by more than `margin`
- * in some axis, so skipping it changes no output.
- *
- * Method: a uniform grid sized to the average curve extent; each curve is
- * rasterized into every cell its margin-expanded box covers, so two curves
- * within `margin` share a cell. Co-occupants are the candidate pairs,
- * sorted to reproduce the original loop's exact (i, j) ordering.
- *
- * Exported for the broad-phase unit test in dcel.test.ts; not public API.
- */
 export function curveBroadPhasePairs(
     boxes: BoundingBox[],
     margin: number,
@@ -224,11 +158,6 @@ export function curveBroadPhasePairs(
     const n = boxes.length;
     if (n < 2) return [];
 
-    // Cell size = average box max-extent, floored at MIN_CELL so degenerate
-    // (point) inputs don't collapse it to ~0. For our distribution
-    // (lattice-scale curves + a few full-span borders) this stays ~linear.
-    // Worst case — many large mutually-overlapping curves — degrades toward
-    // O(n²) pairs, but no current generator emits that geometry.
     let extentSum = 0;
     for (const b of boxes) {
         extentSum += Math.max(b.maxX - b.minX, b.maxY - b.minY);
@@ -255,7 +184,6 @@ export function curveBroadPhasePairs(
                     continue;
                 }
                 for (const j of occupants) {
-                    // Occupants were inserted earlier, so j < i: emit (j, i).
                     const pairKey = j * n + i;
                     if (!seen.has(pairKey)) {
                         seen.add(pairKey);
@@ -271,10 +199,6 @@ export function curveBroadPhasePairs(
     return pairs;
 }
 
-/**
- * Curve A endpoints lying on curve B are added as intersection
- * records (T-junctions).
- */
 function addEndpointOnCurve(
     curveA: Curve,
     curveB: Curve,
@@ -292,7 +216,6 @@ function addEndpointOnCurve(
         const result = findPointOnCurve(curveB, point);
         if (result === null) continue;
 
-        // Skip shared endpoints (both curves meet at their own endpoint).
         if ((result.globalT < 1e-4 || result.globalT > 1 - 1e-4) &&
             (tA < 1e-4 || tA > 1 - 1e-4)) {
             continue;
@@ -325,10 +248,6 @@ interface PointOnCurveResult {
     localT: number;
 }
 
-/**
- * Where a point lies on a curve (within tolerance), or null. Returns
- * global t plus segment-level info for precise splitting.
- */
 function findPointOnCurve(curve: Curve, point: Point): PointOnCurveResult | null {
     const n = curve.segments.length;
     let bestSeg = 0;
@@ -354,10 +273,6 @@ function findPointOnCurve(curve: Curve, point: Point): PointOnCurveResult | null
     };
 }
 
-/**
- * A split point identified by segment index + local t (exact, no
- * global-t conversion).
- */
 interface SegmentSplit {
     segmentIndex: number;
     localT: number;
@@ -367,8 +282,6 @@ function splitCurvesAtIntersections(
     curves: Curve[],
     intersections: CurveIntersectionRecord[],
 ): Curve[] {
-    // Segment-level splits (exact Bézier segment + local t), avoiding
-    // global-t round-trip imprecision.
     const splitsByCurve: Map<number, SegmentSplit[]> = new Map();
 
     for (const record of intersections) {
@@ -424,29 +337,23 @@ function splitCurvesAtIntersections(
             continue;
         }
 
-        // Split end-to-start to preserve segment indices; when multiple
-        // splits hit one segment, remap localT after each (segment shrinks).
         let current = curves[i];
         const pieces: Curve[] = [];
 
-        // Track the consumed portion of each segment to remap later splits
-        // on the same segment.
         let lastSplitSeg = -1;
-        let lastSplitLocalT = 1; // upper bound of remaining segment
+        let lastSplitLocalT = 1;
 
         for (let j = deduped.length - 1; j >= 0; j--) {
             const { segmentIndex, localT } = deduped[j];
 
             let adjustedLocalT: number;
             if (segmentIndex === lastSplitSeg) {
-                // Previous split truncated this segment at lastSplitLocalT;
-                // remap localT from [0, lastSplitLocalT] → [0, 1].
                 adjustedLocalT = localT / lastSplitLocalT;
             } else {
                 adjustedLocalT = localT;
                 lastSplitSeg = segmentIndex;
             }
-            lastSplitLocalT = localT; // in original segment space
+            lastSplitLocalT = localT;
 
             const [before, after] = current.splitAtSegmentLocal(segmentIndex, adjustedLocalT);
             pieces.unshift(after);
@@ -460,13 +367,6 @@ function splitCurvesAtIntersections(
     return allSegments;
 }
 
-/**
- * Split still-closed curves (start === end within VERTEX_MERGE_TOLERANCE)
- * at t=0.5 into two half-edges. Runs AFTER intersection-splitting: only
- * free-floating closed inputs (e.g. an isolated `Curve.circle`) survive
- * still-closed, and the DCEL would otherwise reject them as zero-length
- * self-loops. The t=0.5 split is arbitrary; fine for current generators.
- */
 function splitClosedCurves(segments: Curve[]): Curve[] {
     const result: Curve[] = [];
 
@@ -483,31 +383,15 @@ function splitClosedCurves(segments: Curve[]): Curve[] {
     return result;
 }
 
-/**
- * Tolerance-based vertex dedup via a spatial hash. Buckets vertices into
- * a uniform grid with cell size {@link VERTEX_MERGE_TOLERANCE}; a query
- * point can only merge within its own cell or the 8 neighbors (cell size =
- * merge radius), so lookup is O(1) amortized vs a naive O(V²) scan.
- *
- * Byte-identity with the old linear scan (preserves the share-link
- * contract): among vertices within tolerance the scan took the first
- * inserted = lowest id, which is what {@link getOrCreate} picks across the
- * 9 cells.
- *
- * Exported for the merge-equivalence test in dcel.test.ts; not public API.
- */
 export class VertexPool {
     private vertices: Vertex[] = [];
     private nextId = 0;
-    /** cellKey → vertices whose position falls in that cell. */
     private buckets = new Map<string, Vertex[]>();
 
     getOrCreate(point: Point): Vertex {
         const cx = Math.floor(point.x / VERTEX_MERGE_TOLERANCE);
         const cy = Math.floor(point.y / VERTEX_MERGE_TOLERANCE);
 
-        // Scan the cell + 8 neighbors; pick the lowest-id vertex within
-        // tolerance to match the old scan's "first inserted wins".
         let best: Vertex | null = null;
         for (let gx = cx - 1; gx <= cx + 1; gx++) {
             for (let gy = cy - 1; gy <= cy + 1; gy++) {
@@ -541,12 +425,6 @@ export class VertexPool {
     }
 }
 
-/**
- * Allocate a twin half-edge pair for a segment. Wires the `twin` field
- * (unsettable at allocation) and seeds `next`/`prev` as self-pointers;
- * `linkHalfEdges` overwrites those once the angular ordering is known.
- * Narrowed to `HalfEdge` — all cyclic fields are non-null on return.
- */
 function makeTwinPair(
     id1: number,
     id2: number,
@@ -578,9 +456,6 @@ function linkHalfEdges(_vertices: Vertex[], halfEdges: HalfEdge[]): void {
         outgoingByVertex.get(vid)!.push(he);
     }
 
-    // Screen coords (Y-down): atan2 ascending = CW visual order. For CW
-    // inner-face traversal we take the rightmost turn at each vertex:
-    // outgoing[i].twin.next = outgoing[i-1] (previous edge in CW order).
     for (const [_vid, outgoing] of outgoingByVertex) {
         if (outgoing.length <= 1) {
             if (outgoing.length === 1) {
@@ -633,7 +508,6 @@ function discoverFaces(halfEdges: HalfEdge[]): Face[] {
 }
 
 function identifyOuterFace(faces: Face[]): Face {
-    // Outer face = most negative signed area (CW winding, Y-down screen coords).
     let outerFace = faces[0];
     let mostNegativeArea = Infinity;
 
@@ -649,10 +523,6 @@ function identifyOuterFace(faces: Face[]): Face {
     return outerFace;
 }
 
-/**
- * Signed area in screen coords (Y-down): positive = CCW (inner face),
- * negative = CW (outer face).
- */
 function computeSignedArea(face: Face): number {
     let area = 0;
     for (const current of walkLoop(face.outerEdge)) {

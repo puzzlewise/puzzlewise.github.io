@@ -10,12 +10,6 @@ import { SnapProximityPositionController } from './snap-proximity-position-contr
 const D = 40;
 const T = 20;
 
-/**
- * Pair state: piece 0 fixed near the origin (group 10); piece 1 (group 11)
- * placed by bbox center + rotation. Aligned center for group 11 is (150, 50),
- * so a center at (150 + k, 50) has simulated-snap distance k and
- * snapDelta ≈ (−k, 0).
- */
 function makePairState(
     center: Point,
     rotation: number,
@@ -49,10 +43,6 @@ function makeController(state: GameState): {
 
 describe('SnapProximityPositionController', () => {
     it('translates the group toward alignment on rotate', () => {
-        // d = 20, |θ| = 5 → cap 10 → excess 10 → move −10 in x.
-        // Assert the CHANGE in position.x: makeCenteredGroup positions by bbox
-        // center, so the absolute position.x depends on the rotation offset
-        // (rotatePoint of the center), but the applied translation is −10.
         const state = makePairState({ x: 170, y: 50 }, 5);
         const { controller } = makeController(state);
         const startX = getGroup(state, 11).position.x;
@@ -89,9 +79,6 @@ describe('SnapProximityPositionController', () => {
         expect(getGroup(state, 11).position.x).toBeCloseTo(startX);
     });
 
-    // getState is GameState | undefined because boot can fail and install no game
-    // (#488). These tests exercise the two branches that widening added, even
-    // though the app never reaches them today.
     it('builds no context when there is no game', () => {
         const state = makePairState({ x: 170, y: 50 }, 5);
         let live: GameState | undefined;
@@ -105,10 +92,8 @@ describe('SnapProximityPositionController', () => {
 
         controller.start(11);
 
-        // Nothing to derive tolerances from, so they are never read.
         expect(getTolerances).not.toHaveBeenCalled();
 
-        // A game arriving after the gesture began doesn't retroactively arm it (context stays null).
         live = state;
         controller.onGroupRotated();
         expect(getGroup(state, 11).position.x).toBeCloseTo(startX);
@@ -124,7 +109,6 @@ describe('SnapProximityPositionController', () => {
         });
         const startX = getGroup(state, 11).position.x;
 
-        // Build a real context first, so the test exercises the onGroupRotated guard, not a missing context.
         controller.start(11);
         live = undefined;
         controller.onGroupRotated();
@@ -133,10 +117,6 @@ describe('SnapProximityPositionController', () => {
     });
 
     it('evaluates at most once per frame, then resumes after the frame fires', () => {
-        // Start at d = 20, |θ| = 5 (cap 10): first eval moves −10 (d → 10).
-        // Track the world bbox center, which the module keeps invariant to the
-        // player's rotation and moves only by the applied translation — unlike
-        // position.x, which pivot-preserving rotation also shifts.
         const state = makePairState({ x: 170, y: 50 }, 5);
         const { controller, flushFrame } = makeController(state);
         const group = getGroup(state, 11);
@@ -148,26 +128,16 @@ describe('SnapProximityPositionController', () => {
         controller.onGroupRotated();
         expect(centerX() - startCenterX).toBeCloseTo(-10);
 
-        // Improve rotation to |θ| = 2 (cap 4) via pivot-preserving rotateGroup
-        // (as production does) so the bbox center — and thus the measured
-        // distance d = 10 — stays fixed. The frame gate is still set.
         rotateGroup(group, state.piecesById, 2 - group.rotation);
         controller.onGroupRotated();
-        expect(centerX() - startCenterX).toBeCloseTo(-10); // gated: no further move
+        expect(centerX() - startCenterX).toBeCloseTo(-10);
 
         flushFrame();
-        // Evaluates again: d still 10, cap 4 → excess 6 → move another −6.
         controller.onGroupRotated();
         expect(centerX() - startCenterX).toBeCloseTo(-16);
     });
 
     it('anchored to the manual pivot piece, seats that piece instead of chasing another mate', () => {
-        // Round-5 blocker repro. Piece 1's mate (group 10, at 0°) is
-        // closest — the manual pivot — while piece 5's mate (group 12,
-        // rotated to the row's own 8° and nudged) sits at θ = 0 where the
-        // cap is 0: the bait an unanchored assist latches and chases,
-        // sliding the anchored piece 1 out of merge range as the player
-        // rotates toward alignment.
         const { state } = makeTwoMatedEndsRow(5);
         const group12 = getGroup(state, 12);
         group12.rotation = 8;
@@ -184,8 +154,6 @@ describe('SnapProximityPositionController', () => {
             scheduleFrame: (cb) => { pending.push(cb); },
         });
 
-        // Drive the drag the way rotation-ui does: rotate about the latched
-        // pivot, then let the assist evaluate, one frame per degree.
         controller.start(11, picked.pieceId);
         for (let step = 0; step < 8; step++) {
             rotateGroup(group, state.piecesById, -1, picked.pivotLocal);
@@ -195,8 +163,6 @@ describe('SnapProximityPositionController', () => {
             for (const cb of cbs) cb();
         }
 
-        // The anchored piece is fully seated (θ = 0 → cap 0 → d driven to
-        // 0) and the drop merges on its own mate.
         expect(group.rotation).toBeCloseTo(0);
         const anchored = getBorderEdges(group, state).find((c) => c.piece.id === 1)!;
         const m = measureEdgeAlignment(

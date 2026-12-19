@@ -5,11 +5,6 @@ import { traceSetVersionOf } from './trace-set-version.js';
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
-/**
- * Derives geometry/style from gameState (so resumed games still get a useful
- * event), then merges in any cached NewGameData fields state can't recover
- * (source, imageCategory, vibrant).
- */
 export function buildPuzzleCompletedData(
     state: GameState,
     cached: Partial<NewGameData> | null,
@@ -26,8 +21,6 @@ export function buildPuzzleCompletedData(
         imageSource: classifyImageSource(state.imageUrl),
     };
 
-    // For Classic, separates sine-generated puzzles from legacy ones on the
-    // completion event — the metric for whether the new cut works.
     const traceSetVersion = traceSetVersionOf(state);
     if (traceSetVersion !== undefined) {
         derived.traceSetVersion = traceSetVersion;

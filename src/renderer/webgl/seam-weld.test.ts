@@ -10,7 +10,6 @@ import { weldSeams } from './seam-weld.js';
 
 type Mates = Record<number, [pieceId: number, edgeId: number]>;
 
-/** Corners run top-left, top-right, bottom-right, bottom-left; edge k of piece `id` has id `10 * id + k`. */
 function quad(id: number, home: Point, corners: Point[], mates: Mates = {}, extra: Record<number, Point[]> = {}): Piece {
     const edges: Edge[] = corners.map((start, k) => {
         const end = corners[(k + 1) % 4];
@@ -43,7 +42,6 @@ function weldedAt(welded: Map<number, Float32Array>, mesh: PieceMesh, local: Poi
     throw new Error(`piece ${mesh.pieceId} has no fill vertex at ${local.x},${local.y}`);
 }
 
-/** Piece 1's left edge sits `offsetB` right of piece 0's right edge in the image frame. */
 function pair(offsetB: number): Piece[] {
     return [
         quad(0, { x: 0, y: 0 }, SQUARE, { 1: [1, 13] }),

@@ -24,16 +24,9 @@ function covered(triangles: number[][], x: number, y: number): boolean {
 interface SampleWindow { x0: number; x1: number; y0: number; y1: number }
 
 const CORNER: SampleWindow = { x0: 9, x1: 11, y0: 9, y1: 11 };
-/** The lower vertical cut, away from both of its corners: only the 0.01 px mismatch is there. */
 const MID_CUT: SampleWindow = { x0: 10.5, x1: 11.1, y0: 12.5, y1: 17.5 };
-/** Where piece 0's unmated top edge meets its mated right edge on the rim. */
 const RIM_CORNER: SampleWindow = { x0: 9.5, x1: 10.5, y0: 0.05, y1: 1 };
 
-/**
- * The WebGL renderer fills without anti-aliasing, so a sample point covered by
- * no piece's triangles is a pixel center that would show the table. Pieces sit
- * at `place(piece)`: their solved image position unless a group says otherwise.
- */
 function uncoveredSamples(
     pieces: Piece[],
     w: SampleWindow,
@@ -92,11 +85,6 @@ describe('pre-v14 saves in the WebGL fill meshes', () => {
     });
 });
 
-/**
- * Assembles the whole puzzle with the real merge code on the pieces as stored,
- * the way a build before the alignment did: each drop lands a little off and
- * the merge snaps it onto the stored (unaligned) endpoints.
- */
 function mergedOnStoredGeometry(
     blob: SerializedStaticState,
     count = blob.pieces.length,
@@ -130,7 +118,6 @@ function mergedOnStoredGeometry(
     return serializeProgress(state);
 }
 
-/** Group placement, shifted so the group's first piece sits at its solved image position. */
 function groupPlacement(state: GameState): (piece: Piece) => Point {
     const world = (piece: Piece) => {
         const group = state.pieceToGroup.get(piece.id)!;

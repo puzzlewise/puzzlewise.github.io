@@ -44,22 +44,16 @@ describe('classifyImageSource', () => {
     });
 
     it('classifies a data: URL as fallback, not blank', () => {
-        // Nothing produces one any more — deserialize and the share-link
-        // load path both map it to null.
         expect(classifyImageSource('data:image/png;base64,AAAA')).toBe('fallback');
     });
 });
 
 describe('resolveNewGameImageSource', () => {
     it('returns first-run for the sentinel, regardless of the URL', () => {
-        // The first-run start reuses the bundled URL, which would classify as
-        // 'bundled' — the sentinel wins.
         expect(resolveNewGameImageSource('first-run', BUNDLED_IMAGE_URL)).toBe('first-run');
     });
 
     it('classifies by URL when the source is not the first-run sentinel', () => {
-        // A fallback-after-failed-fetch reuses the bundled URL but is NOT
-        // first-run, so it classifies as 'bundled'.
         expect(resolveNewGameImageSource('random', BUNDLED_IMAGE_URL)).toBe('bundled');
         expect(resolveNewGameImageSource(undefined, BUNDLED_IMAGE_URL)).toBe('bundled');
         expect(

@@ -25,9 +25,6 @@ describe('traced template library', () => {
             });
 
             it('has all landmark fractions non-negative', () => {
-                // Chord-length units: y and width can exceed 1 for tall/wide tabs
-                // (the chord normalizes x to 1, not the bounding box), so only
-                // non-negativity here. center_x has its own bounds check.
                 const lm = template.landmarks;
                 for (const v of [
                     lm.apex_y,

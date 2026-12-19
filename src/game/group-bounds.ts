@@ -2,13 +2,6 @@ import type { Edge, Piece, PieceGroup, Point } from '../model/types.js';
 import { localToWorld } from '../model/helpers.js';
 import { getPathBounds } from './path-bounds.js';
 
-/**
- * Memoized path-bounds for an edge. `getPathBounds` is a regex parser, and
- * free-rotation drag would re-parse every edge's path on each pointermove. Edge
- * objects are immutable for a puzzle's lifetime, so the cache keys off the Edge
- * reference; the WeakMap drops it when a new puzzle replaces `state.piecesById`.
- * The returned BoundingRect is shared — treat it as read-only.
- */
 const edgePathBoundsCache = new WeakMap<
     Edge,
     { minX: number; minY: number; maxX: number; maxY: number }
@@ -25,7 +18,6 @@ function cachedEdgePathBounds(
     return bounds;
 }
 
-/** Without it, a resumed game fills the cache in a long task on its first winning drop or marquee (#716). */
 export function warmEdgePathBounds(piece: Readonly<Piece>): void {
     for (const edge of piece.edges) {
         if (edge.path) cachedEdgePathBounds(edge);
@@ -40,26 +32,11 @@ export interface BoundingRect {
 }
 
 export interface GroupBoundsOptions {
-    /**
-     * - `'local'`: un-rotated piece-offset frame; ignores `group.rotation`
-     *   and `group.position`.
-     * - `'world'`: applies `group.rotation` and `group.position` to every
-     *   sampled point before computing the AABB.
-     */
     space: 'local' | 'world';
 
-    /**
-     * If true, samples bezier control points from each edge's `path` (tighter
-     * fit including tab geometry); if false, only `start`/`end` corners.
-     */
     includePathGeometry: boolean;
 }
 
-/**
- * Single source of truth for group bounds; callers pick space/path-geometry via
- * `options`. Returns Infinity-valued bounds when the group has no findable
- * pieces — the sugar wrappers normalize that to zero-sized.
- */
 export function getGroupBounds(
     group: PieceGroup,
     piecesById: ReadonlyMap<number, Readonly<Piece>>,
@@ -99,11 +76,6 @@ export function getGroupBounds(
     return { minX, minY, maxX, maxY };
 }
 
-/**
- * Piece offsets only (group-local, no edge geometry). For world-space bounds
- * including tab shapes use `getGroupBounds` with `space: 'world'` +
- * `includePathGeometry: true`.
- */
 export function getGroupOffsetBounds(group: PieceGroup): BoundingRect {
     let minX = Infinity;
     let minY = Infinity;
@@ -131,11 +103,6 @@ export function getGroupOffsetBounds(group: PieceGroup): BoundingRect {
     return { minX, minY, maxX, maxY };
 }
 
-/**
- * Group bounding box in un-rotated local space, including bezier control points
- * for tab geometry beyond the corners. Use this (not `getGroupVisualBounds`)
- * for rotation pivot math or anywhere you need rotation-invariant bounds.
- */
 export function getGroupLocalBounds(
     group: PieceGroup,
     piecesById: ReadonlyMap<number, Readonly<Piece>>,
@@ -157,13 +124,6 @@ export function getGroupLocalBounds(
     };
 }
 
-/**
- * Center of the assembled image rectangle in un-rotated local space. Samples
- * piece-body corners only (no tabs), so for a completed puzzle (flat border)
- * this is the image's geometric center — use it as the pivot when spinning the
- * finished puzzle upright, so the spin isn't offset by asymmetric tabs.
- * Returns the local origin for a group with no findable pieces.
- */
 export function getGroupImageCenter(
     group: PieceGroup,
     piecesById: ReadonlyMap<number, Readonly<Piece>>,
@@ -183,16 +143,6 @@ export function getGroupImageCenter(
     };
 }
 
-/**
- * Center of one piece's tab-inclusive footprint in the group's un-rotated local
- * space — the rotation-snap pivot shared by merge measurement, merge
- * application, and the snap assists; they must agree or the measured snapDelta
- * lands the group elsewhere.
- *
- * Sampled from edge path geometry, not `piece.bounds`: legacy-Classic edges
- * carry no `curvePoints`, so their `bounds` exclude tabs and the centers
- * diverge. Throws if the piece is not in the group.
- */
 export function pieceCenterLocal(group: PieceGroup, piece: Piece): Point {
     const offset = group.pieces.get(piece.id);
     if (!offset) throw new Error(`Piece ${piece.id} not in group ${group.id}`);
@@ -227,12 +177,6 @@ export function pieceCenterLocal(group: PieceGroup, piece: Piece): Point {
     };
 }
 
-/**
- * Group bounding box as rendered (accounts for `group.rotation`). Coordinates
- * are offsets from `group.position`, so `group.position.x + bounds.minX` is the
- * world-space left edge. Use for layout/gather packing; for rotation pivot math
- * use `getGroupLocalBounds`.
- */
 export function getGroupVisualBounds(
     group: PieceGroup,
     piecesById: ReadonlyMap<number, Readonly<Piece>>,

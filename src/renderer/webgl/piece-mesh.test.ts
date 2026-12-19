@@ -279,7 +279,6 @@ describe('buildPieceFill and buildPieceStrokes', () => {
                 const nx = normals[2 * best];
                 const ny = normals[2 * best + 1];
                 expect(insideEvenOdd({ x: mid.x - nx * 0.01, y: mid.y - ny * 0.01 }, mesh.loops)).toBe(true);
-                // An edge shared by two regions of the same piece has piece interior on both sides.
                 const exteriorInside = insideEvenOdd({ x: mid.x + nx * 0.01, y: mid.y + ny * 0.01 }, mesh.loops);
                 expect(exteriorInside).toBe(edge.matePieceId === piece.id);
                 checked++;

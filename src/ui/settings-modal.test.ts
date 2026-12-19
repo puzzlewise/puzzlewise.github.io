@@ -131,8 +131,6 @@ describe('createSettingsModal', () => {
         const parsed = JSON.parse(
             container.querySelector<HTMLElement>('[data-testid="repro-params"]')!.textContent ?? '{}',
         );
-        // classicConfig presence is the generator discriminator: a repro block
-        // without it describes the legacy straight-grid puzzle instead.
         expect(parsed.classicConfig).toEqual({ traceSetVersion: 1 });
     });
 
@@ -463,7 +461,7 @@ describe('createSettingsModal — Piece outline setting', () => {
             '[data-testid="marquee-contain-toggle"]',
         );
         expect(checkbox).not.toBeNull();
-        expect(checkbox!.checked).toBe(false); // intersect default
+        expect(checkbox!.checked).toBe(false);
 
         checkbox!.checked = true;
         checkbox!.dispatchEvent(new Event('change'));

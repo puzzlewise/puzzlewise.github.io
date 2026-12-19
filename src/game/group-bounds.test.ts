@@ -33,10 +33,6 @@ function makeEdge(
     return { id, mateEdgeId: -1, matePieceId: -1, path, start, end };
 }
 
-/**
- * 100×100 piece with straight edges and empty path strings.
- * Path geometry equals corner endpoints, so includePathGeometry has no effect.
- */
 function makeSquarePiece(id: number): Piece {
     const base = id * 4;
     return makePiece({ id, edges: [
@@ -47,11 +43,6 @@ function makeSquarePiece(id: number): Piece {
     ] });
 }
 
-/**
- * 100×100 piece whose top edge bulges UP by 30 units via a cubic bezier.
- * The control points sit at y = -30, well outside the start/end endpoints
- * — so includePathGeometry shifts minY from 0 down to -30.
- */
 function makeTabbedPiece(id: number): Piece {
     const base = id * 4;
     return makePiece({ id, edges: [
@@ -71,7 +62,7 @@ describe('getGroupBounds (unified primitive)', () => {
     describe('local space', () => {
         it('walks edge endpoints in piece-offset frame', () => {
             const piece = makeSquarePiece(0);
-            const group = makeGroup(0, 200, 300); // position is ignored
+            const group = makeGroup(0, 200, 300);
             const bounds = getGroupBounds(group, buildPiecesById([piece]), {
                 space: 'local',
                 includePathGeometry: false,
@@ -82,7 +73,7 @@ describe('getGroupBounds (unified primitive)', () => {
         it('ignores group rotation', () => {
             const piece = makeSquarePiece(0);
             const group = makeGroup(0, 0, 0);
-            group.rotation = 90; // 90° CW
+            group.rotation = 90;
             const bounds = getGroupBounds(group, buildPiecesById([piece]), {
                 space: 'local',
                 includePathGeometry: false,
@@ -166,9 +157,6 @@ describe('getGroupBounds (unified primitive)', () => {
         });
 
         it('accounts for group rotation', () => {
-            // 100×100 piece, group rotated 90° CW at world (100,100).
-            // Local corners (0,0)..(100,100) rotate to (-100,0)..(0,100),
-            // then translate to world (0..100) × (100..200).
             const piece = makeSquarePiece(0);
             const group: PieceGroup = {
                 id: 0,
@@ -188,9 +176,6 @@ describe('getGroupBounds (unified primitive)', () => {
         });
 
         it('combines rotation and path geometry', () => {
-            // Tabbed piece rotated 90° CW. The tab originally bulges up
-            // (toward y=-30); after 90° CW (x,y)→(-y,x), tab control points
-            // land at x=30. The rotated square corners span x=[-100..0].
             const piece = makeTabbedPiece(0);
             const group: PieceGroup = {
                 id: 0,
@@ -203,7 +188,6 @@ describe('getGroupBounds (unified primitive)', () => {
                 space: 'world',
                 includePathGeometry: false,
             });
-            // Without path geometry, just the rotated square: x=[-100..0].
             expect(noPaths.minX).toBeCloseTo(-100);
             expect(noPaths.minY).toBeCloseTo(0);
             expect(noPaths.maxX).toBeCloseTo(0);
@@ -213,7 +197,6 @@ describe('getGroupBounds (unified primitive)', () => {
                 space: 'world',
                 includePathGeometry: true,
             });
-            // Tab control points at x=30 push maxX out beyond the square.
             expect(withPaths.maxX).toBeCloseTo(30);
             expect(withPaths.minX).toBeCloseTo(-100);
         });
@@ -240,7 +223,7 @@ describe('getGroupLocalBounds', () => {
     it('ignores rotation and returns un-rotated bounds', () => {
         const piece = makeRectPiece({ id: 1, width: 100, height: 40 });
         const group = makeGroup(1, 0, 0);
-        group.rotation = 90; // CW 90°
+        group.rotation = 90;
 
         expect(getGroupLocalBounds(group, buildPiecesById([piece]))).toEqual({
             minX: 0,
@@ -254,7 +237,7 @@ describe('getGroupLocalBounds', () => {
 describe('getGroupImageCenter', () => {
     it('returns the center of a single piece-body rectangle', () => {
         const piece = makeSquarePiece(0);
-        const group = makeGroup(0, 999, 999); // position is ignored (local space)
+        const group = makeGroup(0, 999, 999);
 
         expect(getGroupImageCenter(group, buildPiecesById([piece]))).toEqual({
             x: 50,
@@ -263,9 +246,6 @@ describe('getGroupImageCenter', () => {
     });
 
     it('ignores protruding tab geometry (image-rectangle center, not tab bbox)', () => {
-        // The tab bulges up to y=-30; a tab-inclusive bbox center would be
-        // (50, 35). The image center uses corner geometry only, so it stays
-        // at the body center (50, 50).
         const piece = makeTabbedPiece(0);
         const group = makeGroup(0, 0, 0);
 
@@ -358,17 +338,11 @@ describe('getGroupVisualBounds', () => {
 
 describe('pieceCenterLocal', () => {
     it('matches the tab-inclusive single-piece group center on legacy-Classic geometry', () => {
-        // Legacy-Classic edges carry no curvePoints, so piece.bounds is
-        // tab-exclusive — the one generator family where an endpoint-derived
-        // pivot diverges from the group-bounds center.
         const pieces = sealPieceGeometry(
             generateProceduralPuzzle(6, 4, { width: 600, height: 400 }, 12345),
         );
         const piecesById = buildPiecesById(pieces);
 
-        // Collected, not asserted per piece, so a failure names the divergent
-        // pieces: one is a sliver edge case, all 24 means the pivot definition
-        // itself moved.
         const divergent: { pieceId: number; dx: number; dy: number }[] = [];
         let maxEndpointOnlyGap = 0;
         for (const piece of pieces) {
@@ -396,8 +370,6 @@ describe('pieceCenterLocal', () => {
             );
         }
         expect(divergent).toEqual([]);
-        // The fixture must discriminate: at least one piece's tabs must be
-        // invisible to piece.bounds or this test pins nothing.
         expect(maxEndpointOnlyGap).toBeGreaterThan(1);
     });
 

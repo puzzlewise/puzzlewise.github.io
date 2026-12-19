@@ -96,12 +96,8 @@ describe('cornerClip', () => {
 });
 
 describe('outsideCorner', () => {
-    // The own edge runs from (30, 0) to the tip at the origin; the piece lies between it and the
-    // neighbor, which leaves the tip at 20°.
     const OWN: Point[] = [{ x: 30, y: 0 }, { x: 4, y: 0 }, { x: 2, y: 0.3 }, P];
 
-    // An arc of radius 8 leaving the tip at 20°, turning through `turn` degrees (positive turns
-    // away from the own edge), then 40 units straight on along its last tangent.
     function curvedNeighbor(turn: number): Point[] {
         const radius = 8;
         const side = Math.sign(turn);

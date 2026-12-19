@@ -1,18 +1,7 @@
-/**
- * Single source of truth for container-level pointer events.
- *
- * See docs/superpowers/specs/2026-05-01-pointer-router-design.md for the
- * full state machine and arbitration rules.
- */
-
 import type { Point } from '../model/types.js';
 
 export type ClassifyTarget = (
     target: EventTarget | null,
-    /**
-     * Event screen coords (pointerdown only). Lets the classifier widen a
-     * background hit into a nearby piece; omitted where a probe makes no sense (e.g. wheel).
-     */
     point?: Point,
 ) =>
     | { kind: 'piece'; pieceId: number }
@@ -22,9 +11,7 @@ export type ClassifyTarget = (
 export interface PointerRouterOptions {
     container: HTMLElement;
     classifyTarget: ClassifyTarget;
-    /** Default 8 px. */
     tapThresholdPx?: number;
-    /** Default `performance.now`. Override for tests. */
     now?: () => number;
 
     onPieceTap: (pieceId: number, evt: PointerEvent) => void;
@@ -40,14 +27,12 @@ export interface PointerRouterOptions {
         end: (evt: PointerEvent) => void;
         cancel: () => void;
     };
-    /** No separate cancel — end fires for both clean lift and pointercancel. */
     onPinch: {
         start: (a: PointerEvent, b: PointerEvent) => void;
         move: (a: PointerEvent, b: PointerEvent) => void;
         end: () => void;
     };
     onWheelZoom: (evt: WheelEvent) => void;
-    /** Fired when a background pointerdown/up stays under the tap threshold. */
     onBackgroundTap?: (evt: PointerEvent) => void;
 }
 
@@ -145,7 +130,6 @@ export class PointerRouter {
             lastY: evt.clientY,
         });
 
-        // A 2nd touch landing supersedes single-pointer logic, so try pinch first.
         if (this.tryStartPinch()) return;
 
         if (this.state.kind !== 'idle') return;
@@ -201,7 +185,6 @@ export class PointerRouter {
     }
 
     private onPointerUp(evt: PointerEvent): void {
-        // Check pair-membership before delete, while the lifting pointer is still tracked.
         const wasPinchPair = this.pinch.kind === 'active' &&
             (evt.pointerId === this.pinch.a || evt.pointerId === this.pinch.b);
 
@@ -256,13 +239,6 @@ export class PointerRouter {
         }
     }
 
-    /**
-     * Start a pinch (locked to the first two tracked touch pointers) when a new
-     * pointerdown brings the touch count to 2; return whether it did. First
-     * resolves single-pointer state: candidates and pans are dropped/canceled,
-     * and a drag is canceled only inside the grace window — outside it the drag
-     * survives concurrently with the pinch.
-     */
     private tryStartPinch(): boolean {
         if (this.pinch.kind !== 'inactive') return false;
 
@@ -281,7 +257,6 @@ export class PointerRouter {
                 this.state = { kind: 'idle' };
                 this.callbacks.onPieceDrag.cancel();
             }
-            // else: drag survives concurrently (state stays piece-drag)
         } else if (this.state.kind === 'background-pan') {
             const { pointerId } = this.state;
             this.releaseCapture(pointerId);

@@ -18,8 +18,6 @@ describe('activeSnapTolerances', () => {
     });
 
     it('passes an absent cut style through rather than defaulting it', () => {
-        // The tolerance helper owns the default; substituting 'classic' here
-        // would put the fallback in two places.
         const state = makeGameState({ cutStyle: undefined });
 
         expect(activeSnapTolerances(state).tolerancePx).toBe(

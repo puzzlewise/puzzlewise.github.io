@@ -1,13 +1,3 @@
-/**
- * Calls go through our own proxy Worker (`src/worker/image-proxy.ts`) rather
- * than `api.unsplash.com` directly: this is a static site, so a build-time API
- * key would be inlined into the bundle and readable by every visitor (#534).
- * The Worker holds the key. `VITE_IMAGE_PROXY_URL` names it — a plain URL, not
- * a secret; its absence means "no photo source", the gate the key used to be.
- *
- * @see https://unsplash.com/documentation#search-photos
- */
-
 import { diagnostics } from '../diagnostics.js';
 import { track } from '../analytics/index.js';
 import type { ImagePageEmptyData } from '../analytics/umami.js';
@@ -27,15 +17,12 @@ import { withAutoFormat } from './unsplash-auto-format.js';
 import { normalizeCredit, type CreditRole, type CreditSegment } from './credit.js';
 import type { Orientation } from '../model/types.js';
 
-/** Proxy route that forwards a photo's `download_location`. */
 export const PROXY_DOWNLOAD_PATH = '/download';
 
-/** Only the fields we actually use — the full API response is much larger. */
 export interface UnsplashPhoto {
     urls: {
         regular: string;
         full: string;
-        /** Small (400px) URL — used for picker thumbnails. */
         small: string;
     };
     width: number;
@@ -50,20 +37,14 @@ export interface UnsplashPhoto {
         html: string;
         download_location: string;
     };
-    /** Alt text; null when the photographer set none. */
     alt_description?: string | null;
     credit?: unknown;
 }
 
-/**
- * Where a drawn photo came from: `knownPages` is the cached usable page count
- * before the draw, 0 when unknown (so page 1 was forced).
- */
 export interface PageDraw {
     page: number;
     knownPages: number;
     sourceKind: 'search' | 'topic';
-    /** The topic slug for topic draws, `''` for searches. */
     topic: string;
 }
 
@@ -75,13 +56,11 @@ export interface UnsplashImageResult {
     photographerUrl: string;
     photoUrl: string;
     thumbUrl: string;
-    /** Unsplash download-reporting endpoint (not the image URL). */
     downloadLocation: string;
     description?: string;
     pageDraw?: PageDraw;
     fromAlternativeProxy?: true;
     credit?: CreditSegment[];
-    /** Base URL of the proxy that served the photo. In memory only: never persisted or sent to analytics. */
     servedBy?: string;
 }
 
@@ -93,7 +72,6 @@ export function parseUnsplashResponse(
         throw new Error('Invalid Unsplash API response');
     }
 
-    // "regular" (1080px) balances quality and load time.
     const imageUrl = withAutoFormat(data.urls.regular);
     const credit = normalizeCredit(data.credit);
     if (credit === undefined && data.credit !== undefined) {
@@ -163,11 +141,6 @@ function isUnsplashPhoto(data: unknown): data is UnsplashPhoto {
     );
 }
 
-/**
- * Returns `undefined` when no proxy is configured — callers treat that as "no
- * photo source", so an unconfigured build degrades to no picker rather than a
- * broken one. Strips a trailing slash so callers can append a rooted path.
- */
 export function getImageProxyBaseUrl(): string | undefined {
     return normalizeProxyUrl(import.meta.env.VITE_IMAGE_PROXY_URL as string | undefined);
 }
@@ -223,24 +196,9 @@ export interface PhotoRequestContext {
 export interface FetchRandomPhotosOptions {
     random?: () => number;
     signal?: AbortSignal;
-    /**
-     * Called with each page about to be requested; the last call is the page
-     * behind the outcome, whatever it is (including an error or empty page).
-     */
     onDraw?: (draw: PageDraw) => void;
 }
 
-/**
- * `/photos/random` draws from a pool of only ~150 photos per query, so draw
- * from a random page of the full result set instead. A page's count is
- * cached only when unknown or when lowering it, so a later full response
- * cannot undo a lowering; error statuses never touch it, so a rate-limit
- * hour cannot collapse every source to page 1.
- *
- * Resolves `undefined` on an error status, `'blocked'` when the page's photos
- * were all by blocked photographers, `[]` when the page was empty; throws on
- * a malformed body or a rejected fetch.
- */
 export async function fetchRandomPhotos(
     proxy: ImageProxy,
     count: number,
@@ -325,8 +283,6 @@ export async function fetchRandomPhotos(
     if (result.photos.length > 0 && parsed.length === 0) {
         throw new Error('Invalid Unsplash API response');
     }
-    // The raw profile URL, not `photographerUrl`: with a credit present the
-    // latter is whatever link the proxy chose.
     const usable = parsed
         .filter(({ raw }) => !isBlockedPhotographerUrl(raw.user.links.html))
         .map(({ photo }) => photo);
@@ -340,18 +296,11 @@ export async function fetchRandomPhotos(
             : { ...photo, pageDraw, servedBy: proxy.baseUrl }));
 }
 
-/**
- * Reports a photo as used per Unsplash guidelines: hit `download_location`
- * when the photo is actually used (here: a puzzle starts with it), not when
- * merely displayed. Fire-and-forget — failures are logged, never thrown.
- */
 export async function triggerPhotoDownload(
     downloadLocation: string,
     proxyBaseUrl: string,
     fetchFn: typeof fetch = fetch,
 ): Promise<void> {
-    // The Worker validates this is an Unsplash download location before
-    // attaching the key, so it can't be turned into an open relay.
     const url = `${proxyBaseUrl}${PROXY_DOWNLOAD_PATH}`
         + `?url=${encodeURIComponent(downloadLocation)}`;
 

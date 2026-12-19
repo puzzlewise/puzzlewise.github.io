@@ -1,9 +1,3 @@
-/**
- * "Selection" is a user-created grouping for batch movement, separate from
- * PieceGroup (physically connected/merged pieces): tapping pieces adds their
- * PieceGroup to the selection, then dragging any one moves them all.
- */
-
 export type SelectionChangeCallback = (selectedGroupIds: ReadonlySet<number>) => void;
 export type ToolActiveChangeCallback = (toolActive: boolean) => void;
 export type MarqueeActiveChangeCallback = (marqueeActive: boolean) => void;
@@ -27,7 +21,6 @@ export class SelectionManager {
         this._toolActive = active;
         if (!active) {
             this.clearAll();
-            // Invariant "marquee implies tool": disabling the tool disarms the marquee.
             this.setMarqueeActive(false);
         }
         for (const listener of this.toolActiveListeners) {
@@ -35,7 +28,6 @@ export class SelectionManager {
         }
     }
 
-    /** Returns the new state. */
     toggleTool(): boolean {
         this.toolActive = !this._toolActive;
         return this._toolActive;
@@ -53,10 +45,6 @@ export class SelectionManager {
         return this._marqueeActive;
     }
 
-    /**
-     * Returns the new state. Enabling also enables the tool ("marquee implies
-     * tool"); disabling leaves the selection intact, only turning off the gesture.
-     */
     toggleMarquee(): boolean {
         if (this._marqueeActive) {
             this.setMarqueeActive(false);
@@ -91,7 +79,6 @@ export class SelectionManager {
         return this.selected.has(groupId);
     }
 
-    /** Returns true if now selected. */
     toggle(groupId: number): boolean {
         if (this.selected.has(groupId)) {
             this.selected.delete(groupId);
@@ -111,11 +98,6 @@ export class SelectionManager {
         }
     }
 
-    /**
-     * Add many groups, firing onChange once for the batch (only if ≥1 was new);
-     * returns whether the selection grew. Used by the marquee — per-group adds
-     * would fan out the listener's all-groups visual re-apply once per match.
-     */
     selectMany(groupIds: Iterable<number>): boolean {
         let changed = false;
         for (const id of groupIds) {
@@ -146,18 +128,12 @@ export class SelectionManager {
         return this.selected.size > 0;
     }
 
-    /**
-     * When the tool is active and `id` is selected, return all selected IDs with
-     * `id` first; otherwise just `[id]`. Lets drag handlers fan out to the whole
-     * selection. `id` is always first.
-     */
     expandToSelectionIfActive(id: number): readonly number[] {
         if (!this._toolActive || !this.selected.has(id)) return [id];
         const others = [...this.selected].filter((other) => other !== id);
         return [id, ...others];
     }
 
-    /** After a merge: oldGroupId was absorbed into newGroupId. */
     handleMerge(oldGroupId: number, newGroupId: number): void {
         if (this.selected.has(oldGroupId)) {
             this.selected.delete(oldGroupId);
@@ -166,7 +142,6 @@ export class SelectionManager {
         }
     }
 
-    /** Call after major state changes (new game, etc.). */
     pruneStale(validGroupIds: Set<number>): void {
         let changed = false;
         for (const id of this.selected) {
@@ -187,7 +162,6 @@ export class SelectionManager {
     }
 
     private notify(): void {
-        // Snapshot — ReadonlySet is compile-time only, so retained refs must not see later mutations.
         const snapshot: ReadonlySet<number> = new Set(this.selected);
         for (const listener of this.listeners) {
             listener(snapshot);

@@ -6,8 +6,6 @@ import { createSeededRandom } from '../seeded-random.js';
 import { buildShape } from '../../test-helpers/build-shape.js';
 
 function make2x2PieceDefs(): PieceDefinition[] {
-    // 4 pieces in a 200×200 grid (100×100 each)
-    // Shared edges: h_0_0, h_0_1 (horizontal), v_0_0, v_1_0 (vertical)
     let nextId = 0;
 
     const h00_1 = nextId++; const h00_2 = nextId++;
@@ -17,7 +15,6 @@ function make2x2PieceDefs(): PieceDefinition[] {
     const borders = Array.from({ length: 8 }, () => nextId++);
 
     return [
-        // Piece (0,0) — top-left
         {
             id: 0,
             edges: [
@@ -28,7 +25,6 @@ function make2x2PieceDefs(): PieceDefinition[] {
             ],
             imageOffset: { x: 0, y: 0 },
         },
-        // Piece (0,1) — top-right
         {
             id: 1,
             edges: [
@@ -39,7 +35,6 @@ function make2x2PieceDefs(): PieceDefinition[] {
             ],
             imageOffset: { x: -100, y: 0 },
         },
-        // Piece (1,0) — bottom-left
         {
             id: 2,
             edges: [
@@ -50,7 +45,6 @@ function make2x2PieceDefs(): PieceDefinition[] {
             ],
             imageOffset: { x: 0, y: -100 },
         },
-        // Piece (1,1) — bottom-right
         {
             id: 3,
             edges: [
@@ -96,7 +90,6 @@ describe('composePuzzle', () => {
     it('border edges are straight lines', () => {
         const pieces = composePuzzle(pieceDefs, template, createSeededRandom(42));
         const p0 = pieces.find(p => p.id === 0)!;
-        // edges[0] is the top (border) edge
         const topEdge = p0.edges[0];
         expect(topEdge.mateEdgeId).toBe(-1);
         expect(topEdge.path).toMatch(/^L /);
@@ -105,7 +98,6 @@ describe('composePuzzle', () => {
     it('shared edges have Bézier curves (C commands)', () => {
         const pieces = composePuzzle(pieceDefs, template, createSeededRandom(42));
         const p0 = pieces.find(p => p.id === 0)!;
-        // edges[1] is the right (shared) edge
         const rightEdge = p0.edges[1];
         expect(rightEdge.mateEdgeId).not.toBe(-1);
         expect(rightEdge.path).toContain('C ');
@@ -169,9 +161,6 @@ describe('composePuzzle', () => {
 
     describe('multi-loop pieces', () => {
         it('emits multi-subpath SVG when consecutive edges break the end→start chain', () => {
-            // Outer rectangle followed by an inner triangle loop whose first edge
-            // does not continue the rectangle's chain; buildShape should emit one
-            // M..Z per loop.
             const twoLoopPieceDefs: PieceDefinition[] = [{
                 id: 0,
                 edges: [

@@ -229,8 +229,6 @@ describe('triggerPhotoDownload', () => {
         expect(calledUrl.origin + calledUrl.pathname).toBe(
             `${PROXY}${PROXY_DOWNLOAD_PATH}`,
         );
-        // Round-trips whole, ixid included — a mangled ixid silently breaks
-        // Unsplash's download attribution.
         expect(calledUrl.searchParams.get('url')).toBe(location);
         expect(calledUrl.searchParams.get('client_id')).toBeNull();
     });
@@ -350,8 +348,6 @@ describe('getImageProxyBaseUrl', () => {
     });
 
     it('strips a trailing slash so callers can append a rooted path', () => {
-        // `//random` (from a trailing slash) misses the Worker's exact-path
-        // check and 404s every photo request.
         vi.stubEnv('VITE_IMAGE_PROXY_URL', 'https://proxy.example/');
         expect(getImageProxyBaseUrl()).toBe('https://proxy.example');
 
@@ -388,11 +384,6 @@ describe('resolveImageProxy', () => {
     });
 });
 
-/**
- * Client and Worker agree on the wire format via two independent sets of
- * string literals; nothing else tests across the boundary, so renaming a route
- * on either side leaves both suites green and 404s every request in production.
- */
 describe('client/Worker route contract', () => {
     it('routes the URL the client builds for a download trigger', async () => {
         const location = 'https://api.unsplash.com/photos/abc123/download?ixid=xyz';

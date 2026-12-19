@@ -5,17 +5,11 @@ import type { StrokeCorner } from './stroke-mesh.js';
 export const CLIP_HEADER_TEXELS = 2;
 export const CLIP_MAX_POINTS = 128;
 export const CLIP_TEXTURE_WIDTH = 1024;
-/** World units; at least the widest extent the shader draws, (1.5 + 0.5 / DPR) / MIN_SCALE at DPR ≥ 1. */
 export const CLIP_MAX_EXTENT = 40;
 
 export const CLIP_SEGMENT_EPSILON = 1e-6;
 
 export interface CornerClip {
-    /**
-     * Texels of 4 floats: [px, py, invSin, pointCount], [nx, ny, behind, neighborInteriorSide],
-     * then [x, y, along, 0] per neighbor point. `along` marks a segment to the next point that
-     * runs with the neighbor's chord. The stroke fragment shader reads the same layout.
-     */
     record: Float32Array;
     reach: number;
 }
@@ -58,11 +52,6 @@ export function shiftClipRecord(record: Float32Array, dx: number, dy: number): F
     return shifted;
 }
 
-/**
- * The CPU twin of the stroke fragment shader's `outsideCorner`: whether (x, y) lies in one of
- * the regions outside the piece that `inner-tails.ts` cuts away, evaluated at `extent`.
- * `record` is a texel offset into `data`.
- */
 export function outsideCorner(data: Float32Array, record: number, x: number, y: number, extent: number): boolean {
     const at = (texel: number, component: number): number => data[(record + texel) * 4 + component];
     const px = at(0, 0);

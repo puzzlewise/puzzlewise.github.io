@@ -19,7 +19,6 @@ export interface NewGameButtonOptions {
     getGroupCount: () => number;
     getPieceCount: () => number;
     onNewGame: () => void;
-    /** Injectable for tests; defaults to window.confirm. */
     confirm?: (message: string) => boolean;
 }
 

@@ -73,9 +73,6 @@ describe('prepareTab + commitTab', () => {
 });
 
 describe('smoothedTabSplicer', () => {
-    // Single-segment cubic parent bending strongly up in the middle: the chord
-    // is 0,0 → 240,0 but the parent tangent at t=0.5 is NOT along it, which is
-    // exactly where C1 alignment is visible.
     function curvedParent(): Curve {
         return new Curve([{
             p0: { x: 0, y: 0 },
@@ -95,8 +92,6 @@ describe('smoothedTabSplicer', () => {
         )!;
         expect(result).not.toBeNull();
 
-        // Single-segment edge → 1-segment before/after, so the joined result is
-        // segs[0]=before, segs[1..N]=tab, segs[N+1]=after, N=total-2.
         const segs = result.segments;
         const N = segs.length - 2;
         expect(N).toBeGreaterThanOrEqual(1);
@@ -113,9 +108,6 @@ describe('smoothedTabSplicer', () => {
     });
 
     it('differs from standardTabSplicer at the splice (which is only C0)', () => {
-        // Standard splicer keeps the tab's chord-frame tangents, not the parent's.
-        // Pins the *difference*: if smoothed were silently reduced to standard,
-        // this assertion would start passing where it should fail.
         const edge = curvedParent();
         const placement = { tCenter: 0.5, isTab: true };
 
@@ -126,10 +118,8 @@ describe('smoothedTabSplicer', () => {
             edge, placement, classicTabTemplate, createSeededRandom(42),
         )!;
 
-        // Tab's first segment is index 1 (single-segment parent → 1-seg before/after).
         const standardTabIn = unitTangentEntering(standardResult.segments[1]);
         const smoothedTabIn = unitTangentEntering(smoothedResult.segments[1]);
-        // Must differ by more than the C1 tolerance, else smoothing did nothing.
         const dx = Math.abs(standardTabIn.x - smoothedTabIn.x);
         const dy = Math.abs(standardTabIn.y - smoothedTabIn.y);
         expect(dx + dy).toBeGreaterThan(1e-3);
@@ -170,17 +160,12 @@ describe('spliceSmoothingChordFraction', () => {
     });
 });
 
-/**
- * Closely-spaced neck anchors + head bump, so a curved parent's smoothing zone
- * drops a predictable number of anchors. Control points at 1/3 and 2/3 between
- * anchors (chord-aligned). 9 anchors → 8 segments; apex at index 4.
- */
 const NECK_HEAVY_ANCHORS: Point[] = [
     { x: 0.30, y: 0.00 },
     { x: 0.32, y: 0.03 },
     { x: 0.34, y: 0.06 },
     { x: 0.40, y: 0.13 },
-    { x: 0.50, y: 0.17 }, // apex (head)
+    { x: 0.50, y: 0.17 },
     { x: 0.60, y: 0.13 },
     { x: 0.66, y: 0.06 },
     { x: 0.68, y: 0.03 },
@@ -199,10 +184,9 @@ function makeTemplate(anchors: Point[]): TabTemplate {
     return { name: 'synthetic', generate: () => path };
 }
 
-/** Tab anchor (segment boundary) farthest from the tab's splice chord. */
 function farthestTabAnchor(result: Curve): Point {
     const segs = result.segments;
-    const N = segs.length - 2;            // tab occupies segs[1..N]
+    const N = segs.length - 2;
     const start = segs[1].p0;
     const end = segs[N].p3;
     const dx = end.x - start.x;
@@ -221,7 +205,6 @@ function farthestTabAnchor(result: Curve): Point {
 }
 
 describe('smoothedTabSplicer anchor-removal', () => {
-    // Hard parabola-like parent: splice tangents far from the chord → large θ.
     function hardCurvedParent(): Curve {
         return new Curve([{
             p0: { x: 0, y: 0 },
@@ -231,41 +214,36 @@ describe('smoothedTabSplicer anchor-removal', () => {
         }]);
     }
 
-    // Steep LEFT neck, shallow RIGHT: on a straight parent only the left splice
-    // removes anchors → exercises the left-only branch.
     const LEFT_STEEP_ANCHORS: Point[] = [
         { x: 0.30, y: 0.000 },
         { x: 0.315, y: 0.050 },
         { x: 0.35, y: 0.100 },
         { x: 0.42, y: 0.150 },
-        { x: 0.50, y: 0.170 }, // apex
+        { x: 0.50, y: 0.170 },
         { x: 0.58, y: 0.130 },
         { x: 0.63, y: 0.060 },
         { x: 0.69, y: 0.0015 },
         { x: 0.70, y: 0.000 },
     ];
 
-    // Mirror: shallow LEFT neck, steep RIGHT neck → right-only branch.
     const RIGHT_STEEP_ANCHORS: Point[] = [
         { x: 0.30, y: 0.000 },
         { x: 0.31, y: 0.0015 },
         { x: 0.37, y: 0.060 },
         { x: 0.42, y: 0.130 },
-        { x: 0.50, y: 0.170 }, // apex
+        { x: 0.50, y: 0.170 },
         { x: 0.58, y: 0.150 },
         { x: 0.65, y: 0.100 },
         { x: 0.685, y: 0.050 },
         { x: 0.70, y: 0.000 },
     ];
 
-    // Near-horizontal necks (~3°) at both ends: on a straight parent θ < 10°,
-    // so neither splice removes anchors → exercises the fallback path.
     const FLAT_NECK_ANCHORS: Point[] = [
         { x: 0.30, y: 0.000 },
         { x: 0.34, y: 0.002 },
         { x: 0.40, y: 0.080 },
         { x: 0.45, y: 0.140 },
-        { x: 0.50, y: 0.160 }, // apex
+        { x: 0.50, y: 0.160 },
         { x: 0.55, y: 0.140 },
         { x: 0.60, y: 0.080 },
         { x: 0.66, y: 0.002 },
@@ -296,7 +274,6 @@ describe('smoothedTabSplicer anchor-removal', () => {
             edge, placement, tmpl, createSeededRandom(1),
         )!;
 
-        // At least one anchor was dropped → fewer segments overall.
         expect(smoothed.segments.length).toBeLessThan(standard.segments.length);
 
         const N = smoothed.segments.length - 2;
@@ -323,7 +300,6 @@ describe('smoothedTabSplicer anchor-removal', () => {
             edge, placement, tmpl, createSeededRandom(1),
         )!;
 
-        // Near-horizontal necks → θ < 10° on a straight parent → no removal.
         expect(smoothed.segments.length).toBe(standard.segments.length);
     });
 
@@ -339,7 +315,6 @@ describe('smoothedTabSplicer anchor-removal', () => {
             edge, placement, tmpl, createSeededRandom(1),
         )!;
 
-        // Head (farthest from the splice chord) is untouched → same world position.
         const apexStd = farthestTabAnchor(standard);
         const apexSm = farthestTabAnchor(smoothed);
         expect(apexSm.x).toBeCloseTo(apexStd.x, 3);
@@ -380,8 +355,6 @@ describe('smoothedTabSplicer anchor-removal', () => {
 });
 
 describe('computeSpliceZones guard branches', () => {
-    // Segments through anchors with chord-aligned control points (1/3, 2/3),
-    // like makeTemplate above but yielding BezierSegments.
     function segsFromAnchors(anchors: Point[]): BezierSegment[] {
         const segs: BezierSegment[] = [];
         for (let i = 0; i < anchors.length - 1; i++) {
@@ -397,14 +370,12 @@ describe('computeSpliceZones guard branches', () => {
         return segs;
     }
 
-    /** Unit vector perpendicular to (dx, dy) — gives a 90° angle correction. */
     function perpendicular(dx: number, dy: number): Point {
         const len = Math.hypot(dx, dy);
         return { x: -dy / len, y: dx / len };
     }
 
     it('removes nothing on a tab too short to keep a surviving core (m < 3)', () => {
-        // m = 2: the m < 3 guard returns the no-removal sentinel before any angle math.
         const segs = segsFromAnchors([
             { x: 0, y: 0 }, { x: 0.5, y: 0.3 }, { x: 1, y: 0 },
         ]);
@@ -414,47 +385,38 @@ describe('computeSpliceZones guard branches', () => {
     });
 
     it('clamps the left zone to the head index so the head is never dropped', () => {
-        // Anchors cluster near the left neck, so a 90° left correction (dL = 0.30
-        // of the unit chord) would walk PAST every interior anchor; the head clamp
-        // pins firstSurvL to headIndex (2), else the raw walk reaches 5. Right side
-        // aligned (θ ≈ 0 → no removal).
         const anchors: Point[] = [
             { x: 0.00, y: 0.000 },
             { x: 0.05, y: 0.010 },
-            { x: 0.10, y: 0.025 }, // head: largest perp distance from the chord
+            { x: 0.10, y: 0.025 },
             { x: 0.15, y: 0.010 },
             { x: 0.20, y: 0.005 },
             { x: 1.00, y: 0.000 },
         ];
         const segs = segsFromAnchors(anchors);
-        const beforeTangent = perpendicular(0.05, 0.010); // ⟂ left neck → θ = 90°
-        const afterTangent = { x: 1, y: 0 };               // ∥ right neck → θ ≈ 0
+        const beforeTangent = perpendicular(0.05, 0.010);
+        const afterTangent = { x: 1, y: 0 };
         const zones = computeSpliceZones(segs, beforeTangent, afterTangent);
-        expect(zones.firstSurvL).toBe(2); // === headIndex: the clamp is load-bearing
-        expect(zones.lastSurvR).toBe(segs.length - 1); // 5: aligned side keeps all
+        expect(zones.firstSurvL).toBe(2);
+        expect(zones.lastSurvR).toBe(segs.length - 1);
     });
 
     it('removes nothing when both zones would meet at the head', () => {
-        // Symmetric short tab, head at index 2. A 90° correction at BOTH splices
-        // clamps firstSurvL === lastSurvR === headIndex, leaving no segment
-        // between the bridges, so the disjoint guard returns the no-removal sentinel.
         const anchors: Point[] = [
             { x: 0.00, y: 0.000 },
             { x: 0.05, y: 0.010 },
-            { x: 0.10, y: 0.025 }, // head
+            { x: 0.10, y: 0.025 },
             { x: 0.15, y: 0.010 },
             { x: 0.20, y: 0.000 },
         ];
         const segs = segsFromAnchors(anchors);
-        const beforeTangent = perpendicular(0.05, 0.010);  // ⟂ left neck → θ = 90°
-        const afterTangent = perpendicular(-0.05, 0.010);  // ⟂ right neck → θ = 90°
+        const beforeTangent = perpendicular(0.05, 0.010);
+        const afterTangent = perpendicular(-0.05, 0.010);
         expect(computeSpliceZones(segs, beforeTangent, afterTangent))
             .toEqual({ firstSurvL: 1, lastSurvR: segs.length - 1 });
     });
 });
 
-// Fixed symmetric tab path in template space (x ~0.4..0.6, bump to y=-0.15);
-// deterministic, no PRNG.
 const FIXED_PATH: BezierPath = [
     { x: 0.40, y: 0 },
     { x: 0.44, y: 0 }, { x: 0.46, y: -0.15 }, { x: 0.50, y: -0.15 },

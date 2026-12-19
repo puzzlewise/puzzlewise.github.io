@@ -10,7 +10,6 @@ function edge(id: number, path: string, start: Point, end: Point, mate: [number,
     return { id, mateEdgeId: mate[0], matePieceId: mate[1], path, start, end };
 }
 
-/** Mate paths a v13 writer stored as-is: neither is the byte-exact reverse of its partner. */
 export function v13StaticBlob(): SerializedStaticState {
     return {
         version: 13,
@@ -52,13 +51,6 @@ export function v13Progress(): SerializedProgress {
     };
 }
 
-/**
- * 2×2 grid as a v13 writer left it: the vertical cuts' mates are 0.01 px
- * apart mid-cut, piece 0's path stops 0.5 px short of the center vertex,
- * pieces 1 and 3 hold that vertex 0.01 px lower than pieces 0 and 2, and
- * piece 0's unmated top edge stops short of the rim corner it shares with
- * its mated right edge, as the rim of a borderless puzzle did.
- */
 export function v13GridBlob(): SerializedStaticState {
     return {
         version: 13,
@@ -153,11 +145,6 @@ const UNROUNDED_GRID: Array<{ id: number; offset: Point; edges: Array<[number, P
     ] },
 ];
 
-/**
- * 2×2 grid as a writer before geometry quantization (2026-07-25) left it:
- * `imageOffset` and `start`/`end` unrounded, each path rounded to 2 decimals
- * in its own piece's frame.
- */
 export function v11UnroundedGridBlob(): SerializedStaticState {
     const local = (p: Point, offset: Point): Point => ({ x: p.x + offset.x, y: p.y + offset.y });
     return {
@@ -178,7 +165,6 @@ export function v11UnroundedGridBlob(): SerializedStaticState {
     };
 }
 
-/** One group, laid out the way merges on the unrounded geometry left it. */
 export function v11UnroundedGridProgress(): SerializedProgress {
     return {
         version: 14,

@@ -1,43 +1,17 @@
-/**
- * Border curves come first (top, right, bottom, left), followed by
- * horizontal internal cuts, followed by vertical internal cuts.
- */
-
 import type { Size } from '../../model/types.js';
 import { Curve } from './curve.js';
 import type { BaseCutGenerator } from './plugin-types.js';
 
-/**
- * Field names match the share-link's compact `bgc` convention (`ha` =
- * horizontalAmplitude, etc.), so no translation is needed at that boundary.
- */
 export interface SineCutConfig {
     cols: number;
     rows: number;
-    /** Horizontal cut amplitude, fraction of piece height (0–0.5). */
     ha: number;
-    /** Horizontal cut frequency in waves over the puzzle width. */
     hf: number;
-    /** Vertical cut amplitude, fraction of piece width (0–0.5). */
     va: number;
-    /** Vertical cut frequency in waves over the puzzle height. */
     vf: number;
-    /**
-     * NOT part of the share-link `bgc` shape — it rides as `cf.bl` and is
-     * injected into the base-cut config by the topology generator (generator.ts).
-     * When true, the grid is oversized by one piece per side for the strip pass.
-     * Defaults to false so a plain `bgc` config is unaffected.
-     */
     borderless?: boolean;
 }
 
-/**
- * The grid `expectedPieceCount` and `generate` must agree on (same cols/rows
- * fallbacks, same borderless oversizing), extracted so the two can't drift —
- * before this, changing one's defaults left the whole suite green (#512's
- * false-negative hole). Pure config reading (no PRNG, no geometry), so it
- * touches neither the share-link contract nor the pinned-geometry test.
- */
 function resolveGrid(config: unknown): { cols: number; rows: number } {
     const cfg = (config ?? {}) as Partial<SineCutConfig>;
     const extra = cfg.borderless === true ? 2 : 0;
@@ -54,12 +28,7 @@ export const sineCutGenerator: BaseCutGenerator = {
     },
 
     generate(frame: Size, random: () => number, config: unknown): Curve[] {
-        // Defaults for missing sub-fields so `baseCutConfig: {}` still produces
-        // the canonical sine grid rather than collapsing to flat cuts via NaN.
         const cfg = (config ?? {}) as Partial<SineCutConfig>;
-        // Borderless: oversize by one piece per side across the SAME frame; the
-        // framework then strips the outer ring (strip-border-ring.ts). Only when
-        // borderless, so the bordered PRNG/cut sequence is unchanged.
         const { cols, rows } = resolveGrid(config);
         const ha = cfg.ha ?? 0.15;
         const hf = cfg.hf ?? 1.5;
@@ -78,7 +47,6 @@ export const sineCutGenerator: BaseCutGenerator = {
             Curve.line({ x: 0, y: frame.height }, { x: 0, y: 0 }),
         ];
 
-        // Per-cut random phase offsets — preserve PRNG call ordering
         const rowPhases: number[] = [];
         for (let r = 0; r <= rows; r++) rowPhases.push(random() * Math.PI * 2);
         const colPhases: number[] = [];

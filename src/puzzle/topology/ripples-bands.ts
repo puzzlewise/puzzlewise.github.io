@@ -14,11 +14,6 @@ import {
 } from './ripples-geometry.js';
 import { DEFAULT_TAB_PLACEMENT, minTabEdgeLength } from './tab-generator-helpers.js';
 
-/**
- * An emitted ring arc. `chain` is shared by arcs that join end to end across
- * dividing lines. `reachesFrame`: at least one end is not joined to another
- * center's arc, so it lies on the frame.
- */
 export interface RingArc {
     center: number;
     k: number;
@@ -31,10 +26,6 @@ export interface OmittedArc { center: number; k: number; interval: Interval }
 
 export interface Rings { cells: Cell[]; arcs: RingArc[]; omitted: OmittedArc[] }
 
-/**
- * A ring that would cut off less than this share of a normal piece between
- * itself and the frame is left out; the area joins the band inside it.
- */
 export const CAP_MIN = 0.4;
 
 export function buildRings(
@@ -86,7 +77,6 @@ export function buildRings(
 
 export interface RipplesParams { w: number; s: number; seam: number }
 
-/** From ring k of `center` outward along `theta` to `endRadius`: ring k+1, or the frame. */
 export interface RadialCut { center: number; k: number; theta: number; endRadius: number; endsOnFrame: boolean }
 
 export function placeCuts(
@@ -117,11 +107,6 @@ export function placeCuts(
     return cuts;
 }
 
-/**
- * Faces of the planar graph the frame, the ring chains and the cuts form:
- * every chain closes one face, and a cut closes another unless it is the
- * first link between two parts that were not yet connected.
- */
 export function countPieces(rings: Rings, cuts: readonly RadialCut[]): number {
     const FRAME_SET = -1;
     const parent = new Map<number, number>([[FRAME_SET, FRAME_SET]]);
@@ -164,23 +149,15 @@ export function planRipples(
 
 const SAMPLE_STEP = 0.004;
 const JOIN_TOLERANCE_PX = 0.5;
-/** A cut ending on ring k+1 needs the ring this far inside the region, or it would meet it at a dividing line. */
 const RING_END_MARGIN_PX = ENDPOINT_ON_CURVE_TOLERANCE;
-/** In band widths: a cut to the frame is at least MIN long, and at most MAX where ring k+1 also exists there. */
 const FRAME_CUT_MIN = 0.35;
 const FRAME_CUT_MAX = 0.88;
-/** In piece lengths, along the ring: distance a cut keeps from ring kinks, frame crossings and the next band's cuts. */
 const CUT_CLEARANCE = 0.25;
-/** Px. Just over the shortest edge the tab generators give a knob. */
 const KNOB_EDGE_PX = minTabEdgeLength(DEFAULT_TAB_PLACEMENT) + 2;
-/** In piece lengths: pieces too short to hold KNOB_EDGE_PX within this share keep the plain clearance. */
 const KNOB_CLEARANCE_MAX = 0.4;
-/** In normal pieces: how far a cut may move from its even-area position to reach a clear spot. */
 const SNAP_REACH = 0.6;
-/** In normal pieces (area) or piece lengths (angle): cuts closer than this would leave a sliver. */
 const MIN_PIECE = 0.4;
 const CUT_JITTER = 0.2;
-/** A band split at a dividing line it only grazes gets this share of the seam piece's half on each side. */
 const SPLIT_RESERVE = 0.25;
 
 interface CutEnd { endRadius: number; endsOnFrame: boolean }
@@ -426,11 +403,6 @@ function snapToClear(
     return kept.map(position => samples[indices[position]].theta);
 }
 
-/**
- * Two cut ends closer than `gap` on the ring they share leave an edge too
- * short for a knob, so a cut landing that close to one of the neighboring
- * band's moves to exactly `gap` from it.
- */
 function clearOfBand(
     theta: number, neighbors: readonly number[], gap: number, allowed: (theta: number) => boolean,
 ): number | undefined {

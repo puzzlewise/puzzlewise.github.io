@@ -1,15 +1,3 @@
-/**
- * Player-triggered offline image stash: a batch of Unsplash photos downloaded
- * ahead of going offline, so new puzzles can still start on real photos.
- *
- * Blobs are cached under their real `images.unsplash.com` URLs and served by a
- * cache-first service-worker route (`src/pwa/sw.ts`), so saves, share links,
- * attribution, and image-source analytics treat a stashed photo exactly like a
- * network one. The metadata below keeps the previous generation alongside the
- * current one: pruning it on refresh would evict the image under a puzzle
- * created from the last stash, breaking its offline reload.
- */
-
 import { diagnostics } from '../diagnostics.js';
 import type { Orientation } from '../model/types.js';
 import { OFFLINE_STASH_CACHE } from './offline-stash-cache.js';
@@ -115,15 +103,6 @@ async function openStashCache(
     }
 }
 
-/**
- * The localStorage metadata and the Cache API blobs can diverge: a browser can
- * evict the cache (or a user clears "cached images") while the metadata record
- * survives. Serving such an entry would load the photo from a URL the
- * cache-first route can no longer satisfy — a broken puzzle offline, worse than
- * the bundled fallback the empty-stash path already gives. So confirm each
- * entry's blob is actually present before offering it, which also keeps the
- * `image-stash-fallback` `hit` flag honest.
- */
 export async function pickStashImage(
     orientation: Orientation,
     random: () => number = Math.random,
@@ -165,16 +144,6 @@ export interface DownloadOfflineImagesOptions {
     cacheStorage?: CacheStorage;
 }
 
-/**
- * Why the download settled the way it did. Every `saved: 0` path carries a
- * distinct reason so a production `offline-images-saved` spike is triageable:
- * `batch-threw` is the benign offline tap (the fetch threw); `batch-empty`
- * (proxy HTTP error, or a page with no usable photo) and `no-photos` (the batch
- * returned photos but every blob fetch failed) point at the proxy/CDN;
- * `cache-unavailable` and `write-failed` are a real client fault (the Cache
- * API or localStorage failing). `diagnostics.warn`, the only other signal,
- * never runs in production builds.
- */
 export type OfflineDownloadReason =
     | 'saved'
     | 'cache-unavailable'
@@ -188,12 +157,6 @@ export interface OfflineDownloadResult {
     reason: OfflineDownloadReason;
 }
 
-/**
- * Reports each saved photo as an Unsplash download here, at the moment the raw
- * file is actually fetched — the puzzle it later starts is created offline,
- * where the usual use-time report cannot reach Unsplash. `saved: 0` leaves the
- * stash as it was; `reason` says why.
- */
 export async function downloadOfflineImages(
     options: DownloadOfflineImagesOptions,
 ): Promise<OfflineDownloadResult> {
@@ -286,10 +249,6 @@ export async function downloadOfflineImages(
         localStorage.setItem(OFFLINE_STASH_KEY, JSON.stringify(record));
     } catch (error) {
         diagnostics.warn('Offline stash metadata write failed:', error);
-        // The blobs are cached but the record referencing them was not
-        // persisted, so prune against the record still on disk — not `record`,
-        // which would evict the previous generation the persisted metadata
-        // still points at — to drop just the now-orphaned blobs.
         await pruneCache(cache, loadRecord());
         return { saved: 0, reason: 'write-failed' };
     }
@@ -300,8 +259,6 @@ export async function downloadOfflineImages(
 }
 
 async function pruneCache(cache: Cache, record: StashRecord): Promise<void> {
-    // A prune failure runs after the stash is already saved, so it must not
-    // turn a successful download into a reported failure.
     try {
         const keep = new Set<string>();
         for (const entry of [...record.images, ...record.previous]) {

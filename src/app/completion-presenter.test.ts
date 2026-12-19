@@ -24,7 +24,6 @@ describe('createCompletionPresenter', () => {
     });
 
     it('clears rotation focus before showing, so rotate buttons fade out first', () => {
-        // Without this the buttons linger in front of the celebratory zoom.
         rotationFocus.setFocus(3);
         const presenter = createCompletionPresenter({ container, rotationFocus });
 
@@ -63,8 +62,6 @@ describe('createCompletionPresenter', () => {
         const onDismiss = vi.mocked(showCompletionOverlay).mock.calls[0][0].onDismiss!;
         onDismiss();
 
-        // Dismiss only clears the handle; the overlay already tore itself
-        // down, so calling hide here would be wrong (that's remove()'s job).
         expect(hide).not.toHaveBeenCalled();
 
         presenter.show(makeGameState());

@@ -2,7 +2,6 @@ import type { GridSize } from '../model/types.js';
 import { createIdPreferenceStore } from '../ui/preference-store.js';
 
 export interface PuzzleSizeOption {
-    /** Stable string id (the piece count as a string). */
     id: string;
     label: string;
     pieceCount: number;
@@ -10,10 +9,6 @@ export interface PuzzleSizeOption {
     rows: number;
 }
 
-/**
- * Storage is id-keyed; declaration order here isn't load-bearing. The
- * legacy-integer migration relies on `LEGACY_ORDER` below instead.
- */
 export const PUZZLE_SIZE_OPTIONS: readonly PuzzleSizeOption[] = [
     { id: '24',  label: '24 pieces',  pieceCount: 24,  cols: 6,  rows: 4 },
     { id: '48',  label: '48 pieces',  pieceCount: 48,  cols: 8,  rows: 6 },
@@ -25,7 +20,6 @@ export const DEFAULT_SIZE_ID = '48';
 
 export const SIZE_PREFERENCE_KEY = 'puzzle-size-preference';
 
-/** Pre-migration storage order for the legacy-integer migration — DO NOT reorder. */
 const LEGACY_ORDER = ['24', '48', '96', '192'] as const;
 
 const store = createIdPreferenceStore({

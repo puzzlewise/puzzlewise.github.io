@@ -47,8 +47,6 @@ describe('probeNearbyPieceId', () => {
     });
 
     it('prefers a piece on the nearer ring over one only on the farther ring', () => {
-        // The near ring is at radius 4 (0.5 × 8); the far ring at 8.
-        // Piece 1 sits just past 4px; piece 2 only past 6px. Nearer wins.
         const pieceIdAt = (p: { x: number; y: number }) => {
             const d = Math.hypot(p.x - 100, p.y - 100);
             if (d > 6) return 2;

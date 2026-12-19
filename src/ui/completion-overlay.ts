@@ -10,10 +10,6 @@ import { createCelebrationIcon } from './tool-icons.js';
 export interface CompletionOverlayOptions {
     container: HTMLElement;
     state: GameState;
-    /**
-     * Fires when the user dismisses, not when the caller invokes the returned
-     * `hide`.
-     */
     onDismiss?: () => void;
 }
 

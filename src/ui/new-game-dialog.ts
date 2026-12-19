@@ -1,8 +1,3 @@
-/**
- * Despite the legacy `.size-picker-*` CSS classes, this dialog owns the whole
- * New Game UI (cut-style, size, image picker, and per-style options).
- */
-
 import { PUZZLE_SIZE_OPTIONS } from '../game/puzzle-sizes.js';
 import { createCutStylePicker } from './cut-style-picker.js';
 import { DEFAULT_CUT_STYLE_ID, getVisibleCutStyleOptions, isDevDeploy } from '../game/cut-styles.js';
@@ -48,17 +43,13 @@ export interface WavyDialogConfig {
 export interface NewGameSelection {
     sizeId: string;
     cutStyleId: string;
-    /** Present only when the chosen cut style is composable. */
     composableConfig?: ComposableSliderConfig;
-    /** Present only when the chosen cut style is fractal. */
     fractalConfig?: FractalDialogConfig;
-    /** Present only when the chosen cut style is wavy. */
     wavyConfig?: WavyDialogConfig;
     rotationEnabled: boolean;
     imageChoice: NewGameImageChoice;
     imageCategory: string;
     vibrant: boolean;
-    /** Dev-only raw Unsplash query; when set, supersedes `imageCategory`'s query. */
     queryOverride?: string;
     altProxyUrl?: string;
 }
@@ -75,7 +66,6 @@ export interface NewGameDialogOptions {
     savedImageCategory?: string;
     savedVibrant?: boolean;
     savedAltProxyUrl?: string;
-    /** Absent when no image proxy is configured — the picker hides its grid. */
     fetchImageCandidates?: (
         imageCategory: string,
         vibrant: boolean,
@@ -83,14 +73,8 @@ export interface NewGameDialogOptions {
         trigger: CandidateTrigger,
         altProxyUrl: string | undefined,
     ) => Promise<CandidateFetchResult>;
-    /**
-     * Absent when no image proxy is configured or the Cache API is missing —
-     * the offline-download row is hidden.
-     */
     offlineImages?: OfflineImagesOptions;
-    /** Called when the player picks an image (photo tile, Surprise me, or Blank puzzle). */
     onSelect: (selection: NewGameSelection) => void;
-    /** Called when the dialog is dismissed without selecting. */
     onCancel?: (values: { imageCategory: string; vibrant: boolean }) => void;
     analytics?: NewGameDialogAnalytics;
 }
@@ -101,10 +85,6 @@ interface SizeSelectRow {
     updateLabels(): void;
 }
 
-/**
- * Both Fractal and Wavy render identically — only their test id differs —
- * so they share one builder.
- */
 interface BorderlessOptionsSection {
     element: HTMLElement;
     getValues(): { borderless: boolean };
@@ -138,9 +118,7 @@ interface ImageOptionsSection {
 }
 
 export interface OfflineImagesOptions {
-    /** Photos currently stashed for offline play. */
     count: () => number;
-    /** Resolves to the number of photos saved; 0 means the attempt failed. */
     download: (
         imageCategory: string,
         vibrant: boolean,
@@ -171,9 +149,6 @@ function buildSizeSelectRow(args: {
     select.value = args.selectedSizeId;
 
     function updateLabels(): void {
-        // Fractal and Triangles piece counts are approximate (~N): fractal scales
-        // an internal grid; triangles derive column count from the image aspect
-        // ratio, unknown until the photo is fetched.
         const cutStyleId = args.getCutStyleId();
         const isApproximate = cutStyleId === 'fractal' || cutStyleId === 'triangles';
         const optionEls = select.querySelectorAll('option');
@@ -305,8 +280,6 @@ function buildImageOptionsSection(args: {
     categoryRow.appendChild(categorySelect);
     section.appendChild(categoryRow);
 
-    // Dev-only escape hatch: a raw Unsplash query that supersedes Picture Type
-    // when non-empty, gated to dev-deploys like the Composable cut style.
     let queryOverrideInput: HTMLInputElement | undefined;
     if (isDevDeploy()) {
         const overrideRow = document.createElement('div');
@@ -343,7 +316,6 @@ function buildImageOptionsSection(args: {
         section.appendChild(altProxyRow);
     }
 
-    // Appends keywords to the Unsplash query to bias results toward saturated photos.
     const vibrantRow = document.createElement('div');
     vibrantRow.className = 'dialog-row';
     const vibrantLabel = document.createElement('label');
@@ -412,7 +384,6 @@ function buildComposableSlidersSection(args: {
     const ripplesControls = document.createElement('div');
     ripplesControls.dataset.testid = 'composable-ripples-controls';
 
-    // Created up front so the visibility helper can toggle it; appended below in DOM order.
     const borderlessWrap = document.createElement('div');
 
     const applyBaseCutVisibility = (baseCut: ComposableSliderConfig['baseCut']): void => {
@@ -554,8 +525,6 @@ function buildComposableSlidersSection(args: {
 
     section.appendChild(ripplesControls);
 
-    // Traced has no gate of its own — it inherits Composable's visibility via
-    // `getVisibleCutStyleOptions()`, so promoting Composable ships Traced too.
     const tabGeneratorRow = appendSegmentedRow<'classic' | 'traced' | 'none'>(
         section,
         'Tab style',
@@ -584,9 +553,6 @@ function buildComposableSlidersSection(args: {
             verticalAmplitude: parseFloat(sliderInputs.get('verticalAmplitude')!.value),
             verticalFrequency: parseFloat(sliderInputs.get('verticalFrequency')!.value),
             tabGenerator: tabGeneratorRow.getValue(),
-            // Raw checkbox state: composableGeneratorConfigForNewGame already forces
-            // borderless off for triangular. Coercing here too would clobber the
-            // player's sine choice on toggle-back.
             borderless: borderlessCheckbox?.checked ?? false,
             jitter: parseFloat(jitterInput.value),
             smooth: smoothCheckbox.checked,
@@ -605,7 +571,6 @@ interface SegmentedRow<T extends string> {
     getValue(): T;
 }
 
-/** Ensures rows sharing a label still get distinct ids. */
 let nextSegmentedRowSuffix = 0;
 
 function appendSegmentedRow<T extends string>(
@@ -726,7 +691,6 @@ function appendCheckboxRow(
     return checkbox;
 }
 
-/** Returns a cleanup function that removes the dialog from the DOM. */
 export function createNewGameDialog(options: NewGameDialogOptions): () => void {
     const { container, selectedSizeId, onSelect, onCancel } = options;
 
@@ -841,8 +805,6 @@ export function createNewGameDialog(options: NewGameDialogOptions): () => void {
     wavySection.setVisible(currentCutStyleId === 'wavy');
     composableSection.setVisible(currentCutStyleId === 'composable');
 
-    // Two groups so the short-and-wide layout can place them side by side; the
-    // start group holds only the image picker (picking one launches the game).
     const content = document.createElement('div');
     content.className = 'dialog-content';
     content.tabIndex = -1;

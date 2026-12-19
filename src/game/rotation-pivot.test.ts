@@ -7,8 +7,6 @@ const TOLERANCE_PX = 18;
 
 describe('pickManualRotationPivot', () => {
     it('picks the mated piece center regardless of angular error', () => {
-        // 45° is far outside every rotation tolerance, but the flush edge is
-        // within snap distance — distance is the only gate.
         const { state, movedGroup } = makeWideRowScenario(45);
 
         const pivot = pickManualRotationPivot(state, movedGroup, TOLERANCE_PX);
@@ -54,9 +52,6 @@ describe('pickManualRotationPivot', () => {
     });
 
     it('returns null when the picked piece center is poisoned by a non-finite path coordinate', () => {
-        // Equal rotations take measureEdgeAlignment's fast path, which never
-        // samples path bounds — the one route a corrupt coordinate survives the
-        // distance gate to pieceCenterLocal; unguarded, Infinity → NaN position.
         const { state, movedGroup } = makeWideRowScenario(0);
         getPiece(state, 1).edges[0].path = 'M 1e999 0 L 0 0';
 

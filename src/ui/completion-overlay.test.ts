@@ -33,8 +33,6 @@ describe('showCompletionOverlay', () => {
     beforeEach(() => {
         container = document.createElement('div');
         document.body.replaceChildren(container);
-        // Stub navigator.share so sharePuzzle doesn't hit jsdom's 'no share
-        // mechanism' error toast; lets us assert the side-effects we care about.
         vi.stubGlobal('navigator', {
             share: vi.fn().mockResolvedValue(undefined),
         });
@@ -126,7 +124,6 @@ describe('showCompletionOverlay', () => {
     it('tracks share-failed when the share flow has no working mechanism', async () => {
         const umamiTrack = vi.fn();
         window.umami = { track: umamiTrack };
-        // No native share, no clipboard => onError fires with 'No share mechanism available'.
         vi.stubGlobal('navigator', {});
 
         showCompletionOverlay({ container, state: makeState() });
@@ -143,8 +140,6 @@ describe('showCompletionOverlay', () => {
     it('sanitizes a URL-bearing error message before tracking share-failed', async () => {
         const umamiTrack = vi.fn();
         window.umami = { track: umamiTrack };
-        // Clipboard write rejects with a URL-bearing message; the call site must
-        // run it through sanitizeErrorReason before tracking.
         vi.stubGlobal('navigator', {
             clipboard: {
                 writeText: () =>
@@ -177,7 +172,6 @@ describe('showCompletionOverlay', () => {
         expect(arg.title).toBe('Puzzlewise');
         expect(arg.text).toMatch(/finished this puzzle/);
 
-        // Click on the share button must not bubble up and dismiss the overlay.
         expect(container.querySelector('.completion-overlay')).not.toBeNull();
     });
 });

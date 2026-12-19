@@ -4,11 +4,8 @@ export interface RipplesCutConfig {
     cols: number;
     rows: number;
     centers: number;
-    /** Distance between centers in band widths. Odd, so the midpoint falls inside a band and not on a ring. */
     spacing: number;
-    /** Piece length along a ring divided by the band width. */
     proportion: number;
-    /** Area of a piece spanning a dividing line, in normal pieces. */
     seam: number;
 }
 

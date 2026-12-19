@@ -60,7 +60,6 @@ function parseSegments(d: string): Segment[] {
             args.push(upper === 'A' && (k === 3 || k === 4) ? readFlag() : readNumber());
         }
         segments.push({ command, args });
-        // Implicit repeats after M/m are line-tos.
         if (command === 'M') command = 'L';
         else if (command === 'm') command = 'l';
     }
@@ -102,8 +101,6 @@ function cubicInterior(p0: Point, p1: Point, p2: Point, p3: Point, tolerance: nu
     return points;
 }
 
-// Evaluated in a canonical direction so a mate edge traversed in reverse produces bit-identical
-// vertices; fills of neighboring pieces stay watertight.
 function flattenCubic(out: Point[], p0: Point, p1: Point, p2: Point, p3: Point, tolerance: number): void {
     const reversed = samePoint(p0, p3) ? comesBefore(p2, p1) : comesBefore(p3, p0);
     const interior = reversed
@@ -124,7 +121,6 @@ function vectorAngle(ux: number, uy: number, vx: number, vy: number): number {
     return Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy);
 }
 
-// SVG 1.1 implementation notes F.6.5 (endpoint to center) and F.6.6 (radius scaling).
 function arcInterior(
     from: Point,
     rxIn: number,

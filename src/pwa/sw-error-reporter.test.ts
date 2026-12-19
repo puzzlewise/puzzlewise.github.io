@@ -78,7 +78,6 @@ describe('createSwErrorReporter', () => {
             ([report]) => report.reason === 'looping boom',
         );
         expect(reported).toHaveLength(5);
-        // Per-reason dedup emits no cap notice (that's the global cap's job).
         expect(post).toHaveBeenCalledTimes(5);
     });
 
@@ -89,7 +88,6 @@ describe('createSwErrorReporter', () => {
             reporter.report('sw-error', new Error(`distinct error ${i}`));
         }
 
-        // 50 genuine reports + a single cap notice.
         expect(post).toHaveBeenCalledTimes(51);
         expect(post.mock.calls.at(-1)![0]).toMatchObject({ name: 'RateLimited' });
     });

@@ -1,8 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-// A plain vi.spyOn won't catch `track` called through update-controller's own
-// import binding under Vite, so mock the module and keep the rest real.
-// `vi.hoisted` because the `vi.mock` factory is hoisted above top-level code.
 const { track } = vi.hoisted(() => ({ track: vi.fn() }));
 vi.mock('../analytics/index.js', async (importActual) => {
     const actual = await importActual<typeof import('../analytics/index.js')>();
@@ -236,7 +233,6 @@ describe('createUpdateController analytics', () => {
         });
         controller.setUpdateSW(vi.fn().mockRejectedValue(new Error('boom')));
         controller.reloadNow();
-        // Let the rejection microtask settle.
         await Promise.resolve();
         await Promise.resolve();
         expect(track).toHaveBeenCalledWith('pwa-update-apply-failed', { reason: 'boom' });
@@ -459,8 +455,6 @@ describe('setupUpdateChecks', () => {
         const checkFailures = track.mock.calls.filter(
             ([name]) => name === 'pwa-update-check-failed',
         );
-        // Five distinct reasons get through; the sixth is dropped as a
-        // cardinality guard.
         expect(checkFailures).toHaveLength(5);
         expect(checkFailures.map(([, data]) => data.reason)).not.toContain(
             'reason-f',

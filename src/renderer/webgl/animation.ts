@@ -102,14 +102,9 @@ interface Running {
 
 const VIEWPORT_KEY = 'viewport';
 
-/**
- * Each transition also settles on a timer, applying its final value: a hidden
- * tab runs no animation frames, and callers await these promises.
- */
 export class TransitionController {
     private readonly targets: TransitionTargets;
     private readonly running = new Map<string, Running>();
-    /** A rotation override outlives its spin until the caller's next model sync releases it. */
     private readonly overridden = new Set<number>();
 
     private readonly reducedMotion: () => boolean;
@@ -127,14 +122,12 @@ export class TransitionController {
         }));
     }
 
-    /** Cancels a running viewport tween; otherwise it would override a pinch or wheel until it ends. */
     setViewport(value: ViewportValue): void {
         this.cancel(VIEWPORT_KEY);
         this.targets.viewport(value);
     }
 
     animateGroupRotation(groupId: number, fromDeg: number, toDeg: number, pivot: Point, now: number): Promise<void> {
-        // Pinned now: the caller writes the group's final model transform right after this call.
         this.overridden.add(groupId);
         this.targets.rotation(groupId, fromDeg, pivot);
         return this.start(rotationKey(groupId), now, (p) => {
@@ -152,7 +145,6 @@ export class TransitionController {
         return settled;
     }
 
-    /** Group ids restart at 0 each game, so a surviving rotation would spin a group of the new one. */
     newGame(): void {
         for (const key of this.running.keys()) {
             if (key !== VIEWPORT_KEY) this.cancel(key);

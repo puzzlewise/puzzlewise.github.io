@@ -1,8 +1,3 @@
-/**
- * Curves are chains of cubic Bézier segments backed by bezier-js. See
- * issue #167 for the design discussion.
- */
-
 import type { Point } from '../../model/types.js';
 import { Bezier } from 'bezier-js';
 import { curveIntersects } from './bezier-js-port.js';
@@ -10,9 +5,7 @@ import { completeReduction } from './complete-reduction.js';
 
 export interface CurveIntersection {
     point: Point;
-    /** Parameter on the first curve (0–1 over the full curve). */
     tSelf: number;
-    /** Parameter on the second curve (0–1 over the full curve). */
     tOther: number;
     segSelf: number;
     tLocalSelf: number;
@@ -27,7 +20,6 @@ export interface BezierSegment {
     p3: Point;
 }
 
-/** Axis-aligned box in screen coordinates. */
 export interface BoundingBox {
     minX: number;
     minY: number;
@@ -63,11 +55,6 @@ export class Curve {
         return this._beziers;
     }
 
-    /**
-     * Cache the segment boxes: `intersect` is called O(n) times per curve
-     * by the DCEL builder, so recomputing would rebuild them ~n times.
-     * Safe because segments are immutable (`readonly`).
-     */
     private get segmentBoxes(): BBox[] {
         if (!this._segmentBoxes) {
             this._segmentBoxes = this.segments.map(segmentBBox);
@@ -75,21 +62,7 @@ export class Curve {
         return this._segmentBoxes;
     }
 
-    /**
-     * Segment `index` reduced to sub-curves covering its whole length, for
-     * `curveIntersects`. See {@link completeReduction} for why
-     * bezier-js's `reduce()` isn't enough.
-     *
-     * Cached per segment (the bbox pre-filter means only a few segments per
-     * curve get reduced), reused across the DCEL builder's repeated
-     * `intersect` calls. Like `beziers`/`segmentBoxes`, rests on segments
-     * never being mutated after construction — `readonly` is only a
-     * convention (points stay mutable), so editing segments in place would
-     * silently stale all three caches.
-     */
     private reducedSegment(index: number): Bezier[] {
-        // `[]` not `new Array(n)` (banned by `unicorn/no-new-array`): only
-        // ever indexed, never measured, so length is immaterial.
         this._reducedSegments ??= [];
         return (this._reducedSegments[index] ??= completeReduction(this.beziers[index]));
     }
@@ -103,7 +76,6 @@ export class Curve {
         }]);
     }
 
-    /** Format: [p0, cp1, cp2, p1, cp1, cp2, p2, ...] (same as BezierPath in tab-shapes.ts). */
     static fromBezierPath(points: Point[]): Curve {
         if (points.length < 4 || (points.length - 1) % 3 !== 0) {
             throw new Error(
@@ -122,12 +94,8 @@ export class Curve {
         return new Curve(segments);
     }
 
-    /**
-     * Circle as four cubic Béziers (kappa = 4*(sqrt(2)-1)/3). Starts at the
-     * rightmost point (center + (radius, 0)), goes CCW.
-     */
     static circle(center: Point, radius: number): Curve {
-        const k = 0.5522847498307933;  // 4*(sqrt(2)-1)/3
+        const k = 0.5522847498307933;
         const r = radius, kr = k * r;
         const cx = center.x, cy = center.y;
         const right  = { x: cx + r,  y: cy };
@@ -152,17 +120,11 @@ export class Curve {
         return this.segments[this.segments.length - 1].p3;
     }
 
-    /**
-     * t ∈ [0, 1], distributed uniformly across segments (not arc-length).
-     */
     pointAt(t: number): Point {
         const { segment, localT } = this.resolveT(t);
         return evalCubic(segment, localT);
     }
 
-    /**
-     * Unit tangent vector at parameter t.
-     */
     tangentAt(t: number): Point {
         const { segment, localT } = this.resolveT(t);
         const d = evalCubicDerivative(segment, localT);
@@ -173,9 +135,6 @@ export class Curve {
         return { x: d.x / len, y: d.y / len };
     }
 
-    /**
-     * Split the curve at parameter t → [before, after].
-     */
     splitAt(t: number): [Curve, Curve] {
         const clamped = Math.max(0, Math.min(1, t));
         if (clamped <= 1e-10) {
@@ -201,9 +160,6 @@ export class Curve {
         return [new Curve(beforeSegments), new Curve(afterSegments)];
     }
 
-    /**
-     * No global t conversion — uses the exact segment and parameter.
-     */
     splitAtSegmentLocal(segmentIndex: number, localT: number): [Curve, Curve] {
         if (localT <= 1e-10) {
             if (segmentIndex === 0) {
@@ -231,17 +187,10 @@ export class Curve {
         ];
     }
 
-    /**
-     * Arc length computed via bezier-js (Legendre-Gauss quadrature).
-     */
     arcLength(): number {
         return this.beziers.reduce((sum, b) => sum + b.length(), 0);
     }
 
-    /**
-     * Convert an arc-length fraction s ∈ [0, 1] to uniform parameter t.
-     * Returns global uniform t = (segIndex + localT) / N.
-     */
     arcLengthToT(s: number): number {
         const clamped = Math.max(0, Math.min(1, s));
         if (clamped <= 1e-10) return 0;
@@ -258,7 +207,6 @@ export class Curve {
             if (accumulated + segLen >= targetLen - 1e-6) {
                 const remaining = targetLen - accumulated;
 
-                // Bisect for localT — bezier-js arc length is nonlinear in t.
                 let lo = 0, hi = 1;
                 for (let iter = 0; iter < 20; iter++) {
                     const mid = (lo + hi) / 2;
@@ -300,8 +248,6 @@ export class Curve {
         const selfN = this.segments.length;
         const otherN = other.segments.length;
 
-        // Per-segment bbox pre-filter to skip non-overlapping pairs;
-        // cached per curve (see `segmentBoxes`).
         const selfBoxes = this.segmentBoxes;
         const otherBoxes = other.segmentBoxes;
 
@@ -339,10 +285,6 @@ export class Curve {
                         return { tA, tB, point: pt };
                     }).filter(p => p.tB >= -0.001 && p.tB <= 1.001);
                 } else {
-                    // Curve-curve: pair reduced sub-curves like `intersects()`,
-                    // but from a reduction repaired to cover both segments so a
-                    // crossing in a range `reduce()` dropped stays reachable
-                    // (#498). `curveIntersects` only ever yields `"tA/tB"` pairs.
                     const rawPairs = curveIntersects(
                         this.reducedSegment(i),
                         other.reducedSegment(j),
@@ -389,17 +331,8 @@ export class Curve {
         return points;
     }
 
-    /**
-     * Axis-aligned box from the control points — a conservative superset of
-     * the drawn curve (a cubic lies within its control hull), so
-     * non-overlapping boxes guarantee no intersection: safe to skip the
-     * expensive intersect. On an empty curve (constructor forbids) it would
-     * return inverted Infinity bounds.
-     */
     boundingBox(): BoundingBox {
         let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-        // One closure per call (not a per-segment [p0,cp1,cp2,p3] literal)
-        // keeps this allocation-free across segments on the hot path.
         const include = (p: Point): void => {
             if (p.x < minX) minX = p.x;
             if (p.y < minY) minY = p.y;

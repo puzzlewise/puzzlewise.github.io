@@ -1,20 +1,12 @@
-/**
- * Maps world coordinates (where pieces live) to screen coordinates:
- *   Screen = World × scale + offset
- *   World  = (Screen - offset) / scale
- */
-
 import type { Point } from '../model/types.js';
 
 export const MIN_SCALE = 0.05;
 export const MAX_SCALE = 5.0;
 
-/** Scroll-wheel zoom step (multiplier per tick). */
 export const WHEEL_ZOOM_FACTOR = 1.1;
 
 export interface ViewportState {
     scale: number;
-    /** Translation offset in screen pixels. */
     offset: Point;
 }
 
@@ -68,7 +60,6 @@ export class ViewportTransform {
         };
     }
 
-    /** The focus point stays fixed on screen while the scale changes. */
     zoom(factor: number, focusScreen: Point): void {
         const newScale = clampScale(this.state.scale * factor);
         const actualFactor = newScale / this.state.scale;

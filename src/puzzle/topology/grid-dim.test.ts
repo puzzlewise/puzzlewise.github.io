@@ -11,7 +11,7 @@ describe('clampGridDim', () => {
     it('caps anything above the ceiling at MAX_GRID_DIM', () => {
         expect(clampGridDim(MAX_GRID_DIM + 1)).toBe(MAX_GRID_DIM);
         expect(clampGridDim(1e9)).toBe(MAX_GRID_DIM);
-        expect(clampGridDim(Infinity)).toBe(1); // non-finite → 1, not the cap
+        expect(clampGridDim(Infinity)).toBe(1);
     });
 
     it('raises sub-1 and non-finite values to 1', () => {
@@ -27,8 +27,6 @@ describe('clampGridDim', () => {
     });
 
     it('keeps the ceiling generously above the UI grid cap (16×12)', () => {
-        // Guards against lowering MAX_GRID_DIM into the range of a real puzzle,
-        // which would silently re-clamp legitimate geometry.
         expect(MAX_GRID_DIM).toBeGreaterThanOrEqual(16);
     });
 });

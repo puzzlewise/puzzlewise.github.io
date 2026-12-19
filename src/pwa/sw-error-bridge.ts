@@ -1,10 +1,3 @@
-/**
- * Page-realm half of the service-worker error backstop (#430): the worker
- * can't call `track()` (Umami only lives in the page). The worker already
- * sanitized and rate-limited, so this side only validates the message shape
- * (an untrusted `postMessage` payload) and forwards.
- */
-
 import { track } from '../analytics/index.js';
 import { diagnostics } from '../diagnostics.js';
 import {
@@ -40,7 +33,6 @@ export interface SwErrorReportingDeps {
     serviceWorker?: SwMessageTarget;
 }
 
-/** Call once at boot. */
 export function initSwErrorReporting(deps: SwErrorReportingDeps = {}): () => void {
     const target =
         deps.serviceWorker ??
@@ -52,9 +44,6 @@ export function initSwErrorReporting(deps: SwErrorReportingDeps = {}): () => voi
     const trackFn = deps.track ?? track;
     const handler = (event: MessageEvent): void => {
         if (!isSwErrorReport(event.data)) {
-            // A claimed type + failed shape check means a worker↔bridge
-            // protocol desync — surface it in dev/test. The discriminator gate
-            // keeps unrelated serviceWorker messages silent. No-op in prod.
             if (claimsToBeSwErrorReport(event.data)) {
                 diagnostics.warn('Dropped malformed sw-error report:', event.data);
             }

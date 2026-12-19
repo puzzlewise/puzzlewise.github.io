@@ -49,7 +49,6 @@ export function buildDebugSection(args: {
         }),
     );
 
-    // Kept inside Debug so all debug tools stay together.
     const { onSolve } = args;
     if (onSolve) {
         const solveBtn = document.createElement('button');

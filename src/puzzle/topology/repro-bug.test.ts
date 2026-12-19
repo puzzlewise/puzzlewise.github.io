@@ -1,22 +1,8 @@
-/**
- * Regression tests for the "fused piece" bug — a puzzle with fewer than
- * cols × rows pieces because a missed cut crossing let buildDCEL merge faces.
- *
- * Two distinct root causes produced the same symptom: the first two seeds — a
- * pre-DCEL tab-merge floating-point drift, fixed by the topology refactor; and
- * the third (#498) — bezier-js `reduce()` dropping a post-extremum sliver, fixed
- * in curve.ts. Each also asserts `pieceCountMismatch` is undefined, so a
- * regression proves the detector catches it (detector firing itself is covered
- * in generator.test.ts).
- */
-
 import { describe, it, expect } from 'vitest';
 import { generateComposablePuzzle } from '../composable-generator.js';
 import { preloadTracedTabGenerator } from './traced-tab-loader.js';
 
 describe('composable: fused-piece regression', () => {
-    // 16×12 sine + classic-tab is ~3.5s locally but can exceed vitest's 5s
-    // default on slower CI runners, so give these a generous timeout.
     const TIMEOUT_MS = 15000;
 
     it('seed=124741785 (low amp / high freq) produces 192 pieces at 1080x720', () => {
@@ -47,22 +33,6 @@ describe('composable: fused-piece regression', () => {
         expect(pieceCountMismatch).toBeUndefined();
     }, TIMEOUT_MS);
 
-    // #498, distinct root cause from the two above and the first reachable from
-    // a *shipping* config: these are the exact parameters Classic builds for a
-    // 12×16 grid, so this seed is what a player gets. Image size is part of the
-    // trigger (the same seed is correct at 720×1080, 1080×1620, 1080×720).
-    //
-    // Mirrors `classicStrategy.generatePieces` in src/game/cut-style-strategies.ts,
-    // hand-copied because src/puzzle can't import src/game; a retune there turns
-    // cut-style-strategies.classic-traced.test.ts red as the cue to update this.
-    //
-    // Traced tabs resolve through the real `preloadTracedTabGenerator` lazy path,
-    // so this covers the `tracedTabGeneratorStub` forwarding the app depends on;
-    // a direct `registerTabGenerator(tracedTabGenerator)` would bypass it.
-    //
-    // `traceSetVersion` is pinned to 1, not CURRENT_TRACE_SET_VERSION: the trigger
-    // is specific to trace set 1's geometry, and a version bump that dissolved it
-    // would leave this passing for the wrong reason instead of failing.
     it('seed=1534700170 produces 192 Classic pieces at 1080x1440', async () => {
         await preloadTracedTabGenerator();
 

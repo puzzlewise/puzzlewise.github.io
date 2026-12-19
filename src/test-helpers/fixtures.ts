@@ -1,8 +1,3 @@
-/**
- * Canonical builders, replacing per-file copies that drifted (an inconsistent
- * fixture could paper over a real bug). Accept overrides to tune the shape.
- */
-
 import type { Edge, GameState, Piece, PieceBounds, PieceGroup, Point } from '../model/types.js';
 import {
     buildGroupIndexes,
@@ -14,7 +9,6 @@ import {
 import { computePieceBounds } from '../model/derive.js';
 import { ROTATION_COMPLETE_AT_FRACTION } from '../game/snap-proximity-rotation.js';
 
-/** Re-exported for tests that need the `piecesById` index without `makeGameState`. */
 export { buildPiecesById };
 
 export interface MakePieceOpts {
@@ -30,8 +24,6 @@ export function makePiece(opts: MakePieceOpts = {}): Piece {
         id: opts.id ?? 0,
         edges,
         imageOffset: opts.imageOffset ?? { x: 0, y: 0 },
-        // Infinite for the default empty-edge piece (matches the old on-demand
-        // walk); tests reading bounds pass real edges or an override.
         bounds: opts.bounds ?? computePieceBounds({ edges }),
     };
 }
@@ -40,20 +32,12 @@ export interface MakeRectPieceOpts {
     id?: number;
     width?: number;
     height?: number;
-    /** Column in the source-image grid; used to derive imageOffset. */
     col?: number;
-    /** Row in the source-image grid; used to derive imageOffset. */
     row?: number;
     imageOffset?: Point;
     bounds?: PieceBounds;
 }
 
-/**
- * A 4-edge rectangular Piece spanning (0,0)–(width, height), all border edges.
- * Edge ids are deterministic (id*4 .. id*4+3) so they don't collide between
- * pieces. imageOffset defaults to (-col*width, -row*height) — the piece tiled
- * at (col, row) behind one source image; `col` defaults to `id`.
- */
 export function makeRectPiece(opts: MakeRectPieceOpts = {}): Piece {
     const id = opts.id ?? 0;
     const width = opts.width ?? 100;
@@ -100,8 +84,6 @@ export function makeRectPiece(opts: MakeRectPieceOpts = {}): Piece {
     return {
         id,
         edges,
-        // `|| 0` normalizes `-0` to `0` so values survive JSON round-trips in
-        // serialization tests.
         imageOffset: opts.imageOffset ?? {
             x: -col * width || 0,
             y: -row * height || 0,
@@ -110,10 +92,6 @@ export function makeRectPiece(opts: MakeRectPieceOpts = {}): Piece {
     };
 }
 
-/**
- * A border piece whose closed `outline` arrives split into `edgeCount`
- * multi-segment `L` edges, as generated pieces do. Edge ids are id*100000 + k.
- */
 export function makeOutlinePiece(id: number, outline: readonly Point[], edgeCount = 4): Piece {
     const per = Math.ceil(outline.length / edgeCount);
     const edges: Edge[] = [];
@@ -140,7 +118,6 @@ export function makeOutlinePiece(id: number, outline: readonly Point[], edgeCoun
     };
 }
 
-/** `teeth` teeth 1 wide and `height` tall on a 2-tall base: 4·teeth + 2 points. */
 export function combOutline(teeth: number, height = 20): Point[] {
     const points: Point[] = [];
     for (let i = 0; i < teeth; i++) {
@@ -150,11 +127,6 @@ export function combOutline(teeth: number, height = 20): Point[] {
     return points;
 }
 
-/**
- * The `piecesById` / `groupsById` / `pieceToGroup` indexes are derived from the
- * final pieces/groups (overrides included). Override them explicitly only to
- * exercise an inconsistent state.
- */
 export function makeGameState(overrides: Partial<GameState> = {}): GameState {
     const pieces = overrides.pieces ?? [];
     const groups = overrides.groups ?? [];
@@ -174,12 +146,6 @@ export function makeGameState(overrides: Partial<GameState> = {}): GameState {
     return { ...base, ...overrides };
 }
 
-/**
- * Two 100×100 pieces mated along a vertical edge, for snap/merge tests. Piece
- * 0's right edge (id 0) mates piece 1's left edge (id 1); all others are
- * borders. Un-rotated with offsets at (0,0), the aligned placement puts piece
- * 1's group origin exactly 100px right of piece 0's.
- */
 export function makeMatedPiecePair(): { piece0: Piece; piece1: Piece } {
     const edge = (
         id: number, start: Point, end: Point,
@@ -202,12 +168,6 @@ export function makeMatedPiecePair(): { piece0: Piece; piece1: Piece } {
     return { piece0, piece1 };
 }
 
-/**
- * Single-piece group placed so the bbox center sits at `center` under
- * `rotation`. Assumes a 100×100 piece (local center (50, 50)). Placing by
- * center matters for rotation tests: `rotateGroup` keeps the bbox center fixed
- * in world space, so snap-distance reasoning pins that point, not `position`.
- */
 export function makeCenteredGroup(
     id: number,
     pieceId: number,
@@ -223,14 +183,6 @@ export function makeCenteredGroup(
     };
 }
 
-/**
- * The issue-#530 scenario: a stationary single-piece target (piece 0, group
- * 10, at origin) and a five-piece 500×100 moved row (pieces 1–5, group 11)
- * rotated `rotationDeg`, placed so piece 1's center sits at its aligned world
- * position (150, 50). Piece 1 is the row's only mated piece, 200px from the
- * row's bbox center, so at 8° a group-center-pivot snap sweeps its edge ≈27.9px
- * (2·200·sin 4°) — past MERGE_TOLERANCE_PX — while a piece-center pivot ≈0.
- */
 export function makeWideRowScenario(rotationDeg: number): {
     state: GameState;
     movedGroup: PieceGroup;
@@ -271,11 +223,6 @@ export function makeWideRowScenario(rotationDeg: number): {
     return { state, movedGroup, targetGroup, piece0, piece1 };
 }
 
-/**
- * A game state that round-trips through persistence. `recombine` rejects an
- * empty `pieces` array (makeGameState()'s bare default), so a saved-and-read
- * fixture needs at least one real piece and a group holding it.
- */
 export function makeSavedGameState(): GameState {
     const pieces = [makeRectPiece({ id: 0 })];
     const groups: PieceGroup[] = [
@@ -284,18 +231,6 @@ export function makeSavedGameState(): GameState {
     return makeGameState({ pieces, groups, imageUrl: 'test-image.jpg' });
 }
 
-/**
- * The wide row with a second mate at the far end: piece 1 (center (50, 50))
- * mates group 10, piece 5 (center (450, 50)) mates group 12. At 8° both
- * candidates qualify at ramp fractions 0.25 and 0.5, anchored to
- * `ROTATION_COMPLETE_AT_FRACTION` so the caps survive a retune. Each target
- * starts flush and is shifted along x by its candidate distance; a +x shift of
- * the row trades the two distances.
- *
- * `closest` picks which piece carries the closer candidate. Run both
- * arrangements: `getBorderEdges` always visits piece 1 before piece 5, so only
- * running both separates closest-wins from iteration-order accidents.
- */
 export function makeTwoMatedEndsRow(closest: 1 | 5): { state: GameState } {
     const { state: base, movedGroup, targetGroup } = makeWideRowScenario(8);
     const piece5 = getPiece(base, 5);

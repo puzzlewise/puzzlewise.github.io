@@ -50,7 +50,6 @@ describe('createMarqueeToolButton', () => {
 
         button.click();
         expect(selectionManager.marqueeActive).toBe(false);
-        // Disabling the marquee leaves multi-select on.
         expect(selectionManager.toolActive).toBe(true);
     });
 
@@ -81,7 +80,6 @@ describe('createMarqueeToolButton', () => {
         const button = container.querySelector('button')!;
 
         pressShift();
-        // Lit, but the real toggle is still off (aria-pressed stays false).
         expect(button.classList.contains('marquee-tool-button--active')).toBe(true);
         expect(button.getAttribute('aria-pressed')).toBe('false');
 
@@ -99,7 +97,6 @@ describe('createMarqueeToolButton', () => {
         expect(button.getAttribute('aria-pressed')).toBe('true');
 
         releaseShift();
-        // Still lit — the toggle is on, independent of Shift.
         expect(button.classList.contains('marquee-tool-button--active')).toBe(true);
         expect(button.getAttribute('aria-pressed')).toBe('true');
     });

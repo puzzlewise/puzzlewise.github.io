@@ -2,10 +2,6 @@ import { describe, it, expect } from 'vitest';
 import type { SharePayload } from '../sharing/index.js';
 import { shareInitOptions } from './share-payload-to-init.js';
 
-/**
- * Minimal decoded payload: the required fields `{ v, i, is, g, c, s, r }` with
- * no optional blocks. Callers override what each test cares about.
- */
 function payload(overrides: Partial<SharePayload> = {}): SharePayload {
     return {
         v: 1,
@@ -44,10 +40,6 @@ describe('shareInitOptions', () => {
     });
 
     it('reconstructs the classicConfig the payload carries', () => {
-        // classicConfig's presence discriminates the sine-based Classic
-        // generator from the legacy straight-grid one, so its populated mapping
-        // needs its own assertion. tv: 4 is distinct from every other fixture's
-        // tv so a cross-wired mapping can't pass.
         const options = shareInitOptions(payload({ c: 'classic', clf: { tv: 4 } }));
         expect(options.classicConfig).toEqual({ traceSetVersion: 4 });
     });

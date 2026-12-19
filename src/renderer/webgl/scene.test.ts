@@ -265,7 +265,6 @@ describe('Scene', () => {
         scene.setRotationOverride(10, 90, { x: 10, y: 0 });
         const imageOffset = state.pieces[0].imageOffset;
         let t = scene.pieceTransforms();
-        // Pivot world (110,100) stays fixed; local origin swings to (110,90).
         expect(t[1]).toBeCloseTo(1, 5);
         expectPointClose(worldOfLocal(t, 0, imageOffset, { x: 0, y: 0 }), { x: 110, y: 90 });
         expectPointClose(worldOfLocal(t, 0, imageOffset, { x: 10, y: 0 }), { x: 110, y: 100 });

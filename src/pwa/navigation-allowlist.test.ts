@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { appNavigationAllowlist } from './navigation-allowlist.js';
 
-// Workbox's NavigationRoute tests its allowlist against `pathname + search`.
 describe('appNavigationAllowlist', () => {
     describe('production at /', () => {
         const allowlist = appNavigationAllowlist('/');

@@ -1,9 +1,3 @@
-/**
- * Test-only: shared by the proxy's tests and the client's photo-id agreement
- * test, so a sample added for a new Unsplash format reaches both checks. Must
- * import nothing (the Worker island tests pin that).
- */
-
 export const DOWNLOAD_LOCATION =
     'https://api.unsplash.com/photos/mEZ3PoFGs_k/download?ixid=abc123';
 

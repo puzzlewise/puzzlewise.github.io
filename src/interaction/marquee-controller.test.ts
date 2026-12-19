@@ -79,8 +79,8 @@ describe('MarqueeController', () => {
         const committed = vi.fn();
         const c = makeController({
             rects: [
-                { id: 1, rect: { left: 5, top: 5, right: 15, bottom: 15 } },   // overlaps
-                { id: 2, rect: { left: 500, top: 500, right: 510, bottom: 510 } }, // far away
+                { id: 1, rect: { left: 5, top: 5, right: 15, bottom: 15 } },
+                { id: 2, rect: { left: 500, top: 500, right: 510, bottom: 510 } },
             ],
             selection, committed, container,
         });
@@ -98,8 +98,8 @@ describe('MarqueeController', () => {
         const c = makeController({
             contain: true,
             rects: [
-                { id: 1, rect: { left: 5, top: 5, right: 15, bottom: 15 } },   // inside
-                { id: 2, rect: { left: 15, top: 15, right: 25, bottom: 25 } }, // pokes out
+                { id: 1, rect: { left: 5, top: 5, right: 15, bottom: 15 } },
+                { id: 2, rect: { left: 15, top: 15, right: 25, bottom: 25 } },
             ],
             selection, committed: vi.fn(), container,
         });

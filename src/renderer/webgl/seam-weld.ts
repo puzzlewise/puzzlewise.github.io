@@ -1,13 +1,10 @@
 import type { Piece } from '../../model/types.js';
 import type { PieceMesh } from './piece-mesh.js';
 
-/** World units: one 0.01 path quantum plus slack, by which stored mate geometry can disagree. */
 export const SEAM_WELD_TOLERANCE = 0.015;
 
 const CELL = 0.25;
-/** Cells per half-axis: ±16384 world units, past share links' 8192-unit image cap. */
 const CELL_RANGE = 2 ** 16;
-/** Real puzzles walk at most about 25 entries; the cap keeps crafted geometry that crowds one cell linear. */
 const MAX_CHAIN_WALK = 128;
 const TOLERANCE_SQUARED = SEAM_WELD_TOLERANCE * SEAM_WELD_TOLERANCE;
 
@@ -15,12 +12,6 @@ const cellOf = (v: number): number => Math.floor(v / CELL);
 const cellKey = (cx: number, cy: number): number => (cx + CELL_RANGE) * 2 * CELL_RANGE + cy + CELL_RANGE;
 const inGrid = (v: number): boolean => Math.abs(v) < (CELL_RANGE - 1) * CELL;
 
-/**
- * Image-frame fill positions per piece, with each vertex snapped to the float32 value another piece
- * already gave the same point: GPU rasterization is only watertight across a seam when both sides
- * send bit-identical vertices (#771). Pieces tile the image frame, so only seam points can lie
- * within the tolerance of another piece's vertex. Pieces without fill vertices are absent.
- */
 export function weldSeams(pieces: readonly Piece[], meshes: readonly PieceMesh[]): Map<number, Float32Array> {
     const piecesById = new Map(pieces.map((piece) => [piece.id, piece]));
     const ordered = meshes.filter((mesh) => mesh.fillVertices.length > 0).sort((a, b) => a.pieceId - b.pieceId);
@@ -81,8 +72,6 @@ export function weldSeams(pieces: readonly Piece[], meshes: readonly PieceMesh[]
                 positions[i] = x;
                 positions[i + 1] = y;
             }
-            // Registered even when snapped: points closer than the tolerance exist, and the mate
-            // must find this vertex's own point, not a neighbor that resolved differently.
             xs[count] = x;
             ys[count] = y;
             owners[count] = mesh.pieceId;

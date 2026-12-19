@@ -20,11 +20,6 @@ function fakeStorage(): Storage {
     };
 }
 
-/**
- * Storage whose writes throw (private mode / quota). Built member by member,
- * not by spreading `fakeStorage()`: a spread copies `length`'s getter value
- * once, so the copy would report a frozen size.
- */
 function throwingStorage(): Storage {
     const base = fakeStorage();
     return {
@@ -65,8 +60,6 @@ describe('share-link rescue guard', () => {
     });
 
     it('returns false from recordRescueAttempt when storage throws (loop-proofing)', () => {
-        // If the guard cannot be persisted, the caller must NOT rescue:
-        // an unpersisted guard would let a still-invalid link reload forever.
         expect(recordRescueAttempt('abc', throwingStorage())).toBe(false);
     });
 
@@ -126,7 +119,6 @@ describe('attemptShareLinkRescue', () => {
             getRegistration: () => Promise.resolve(registration({ installing: {} })),
         });
         const outcome = attemptShareLinkRescue(h.deps);
-        // Let getRegistration + update() settle, then simulate onNeedRefresh.
         await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
         h.fireReady();
         await expect(outcome).resolves.toBe('updated');
@@ -174,7 +166,7 @@ describe('attemptShareLinkRescue', () => {
     });
 
     it('resolves unavailable when the deadline fires first', async () => {
-        const h = makeDeps(); // getRegistration never resolves
+        const h = makeDeps();
         const outcome = attemptShareLinkRescue(h.deps);
         h.fireDeadline();
         await expect(outcome).resolves.toBe('unavailable');

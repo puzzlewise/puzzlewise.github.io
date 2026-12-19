@@ -1,34 +1,15 @@
-/**
- * Tolerance is a fraction of the reference piece width (imageWidth / cols), so
- * it feels consistent across puzzle size and resolution. Each preset has a
- * stable string `id` in localStorage; legacy integer indices (0=strict,
- * 1=forgiving, 2=normal) still load via createIdPreferenceStore's legacy-order.
- */
-
 import type { CutStyle } from '../game/cut-styles.js';
 
 
 import { createIdPreferenceStore } from './preference-store.js';
 
-/**
- * A known cut style, or any other string. The `& {}` stops `CutStyle | string`
- * from collapsing to `string`, preserving autocomplete on the known styles while
- * still accepting the bare `string`. Deleting the `CutStyle |` half looks free
- * but drops the only place naming the intended domain.
- */
 export type CutStyleOrOther = CutStyle | (string & {});
 
 export interface MergeTolerancePreset {
     id: string;
     label: string;
     description: string;
-    /** Tolerance as a fraction of the reference piece width. */
     fraction: number;
-    /**
-     * Max angular misalignment (degrees) at which two free-rotation groups can
-     * still merge. In quarter-turn mode rotations are always equal, so it's a
-     * no-op there.
-     */
     rotationDegrees: number;
     displayOrder: number;
 }
@@ -62,10 +43,6 @@ export const MERGE_TOLERANCE_PRESETS: readonly MergeTolerancePreset[] = [
 
 export const DEFAULT_TOLERANCE_ID = 'normal';
 
-/**
- * Pre-migration storage order — DO NOT reorder. The loader maps legacy integer
- * indices to ids by position.
- */
 const LEGACY_ORDER = ['strict', 'forgiving', 'normal'] as const;
 
 export function getSortedPresets(): readonly MergeTolerancePreset[] {
@@ -89,11 +66,6 @@ export const saveTolerancePreference = store.save;
 
 export const loadTolerancePreference = store.load;
 
-/**
- * Per-style multipliers on the preset snap fraction. Empty by design —
- * unlisted styles use the 1.0 fallback; add an entry only when a style needs a
- * different value to feel the same.
- */
 const STYLE_SNAP_MULTIPLIERS: Record<string, number> = {};
 
 export function getStyleSnapMultiplier(style: CutStyleOrOther): number {
@@ -107,7 +79,6 @@ export function getReferencePieceWidth(
     return imageWidth / cols;
 }
 
-/** Result is in pixels. */
 export function getActiveTolerance(
     imageWidth: number,
     cols: number,
@@ -119,7 +90,6 @@ export function getActiveTolerance(
     return preset.fraction * pieceWidth * styleMultiplier;
 }
 
-/** Result is in degrees. */
 export function getActiveRotationTolerance(): number {
     return getTolerancePreset(loadTolerancePreference()).rotationDegrees;
 }

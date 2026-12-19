@@ -28,7 +28,6 @@ function makeCandidate(n: number): CandidateImage {
     };
 }
 
-/** Flush pending microtasks so a resolved fetch promise applies. */
 async function flush(): Promise<void> {
     await Promise.resolve();
     await Promise.resolve();
@@ -165,7 +164,6 @@ describe('createImagePicker', () => {
         container.appendChild(picker.element);
         await flush();
 
-        // Hidden-slot logic lives on the cell wrapper, not the tile button.
         const cells = container.querySelectorAll<HTMLElement>('.image-picker-cell');
         expect(cells[1].hidden).toBe(false);
         expect(cells[2].hidden).toBe(true);
@@ -247,8 +245,6 @@ describe('createImagePicker', () => {
         await flush();
         expect(container.querySelectorAll('.image-picker-thumb')).toHaveLength(4);
 
-        // The stale first fetch finally resolves with different (old) data —
-        // it must not clobber the newer result.
         resolveFirst(ok([makeCandidate(9)]));
         await flush();
 
@@ -300,8 +296,6 @@ describe('createImagePicker', () => {
                 expect(credit.hidden).toBe(false);
                 expect(credit.textContent).toBe(`Photographer ${i + 1}`);
                 expect(credit.href).toBe(candidates[i].attribution.photographerUrl);
-                // A link inside a button is invalid HTML — the credit must be a
-                // sibling of the tile, not a descendant.
                 expect(credit.closest('button')).toBeNull();
             });
         });
@@ -317,8 +311,6 @@ describe('createImagePicker', () => {
             await flush();
 
             const credit = credits(container)[0];
-            // jsdom logs "Not implemented: navigation" for anchor clicks with an
-            // href; swallow it in the capture phase to keep test output clean.
             const stopNav = (e: Event) => e.preventDefault();
             document.addEventListener('click', stopNav, true);
             credit.click();

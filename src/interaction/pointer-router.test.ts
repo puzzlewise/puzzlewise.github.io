@@ -190,7 +190,7 @@ describe('PointerRouter — piece drag', () => {
     it('emits onPieceDrag.move for subsequent moves once dragging', () => {
         const h = createHarness({ classifyTarget: () => ({ kind: 'piece', pieceId: 7 }) });
         h.fire('pointerdown', fakePointerEvent({ pointerId: 1, clientX: 0, clientY: 0 }));
-        h.fire('pointermove', fakePointerEvent({ pointerId: 1, clientX: 20, clientY: 0 })); // promote
+        h.fire('pointermove', fakePointerEvent({ pointerId: 1, clientX: 20, clientY: 0 }));
         const second = fakePointerEvent({ pointerId: 1, clientX: 30, clientY: 0 });
         h.fire('pointermove', second);
 
@@ -201,7 +201,7 @@ describe('PointerRouter — piece drag', () => {
         const h = createHarness({ classifyTarget: () => ({ kind: 'piece', pieceId: 7 }) });
         (h.container.hasPointerCapture as ReturnType<typeof vi.fn>).mockReturnValue(true);
         h.fire('pointerdown', fakePointerEvent({ pointerId: 1, clientX: 0, clientY: 0 }));
-        h.fire('pointermove', fakePointerEvent({ pointerId: 1, clientX: 20, clientY: 0 })); // promote
+        h.fire('pointermove', fakePointerEvent({ pointerId: 1, clientX: 20, clientY: 0 }));
         const upEvt = fakePointerEvent({ pointerId: 1, clientX: 30, clientY: 0 });
         h.fire('pointerup', upEvt);
 
@@ -223,7 +223,6 @@ describe('PointerRouter — piece drag', () => {
     it('uses Euclidean distance for the threshold check', () => {
         const h = createHarness({ classifyTarget: () => ({ kind: 'piece', pieceId: 7 }) });
         h.fire('pointerdown', fakePointerEvent({ pointerId: 1, clientX: 0, clientY: 0 }));
-        // 6,6 ≈ 8.49 px — over the 8 px threshold
         h.fire('pointermove', fakePointerEvent({ pointerId: 1, clientX: 6, clientY: 6 }));
 
         expect(h.callbacks.onPieceDrag.start).toHaveBeenCalled();
@@ -330,7 +329,6 @@ describe('PointerRouter — background tap', () => {
     });
 
     it('callback is optional (no error when not provided)', () => {
-        // Construct directly (not via the harness) to omit onBackgroundTap.
         const container = document.createElement('div');
         container.setPointerCapture = vi.fn();
         container.hasPointerCapture = vi.fn(() => false);
@@ -386,7 +384,6 @@ describe('PointerRouter — pinch (from idle)', () => {
 
         expect(h.callbacks.onPinch.move).toHaveBeenCalledTimes(1);
         const [a, b] = h.callbacks.onPinch.move.mock.calls[0];
-        // Both args are the latest known positions of the locked pair
         expect((a.pointerId === 1 ? a.clientX : b.clientX)).toBe(5);
         expect((a.pointerId === 2 ? a.clientX : b.clientX)).toBe(100);
     });
@@ -407,7 +404,7 @@ describe('PointerRouter — pinch (from idle)', () => {
     it('a single-pointer drag-move does not fire onPinch.move (pinch inactive)', () => {
         const h = createHarness({ classifyTarget: pieceClassifier() });
         h.fire('pointerdown', fakePointerEvent({ pointerId: 1, pointerType: 'touch', clientX: 0, clientY: 0 }));
-        h.fire('pointermove', fakePointerEvent({ pointerId: 1, pointerType: 'touch', clientX: 20, clientY: 0 })); // promote to drag
+        h.fire('pointermove', fakePointerEvent({ pointerId: 1, pointerType: 'touch', clientX: 20, clientY: 0 }));
         h.callbacks.onPinch.move.mockClear();
 
         h.fire('pointermove', fakePointerEvent({ pointerId: 1, pointerType: 'touch', clientX: 30, clientY: 0 }));
@@ -464,8 +461,7 @@ describe('PointerRouter — pinch arbitration with active gestures', () => {
         (h.container.hasPointerCapture as ReturnType<typeof vi.fn>).mockReturnValue(true);
         h.fire('pointerdown', fakePointerEvent({ pointerId: 1, pointerType: 'touch', clientX: 0, clientY: 0 }));
         h.fire('pointermove', fakePointerEvent({ pointerId: 1, pointerType: 'touch', clientX: 20, clientY: 0 }));
-        // promote → drag-startedAt = 0 (nowMock)
-        (h.nowMock as unknown as { advance: (ms: number) => void }).advance(100); // < 250ms
+        (h.nowMock as unknown as { advance: (ms: number) => void }).advance(100);
         h.fire('pointerdown', fakePointerEvent({ pointerId: 2, pointerType: 'touch', clientX: 100, clientY: 0 }));
 
         expect(h.callbacks.onPieceDrag.cancel).toHaveBeenCalledTimes(1);
@@ -476,8 +472,8 @@ describe('PointerRouter — pinch arbitration with active gestures', () => {
     it('keeps piece-drag and starts pinch concurrently when 2nd touch lands after grace', () => {
         const h = createHarness({ classifyTarget: piece() });
         h.fire('pointerdown', fakePointerEvent({ pointerId: 1, pointerType: 'touch', clientX: 0, clientY: 0 }));
-        h.fire('pointermove', fakePointerEvent({ pointerId: 1, pointerType: 'touch', clientX: 20, clientY: 0 })); // promote
-        (h.nowMock as unknown as { advance: (ms: number) => void }).advance(300); // ≥ 250ms
+        h.fire('pointermove', fakePointerEvent({ pointerId: 1, pointerType: 'touch', clientX: 20, clientY: 0 }));
+        (h.nowMock as unknown as { advance: (ms: number) => void }).advance(300);
         h.fire('pointerdown', fakePointerEvent({ pointerId: 2, pointerType: 'touch', clientX: 100, clientY: 0 }));
 
         expect(h.callbacks.onPieceDrag.cancel).not.toHaveBeenCalled();
@@ -487,7 +483,7 @@ describe('PointerRouter — pinch arbitration with active gestures', () => {
     it('emits onPieceDrag.move AND onPinch.move when drag-finger moves during concurrent', () => {
         const h = createHarness({ classifyTarget: piece() });
         h.fire('pointerdown', fakePointerEvent({ pointerId: 1, pointerType: 'touch', clientX: 0, clientY: 0 }));
-        h.fire('pointermove', fakePointerEvent({ pointerId: 1, pointerType: 'touch', clientX: 20, clientY: 0 })); // promote
+        h.fire('pointermove', fakePointerEvent({ pointerId: 1, pointerType: 'touch', clientX: 20, clientY: 0 }));
         (h.nowMock as unknown as { advance: (ms: number) => void }).advance(300);
         h.fire('pointerdown', fakePointerEvent({ pointerId: 2, pointerType: 'touch', clientX: 100, clientY: 0 }));
         h.callbacks.onPieceDrag.move.mockClear();
@@ -502,7 +498,7 @@ describe('PointerRouter — pinch arbitration with active gestures', () => {
     it('non-drag pinch-finger move during concurrent: emits onPinch.move only', () => {
         const h = createHarness({ classifyTarget: piece() });
         h.fire('pointerdown', fakePointerEvent({ pointerId: 1, pointerType: 'touch', clientX: 0, clientY: 0 }));
-        h.fire('pointermove', fakePointerEvent({ pointerId: 1, pointerType: 'touch', clientX: 20, clientY: 0 })); // promote
+        h.fire('pointermove', fakePointerEvent({ pointerId: 1, pointerType: 'touch', clientX: 20, clientY: 0 }));
         (h.nowMock as unknown as { advance: (ms: number) => void }).advance(300);
         h.fire('pointerdown', fakePointerEvent({ pointerId: 2, pointerType: 'touch', clientX: 100, clientY: 0 }));
         h.callbacks.onPieceDrag.move.mockClear();
@@ -540,7 +536,6 @@ describe('PointerRouter — pinch arbitration with active gestures', () => {
         expect(h.callbacks.onPinch.end).toHaveBeenCalledTimes(1);
         expect(h.callbacks.onPieceDrag.end).not.toHaveBeenCalled();
 
-        // Drag still alive
         h.fire('pointermove', fakePointerEvent({ pointerId: 1, pointerType: 'touch', clientX: 30, clientY: 0 }));
         expect(h.callbacks.onPieceDrag.move).toHaveBeenCalled();
     });
@@ -549,8 +544,8 @@ describe('PointerRouter — pinch arbitration with active gestures', () => {
         const h = createHarness({ classifyTarget: background() });
         (h.container.hasPointerCapture as ReturnType<typeof vi.fn>).mockReturnValue(true);
         h.fire('pointerdown', fakePointerEvent({ pointerId: 1, pointerType: 'touch', clientX: 0, clientY: 0 }));
-        h.fire('pointermove', fakePointerEvent({ pointerId: 1, pointerType: 'touch', clientX: 20, clientY: 0 })); // promote pan
-        (h.nowMock as unknown as { advance: (ms: number) => void }).advance(5000); // doesn't matter
+        h.fire('pointermove', fakePointerEvent({ pointerId: 1, pointerType: 'touch', clientX: 20, clientY: 0 }));
+        (h.nowMock as unknown as { advance: (ms: number) => void }).advance(5000);
         h.fire('pointerdown', fakePointerEvent({ pointerId: 2, pointerType: 'touch', clientX: 100, clientY: 0 }));
 
         expect(h.callbacks.onBackgroundPan.cancel).toHaveBeenCalledTimes(1);
@@ -627,7 +622,6 @@ describe('PointerRouter — pointercancel', () => {
         expect(h.callbacks.onPinch.end).toHaveBeenCalledTimes(1);
         expect(h.callbacks.onPieceDrag.cancel).not.toHaveBeenCalled();
 
-        // Drag still alive
         h.fire('pointermove', fakePointerEvent({ pointerId: 1, pointerType: 'touch', clientX: 30, clientY: 0 }));
         expect(h.callbacks.onPieceDrag.move).toHaveBeenCalled();
     });

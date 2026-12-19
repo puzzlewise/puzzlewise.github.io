@@ -1,9 +1,3 @@
-/**
- * A save failure surfaces two ways: telemetry (always, so a regression is
- * observable) and a rate-limited toast (so a fast debounced loop can't spam
- * the player).
- */
-
 import type { GameState } from '../model/types.js';
 import { createDebouncedSave, saveNewPuzzle } from '../persistence/index.js';
 import { showToast } from '../ui/index.js';
@@ -13,7 +7,6 @@ import { diagnostics } from '../diagnostics.js';
 import type { SelectionManager } from '../interaction/selection-manager.js';
 import type { ViewportTransform } from '../interaction/index.js';
 
-/** Shown when a save could not be persisted (quota exceeded even after compression). */
 export const SAVE_FAILED_TOAST =
     "This puzzle is too large to save — your progress won't be kept across reloads.";
 export const SAVE_FAILED_TOAST_DEDUP_MS = 10_000;
@@ -22,24 +15,16 @@ export interface SaveCoordinator {
     autoSave(state: GameState): void;
     persistNewPuzzle(state: GameState): boolean;
     flush(): void;
-    /** Drop any pending debounced save without flushing it (see `GameSession.install`). */
     cancel(): void;
 }
 
-/**
- * Installs the `pagehide`/`visibilitychange` flush listeners as a construction
- * side effect, so a change within the debounce window survives a reload,
- * navigation, close, or mobile app-switch / background-kill.
- */
 export function createSaveCoordinator(deps: {
     selectionManager: SelectionManager;
     viewportTransform: ViewportTransform;
-    /** Injected for testing. */
     now?: () => number;
 }): SaveCoordinator {
     const { selectionManager, viewportTransform, now = Date.now } = deps;
 
-    // A suppressed repeat still leaves a diagnostic trail rather than vanishing.
     let lastSaveFailedToastAt = -Infinity;
     function notifySaveFailed(op: 'progress' | 'new-puzzle', state: GameState): void {
         track('save-failed', {
@@ -59,11 +44,6 @@ export function createSaveCoordinator(deps: {
 
     const debouncedSave = createDebouncedSave({
         onSaveFailed: (state) => notifySaveFailed('progress', state),
-        // The save slot is recorded as another puzzle's, so this autosave was
-        // refused rather than allowed to tear the pair. A cross-tab takeover on
-        // the same origin is the race this targets, but a quota-failed geometry
-        // write lands here too (see `ProgressSaveSkippedData`). Not user-facing,
-        // but worth measuring.
         onSaveSkipped: (state) =>
             track('progress-save-skipped', {
                 cutStyle: state.cutStyle ?? 'classic',
@@ -72,10 +52,6 @@ export function createSaveCoordinator(deps: {
             }),
     });
 
-    // `pagehide` covers reloads, navigations and closes; `visibilitychange` →
-    // hidden additionally covers mobile app-switch / background-kill, where
-    // `pagehide` is not guaranteed to fire. `flush()` is a no-op when nothing
-    // is pending, so firing on both is safe.
     window.addEventListener('pagehide', () => debouncedSave.flush());
     document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'hidden') debouncedSave.flush();
@@ -86,11 +62,6 @@ export function createSaveCoordinator(deps: {
             debouncedSave.save(state, selectionManager.selectedGroupIds, viewportTransform.getState());
         },
 
-        /**
-         * `save-compressed` covers the whole save, not the geometry write
-         * alone: `saveNewPuzzle` reports the worse of the two writes. See
-         * `SaveCompressedData` in `analytics/umami.ts`.
-         */
         persistNewPuzzle(state: GameState): boolean {
             const result = saveNewPuzzle(
                 state,
@@ -98,7 +69,6 @@ export function createSaveCoordinator(deps: {
                 viewportTransform.getState(),
             );
             if (result === 'failed') {
-                // Synchronous with the write, so the current state is the saved state.
                 notifySaveFailed('new-puzzle', state);
                 return false;
             }

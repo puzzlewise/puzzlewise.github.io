@@ -1,13 +1,7 @@
-/**
- * Half-edges share a component if reachable via .twin/.next/.prev. A
- * free-floating closed curve is its own component, separate from the frame.
- */
-
 import type { TopologyGraph, HalfEdge } from './dcel.js';
 
 export interface Component {
     halfEdges: HalfEdge[];
-    /** Includes the global outer face if it's reachable. */
     faces: Set<number>;
 }
 

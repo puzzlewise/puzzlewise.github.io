@@ -19,7 +19,6 @@ describe('initErrorTracking', () => {
     });
 
     afterEach(() => {
-        // Remove listeners so they don't accumulate across cases.
         dispose();
         delete (window as unknown as { umami?: unknown }).umami;
         vi.restoreAllMocks();
@@ -114,9 +113,6 @@ describe('initErrorTracking', () => {
     });
 
     it('does not report resource-load errors (listener is not in the capture phase)', () => {
-        // Resource-load errors only reach window in the capture phase, so the
-        // bubble-phase listener must never see them — a stray `, true` would
-        // start reporting every 404.
         const img = document.createElement('img');
         document.body.appendChild(img);
         img.dispatchEvent(new Event('error'));
@@ -126,8 +122,6 @@ describe('initErrorTracking', () => {
     });
 
     function violate(directive: string, blockedURI: string): void {
-        // jsdom has no SecurityPolicyViolationEvent constructor; build the two
-        // fields the listener reads (the real event carries far more).
         const event = new Event('securitypolicyviolation') as Event & {
             effectiveDirective?: string;
             blockedURI?: string;
@@ -147,8 +141,6 @@ describe('initErrorTracking', () => {
     });
 
     it('rate-limits CSP violations by directive, not by blocked URI', () => {
-        // A wrong img-src blocks hundreds of images per puzzle; keying the
-        // limiter on the URI (not directive) would drain the shared session budget.
         for (let i = 0; i < 20; i++) {
             violate('img-src', `https://evil-${i}.example`);
         }
@@ -176,7 +168,6 @@ describe('initErrorTracking', () => {
             }));
         }
 
-        // 50 genuine reports + a single cap notice.
         expect(umamiTrack).toHaveBeenCalledTimes(51);
         expect(umamiTrack.mock.calls.at(-1)![1]).toMatchObject({ name: 'RateLimited' });
     });

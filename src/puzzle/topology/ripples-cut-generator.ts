@@ -1,15 +1,3 @@
-/**
- * Concentric rings around one to three centers, cut into pieces by radial
- * lines. Each center owns the part of the frame nearest to it; nothing is cut
- * along the line dividing two centers, so equal-numbered rings join there and
- * the piece at each crossing bends from one ring set into the other.
- *
- * Preview status: output for a given seed may change between builds, and no
- * geometry digest covers it, until a public cut style freezes it.
- *
- * Border curves come first (top, right, bottom, left).
- */
-
 import type { Point, Size } from '../../model/types.js';
 import { createSeededRandom } from '../seeded-random.js';
 import { Curve } from './curve.js';
@@ -19,28 +7,12 @@ import { resolveRipplesConfig } from './ripples-config.js';
 import { arcCurve, pointOnRing, TAU } from './ripples-geometry.js';
 import { chooseLayout, HAZARD_ALLOWED_PX, layoutHazard } from './ripples-layout.js';
 
-/**
- * Bounds a crafted link or save: above the largest real puzzle (192) and the
- * largest grid a share link decodes to (16×16), so it changes no real puzzle.
- */
 export const MAX_TARGET_PIECES = 400;
 
-/**
- * Bounds ring count on a crafted extreme-aspect frame, where the band width
- * the piece target implies is tiny against the long side. A real 192-piece
- * 20:1 panorama needs about 90.
- */
 export const MAX_RINGS_PER_CENTER = 160;
 
 export const MIN_BAND_WIDTH_PX = 8;
 
-/**
- * The area formula for the band width undershoots the piece count by a
- * frame- and layout-dependent amount (merged caps, the bridge, bands cut
- * short by borders), so each width is tried and the nearest count wins among
- * the widths whose layout is safe to cut (`layoutHazard`).
- * Ordered by distance from 1: an earlier factor wins a tie.
- */
 export const BAND_WIDTH_FACTORS = [1, 1.03, 0.97, 1.06, 0.94, 1.09, 0.91, 0.88, 0.85, 0.82, 0.79, 0.76];
 
 export interface RipplesResult { curves: Curve[]; pieceCount: number; centers: Point[]; bandWidth: number }
@@ -99,10 +71,6 @@ function borderCurves({ width, height }: Size): Curve[] {
     ];
 }
 
-/**
- * Arcs are split at every cut end on them, so arc and cut meet in a shared
- * endpoint and not in a T-junction the DCEL has to find.
- */
 function ringCurves(centers: readonly Point[], plan: RipplesPlan, w: number): Curve[] {
     const curves: Curve[] = [];
     for (const arc of plan.rings.arcs) {

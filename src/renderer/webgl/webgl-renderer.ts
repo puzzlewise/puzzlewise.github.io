@@ -63,17 +63,13 @@ import {
 } from './shaders.js';
 import { OUTLINE_HALF_WIDTH } from './stroke-mesh.js';
 
-
-/** Runs `work` on each item in idle time; the returned function cancels the rest. */
 export type IdleScheduler = <T>(items: readonly T[], work: (item: T) => void) => () => void;
 
 export type HalosUnavailableKind = 'halo-shader' | 'halo-atlas';
 
 export interface FillsOmitted {
-    /** Pieces left unfilled by the shape guard or the fill budget, without a throw. */
     skipped: number;
     errored: number;
-    /** The first error thrown, when `errored` > 0. */
     error?: unknown;
     budgetExhaustedAfter?: number;
 }
@@ -81,11 +77,8 @@ export interface FillsOmitted {
 export interface WebGlRendererOptions {
     runInIdle: IdleScheduler;
     onContextEvent: (event: ContextEvent) => void;
-    /** A restored context that can't rebuild the shaders; context events stop after it. */
     onRestoreFailed: (error: ShaderBuildError) => void;
-    /** `halo-shader` at most once per renderer, `halo-atlas` at most once per game. */
     onHalosUnavailable: (kind: HalosUnavailableKind) => void;
-    /** Once per installed game that draws pieces without a fill. */
     onFillsOmitted: (omitted: FillsOmitted) => void;
     now?: () => number;
 }
@@ -124,7 +117,6 @@ interface GlResources {
     indexCount: number;
     haloPrograms: HaloPrograms | null;
     halos: HaloAtlas | null;
-    /** The atlas `layoutRevision` the index buffer was built from. */
     haloLayout: number;
 }
 
@@ -135,7 +127,6 @@ interface Game {
     store: GeometryStore;
     strokesReady: boolean;
     cancelStrokes: () => void;
-    /** Fill bounds of the completed puzzle, the largest halo a merge can produce. */
     solvedFills: Bounds;
     haloLayers: number;
     halosUnavailable: boolean;
@@ -239,7 +230,6 @@ export class WebGlRenderer implements Renderer {
         }
         game.state = gameState;
         for (const groupId of this.transitions.takeSettledRotations()) game.scene.setRotationOverride(groupId, 0, null);
-        // The app's drag path calls this from inside its own rAF callback.
         this.markDirty(sceneDirt(game.scene.sync(gameState)), true);
     }
 
@@ -338,7 +328,6 @@ export class WebGlRenderer implements Renderer {
 
         const meshes = buildFills(state.pieces, this.now, this.onFillsOmitted);
         const scene = new Scene(meshes, state);
-        // Merges keep earlier halos until theirs is built, so slots can briefly outnumber groups.
         const store = new GeometryStore(state.pieces, (id) => scene.slotOfPiece(id), 2 * state.pieces.length + 16);
         const welded = weldSeams(state.pieces, meshes);
         for (const mesh of meshes) store.addFill(mesh, welded.get(mesh.pieceId));
@@ -410,8 +399,6 @@ export class WebGlRenderer implements Renderer {
         const { gl, res, game } = this;
         if (this.contextLoss.isLost || !gl || !res) return;
         if (!this.dirty.frame) {
-            // Halo work alone doesn't draw: the app's drag render may draw later in this frame,
-            // and a second full draw would cost more than showing the new halos a frame later.
             if (inFrame && game?.strokesReady && (this.dirty.halos || res.halos?.pending)) {
                 this.updateHalos(gl, res, game, true);
                 if (this.dirty.frame || res.halos?.pending) this.frames.drawNextFrame();
@@ -444,7 +431,6 @@ export class WebGlRenderer implements Renderer {
         }
         canvas.width = backingWidth;
         canvas.height = backingHeight;
-        // Resizing clears the canvas; drawing now avoids presenting a blank frame.
         this.dirty.frame = true;
         this.drawIfDirty(false);
     }
@@ -507,7 +493,6 @@ export class WebGlRenderer implements Renderer {
         return true;
     }
 
-    // Four programs: compiling them in idle time keeps them off the frame that first needs a halo.
     private compileHaloPrograms(res: GlResources): void {
         const gl = this.gl;
         if (!gl || res !== this.res || res.haloPrograms || this.halosUnavailable) return;
@@ -515,7 +500,6 @@ export class WebGlRenderer implements Renderer {
             res.haloPrograms = createHaloPrograms(gl);
         } catch (error) {
             if (!(error instanceof ShaderBuildError)) throw error;
-            // Halos are an enhancement: the table keeps drawing without them.
             this.halosUnavailable = true;
             // eslint-disable-next-line no-console
             console.error('Halo shaders failed to build; drawing without shadows and glow', error, error.log);
@@ -568,7 +552,6 @@ export class WebGlRenderer implements Renderer {
             this.onRestoreFailed(error);
             return;
         }
-        // A null program means the context was lost again mid-rebuild; its own events follow.
         if (!created) return;
         this.contextLoss.restored(() => this.drawIfDirty(false), restoredAt);
     }
@@ -611,7 +594,6 @@ export class WebGlRenderer implements Renderer {
             if (atlas) this.dirty.halos = true;
         }
         if (!atlas) {
-            // Creating the atlas syncs every group, so nothing is lost by dropping the request.
             this.dirty.halos = false;
             return;
         }
@@ -644,8 +626,6 @@ export class WebGlRenderer implements Renderer {
             at += quad.length;
             return offset * Float32Array.BYTES_PER_ELEMENT;
         });
-        // CPU writes into the in-use vertex buffer stall or copy it whole under ANGLE/Metal
-        // (iPad, #753); a GPU copy is ordered with the draws.
         gl.bindBuffer(gl.COPY_READ_BUFFER, res.haloStagingBuffer);
         gl.bufferData(gl.COPY_READ_BUFFER, staging, gl.STREAM_DRAW);
         gl.bindBuffer(gl.COPY_WRITE_BUFFER, res.vertexBuffer);
@@ -668,7 +648,6 @@ export class WebGlRenderer implements Renderer {
             plan = planAtlas(groups, slotSize(game.solvedFills), game.haloLayers);
         } catch (error) {
             if (!(error instanceof AtlasTooLargeError)) throw error;
-            // Only puzzles far larger than the bundled sizes; they play on without halos.
             game.halosUnavailable = true;
             // eslint-disable-next-line no-console
             console.warn('Halo atlas does not fit; drawing without shadows and glow', error);
@@ -729,7 +708,6 @@ export class WebGlRenderer implements Renderer {
             const pieces = scene.groupLayout(groupId).map((piece) => piece.id).join(',');
             slots.request(groupId, state, `${pieces}|${keys.get(state)!}`);
         }
-        // After the requests, so an absorbed group's halo goes to a survivor whose want is already post-merge.
         for (const groupId of slots.groupIds()) {
             if (scene.groupLayout(groupId).length === 0) slots.release(groupId);
         }
@@ -855,8 +833,6 @@ function buildFills(
     now: () => number,
     onFillsOmitted: (omitted: FillsOmitted) => void,
 ): PieceMesh[] {
-    // Failing the install makes a share link load roll back; a piece drawn from
-    // non-finite bounds would instead break halo planning on every later frame.
     for (const { id, bounds, imageOffset } of pieces) {
         const values = [bounds.minX, bounds.minY, bounds.maxX, bounds.maxY, imageOffset.x, imageOffset.y];
         if (!values.every(Number.isFinite)) throw new Error(`Piece ${id} has non-finite geometry`);

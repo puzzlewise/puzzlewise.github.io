@@ -5,15 +5,11 @@ import { OUTLINE_HALF_WIDTH } from './stroke-mesh.js';
 import { HALO_STATES, haloMargin, haloSteps, haloTexelsPerUnit, type HaloStep } from './halo-recipe.js';
 
 export const ATLAS_LAYER_SIZE = 2048;
-/** Texels of transparent border around each halo, so mip levels don't bleed between slots. */
 export const ATLAS_GUTTER = 8;
-/** Level 3 still keeps one gutter texel between neighbors. */
 export const ATLAS_LEVELS = 4;
 const ALIGN = 1 << (ATLAS_LEVELS - 1);
 export const ATLAS_LAYER_BYTES = (ATLAS_LAYER_SIZE * ATLAS_LAYER_SIZE * 4 * 4) / 3;
-/** The halo image (RGBA8) plus the silhouette and blur pass targets (R8 each). */
 const SCRATCH_BYTES_PER_TEXEL = 4 + 1 + 1;
-/** 64 MiB with mips; puzzles needing more play without halos. */
 const MAX_LAYERS = 3;
 
 const mayStroke = (outline: RendererAppearance['outline']): boolean => silhouetteStroke({ outline, innerOutline: false });
@@ -41,7 +37,6 @@ export interface SlotSize {
     h: number;
 }
 
-/** Texel (0, 0) of the halo image starts at `origin` in the silhouette's frame, in world units. */
 export interface HaloLayout {
     texelsPerUnit: number;
     originX: number;
@@ -69,7 +64,6 @@ export function silhouetteBounds(
     return out;
 }
 
-/** Bounds in the image frame of `pieces[0]`, which the silhouette pass draws through. */
 export function groupSilhouetteBounds(
     pieces: readonly { bounds: Bounds; offset: Point; imageOffset: Point }[],
     stroke: boolean,
@@ -96,20 +90,10 @@ export function haloLayout(silhouette: Bounds, steps: readonly HaloStep[]): Halo
 
 const align = (v: number): number => Math.ceil(v / ALIGN) * ALIGN;
 
-/**
- * The texels a halo's build and draw touch: past the image, blur reach and
- * edge antialiasing stay inside the gutter, and trilinear sampling up to the
- * last mip level stays inside the alignment.
- */
 export function haloRegion(layout: Pick<HaloLayout, 'width' | 'height'>): SlotSize {
     return { w: align(layout.width + 2 * ATLAS_GUTTER), h: align(layout.height + 2 * ATLAS_GUTTER) };
 }
 
-/**
- * Sized for every state under every preset, so neither a state change nor a
- * preset change ever needs a bigger slot. `fills` is the union of the fill
- * bounds, without the stroke.
- */
 export function slotSize(fills: Bounds, presets: readonly RendererAppearance['outline'][] = OUTLINE_PRESETS): SlotSize {
     let w = 0;
     let h = 0;
@@ -137,7 +121,6 @@ export function scratchBytes(size: SlotSize): number {
 interface Shelf {
     y: number;
     h: number;
-    /** Free x intervals [start, end), sorted and disjoint. */
     spans: [number, number][];
 }
 
@@ -149,7 +132,6 @@ interface Layer {
 const isEmpty = (shelf: Shelf): boolean =>
     shelf.spans.length === 1 && shelf.spans[0][0] === 0 && shelf.spans[0][1] === ATLAS_LAYER_SIZE;
 
-/** Shelves of one height share rows; freed rows merge and return to the layer once empty. */
 export class ShelfPacker {
     readonly layers: number;
     private readonly state: Layer[];
@@ -283,12 +265,6 @@ function pack(
     return { packer, rects };
 }
 
-/**
- * The layer count is fixed here for every group at its largest state, plus
- * room for one completed-puzzle slot so merges have space to land; the atlas
- * never grows afterwards. `scratch` is the slot size of the completed puzzle,
- * the largest halo any merge can produce.
- */
 export function planAtlas(
     groups: readonly ({ id: number } & SlotSize)[],
     scratch: SlotSize,
@@ -312,24 +288,19 @@ export function planAtlas(
     throw new AtlasTooLargeError({ w: largest.w, h: largest.h });
 }
 
-/** `move` copies the slot's halo to `to`; `evict` drops it, to be rebuilt at its target. */
 export type RepackStep = { id: number; kind: 'move'; to: AtlasRect } | { id: number; kind: 'evict' };
 
 export interface RepackPlan {
     packer: ShelfPacker;
     targets: Map<number, AtlasRect>;
-    /** Each move lands clear of every other slot's halo at its turn; `added` slots are clear after the last step. */
     steps: RepackStep[];
 }
 
 const CELLS = ATLAS_LAYER_SIZE / ALIGN;
 const LAYER_CELLS = CELLS * CELLS;
-/** The most grid cells one planning item visits: one layer of a free-space search. */
 export const REPACK_ITEM_MAX_WORK = 2 * LAYER_CELLS;
 
-/** Runs a repack plan in steps of bounded work, so it can spread over frames. */
 export class RepackPlanner {
-    /** Grid cells visited by the last `step`. */
     lastWork = 0;
     private readonly run: Generator<number, RepackPlan | null>;
 
@@ -337,7 +308,6 @@ export class RepackPlanner {
         this.run = repackSteps(live, added, layers);
     }
 
-    /** Undefined while unfinished; may overrun `maxWork` by up to `REPACK_ITEM_MAX_WORK`. */
     step(maxWork: number): RepackPlan | null | undefined {
         this.lastWork = 0;
         while (this.lastWork < maxWork) {
@@ -360,11 +330,6 @@ export function planRepack(
     return plan;
 }
 
-/**
- * Yields the cells each item visits. Moves are re-checked only when cells of
- * their target are vacated; a cycle is broken by parking one slot in free
- * space, and eviction is the last resort.
- */
 function* repackSteps(
     live: ReadonlyMap<number, AtlasRect>,
     added: readonly ({ id: number } & SlotSize)[],
@@ -479,10 +444,6 @@ function paint(grid: Int32Array, r: AtlasRect, id: number): number {
 
 const summed = new Int32Array((CELLS + 1) * (CELLS + 1));
 
-/**
- * First fit on the alignment grid via a summed-area table, one layer per item.
- * Cells held by `owner`, or by `avoid` for another slot, are blocked.
- */
 function* findFree(
     owner: Int32Array,
     avoid: Int32Array | null,

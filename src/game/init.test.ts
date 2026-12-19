@@ -1,8 +1,4 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-// `createNewGame` calls `getCutStyleStrategy` from this module; a plain
-// `vi.spyOn` can't intercept that under Vite's ESM. Wrapping the real impl in
-// `vi.fn` keeps real generation working; only the test with a
-// `mockImplementationOnce` below sees a fake strategy.
 vi.mock('./cut-style-strategies.js', async (importOriginal) => {
     const actual = await importOriginal<typeof import('./cut-style-strategies.js')>();
     return { ...actual, getCutStyleStrategy: vi.fn(actual.getCutStyleStrategy) };
@@ -24,14 +20,8 @@ import type { AutoGroup } from '../puzzle/topology/auto-group.js';
 import type { PieceCountMismatch } from '../puzzle/topology/generator.js';
 import { computePieceBounds } from '../model/derive.js';
 
-/**
- * The real strategy lookup the mock wraps, captured so `afterEach` can restore
- * it explicitly: `vite.config.ts` has no `restoreMocks`, and `clearAllMocks`
- * doesn't clear a `mockImplementationOnce`, so a fake could leak into a later test.
- */
 const realGetCutStyleStrategy = vi.mocked(getCutStyleStrategy).getMockImplementation()!;
 
-/** A deterministic RNG for reproducible tests: cycles through provided values. */
 function seededRandom(values: number[]): () => number {
     let index = 0;
 
@@ -98,8 +88,6 @@ describe('createNewGame', () => {
     });
 
     it('inscribes the fractal puzzle inside the image so arcs stay circular', () => {
-        // 16:9 can't be matched exactly by a small integer grid; the stored
-        // imageSize must fit inside the image (crop) not extend beyond (blank).
         const imageSize: Size = { width: 1920, height: 1080 };
         const state = createNewGame('test.jpg', imageSize, VIEWPORT, DEFAULT_GRID, {
             random: seededRandom([0.5]),
@@ -108,14 +96,12 @@ describe('createNewGame', () => {
         });
         expect(state.imageSize.width).toBeLessThanOrEqual(imageSize.width + 1e-9);
         expect(state.imageSize.height).toBeLessThanOrEqual(imageSize.height + 1e-9);
-        // At least one axis matches exactly — inscribed, touching one edge pair.
         const matchesWidth = Math.abs(state.imageSize.width - imageSize.width) < 1e-6;
         const matchesHeight = Math.abs(state.imageSize.height - imageSize.height) < 1e-6;
         expect(matchesWidth || matchesHeight).toBe(true);
     });
 
     it('leaves imageSize unchanged when grid aspect matches image aspect', () => {
-        // 8×6 grid on 4:3 image: aspects match (1.333) → no inscribing.
         const imageSize: Size = { width: 800, height: 600 };
         const state = createNewGame('test.jpg', imageSize, VIEWPORT, DEFAULT_GRID, {
             random: seededRandom([0.5]),
@@ -191,21 +177,17 @@ describe('createInitialGroups', () => {
     });
 
     describe('AutoGroup offset math', () => {
-        // Minimal Piece: createInitialGroups reads only id + imageOffset.
         function makePiece(id: number, imageOffset: { x: number; y: number }): Piece {
             return { id, edges: [], imageOffset, bounds: computePieceBounds({ edges: [] }) };
         }
 
         it('computes within-group offsets as anchor.imageOffset - piece.imageOffset', () => {
-            // other's within-group offset = anchor.imageOffset - other.imageOffset
-            //   = (0,0) - (-100,-50) = (100, 50)
             const pieces: Piece[] = [
                 makePiece(0, { x: 0, y: 0 }),
                 makePiece(1, { x: -100, y: -50 }),
             ];
             const autoGroups: AutoGroup[] = [{ id: 0, pieceIds: [0, 1] }];
 
-            // Fixed RNG (always 0.5) → one deterministic shared position for the group.
             const groups = createInitialGroups(
                 pieces,
                 IMAGE_SIZE,
@@ -222,7 +204,6 @@ describe('createInitialGroups', () => {
             expect(group.pieces.get(0)).toEqual({ x: 0, y: 0 });
             expect(group.pieces.get(1)).toEqual({ x: 100, y: 50 });
 
-            // One shared position and rotation for the group, not per-piece.
             const pieceWidth = IMAGE_SIZE.width / DEFAULT_COLS;
             const pieceHeight = IMAGE_SIZE.height / DEFAULT_ROWS;
             const expectedX =
@@ -251,7 +232,6 @@ describe('rotationMode', () => {
     });
 
     it('assigns random quarter-turn rotations when rotationMode is "quarter-turn"', () => {
-        // random returns values <1 that map to floor(v*4) in {0,1,2,3}
         const values = [0.1, 0.3, 0.6, 0.9];
         const state = createNewGame('test.jpg', IMAGE_SIZE, VIEWPORT, DEFAULT_GRID, {
             random: seededRandom([...values, 0.5]),
@@ -296,7 +276,6 @@ describe('rotationMode', () => {
     });
 
     it('assigns random float-degree rotations when rotationMode is "free"', () => {
-        // random() always returns 0.5, so every group should be at exactly 180°
         const state = createNewGame('test.jpg', IMAGE_SIZE, VIEWPORT, DEFAULT_GRID, {
             random: seededRandom([0.5]),
             rotationMode: 'free',
@@ -369,7 +348,6 @@ describe('randomizePositions', () => {
         const rangeX = maxX - VIEWPORT_MARGIN;
         const rangeY = maxY - VIEWPORT_MARGIN;
 
-        // random = 0 → min position (both x and y)
         const positionsMin = randomizePositions(
             1,
             pieceWidth,
@@ -380,7 +358,6 @@ describe('randomizePositions', () => {
         expect(positionsMin[0].x).toBe(VIEWPORT_MARGIN);
         expect(positionsMin[0].y).toBe(VIEWPORT_MARGIN);
 
-        // random = 0.5 → middle position
         const positionsMid = randomizePositions(
             1,
             pieceWidth,
@@ -402,7 +379,6 @@ describe('randomizePositions', () => {
             seededRandom([0.5]),
         );
 
-        // No room to spread → all positions clamp to the margin.
         for (const pos of positions) {
             expect(pos.x).toBe(VIEWPORT_MARGIN);
             expect(pos.y).toBe(VIEWPORT_MARGIN);
@@ -435,14 +411,10 @@ describe('randomizePositions', () => {
 
 describe('createNewGame piece-count mismatch reporting', () => {
     afterEach(() => {
-        // Leak guard: restore the real strategy (see `realGetCutStyleStrategy`).
         vi.mocked(getCutStyleStrategy).mockImplementation(realGetCutStyleStrategy);
     });
 
     it('does not call the callback for a healthy composable puzzle', () => {
-        // Real topology pipeline (not legacy classic, which can't carry a
-        // mismatch): pins that the sine base-cut's `expectedPieceCount` hook
-        // doesn't false-positive against its own output.
         const onPieceCountMismatch = vi.fn();
         createNewGame('img.jpg', { width: 400, height: 400 },
             { width: 800, height: 600 }, { cols: 2, rows: 2 },
@@ -451,10 +423,6 @@ describe('createNewGame piece-count mismatch reporting', () => {
     });
 
     it('is optional — a reported mismatch with no callback still generates', () => {
-        // The `?.` on `onPieceCountMismatch?.(…)` means a diagnostic never
-        // blocks game start. Exercising it needs a run that REPORTS a mismatch
-        // with no callback — legacy Classic never reports one, so this installs
-        // the fake strategy to make dropping the `?.` fail.
         const fakeStrategy: CutStyleStrategy = {
             configKey: 'classicConfig',
             scaleGrid: (grid) => grid,
@@ -474,9 +442,6 @@ describe('createNewGame piece-count mismatch reporting', () => {
     });
 
     it('invokes the callback with the mismatch a strategy reports', () => {
-        // Stub the strategy so `generatePieces` returns a mismatch directly,
-        // and assert `createNewGame` forwards that exact value — regression
-        // check for the destructure/invoke wiring in `init.ts`.
         const mismatch: PieceCountMismatch = { expected: 4, actual: 3, baseCutId: 'fake' };
         const fakeStrategy: CutStyleStrategy = {
             configKey: 'classicConfig',
@@ -497,11 +462,7 @@ describe('createNewGame piece-count mismatch reporting', () => {
 });
 
 describe('createNewGameAsync', () => {
-    // jsdom has no Worker, so this hits the sync-fallback path (worker mechanics
-    // live in generate-async.test.ts).
     afterEach(() => {
-        // Leak guard: an unconsumed `mockImplementationOnce` must not leak
-        // into a later test.
         vi.mocked(getCutStyleStrategy).mockImplementation(realGetCutStyleStrategy);
     });
 
@@ -530,10 +491,6 @@ describe('createNewGameAsync', () => {
     });
 
     it('fires onPieceCountMismatch (before resolving) for a mismatch a strategy reports', async () => {
-        // Pins that `createNewGameAsync` forwards a reported mismatch like the
-        // sync path, and that the callback has already fired when the promise
-        // resolves (`onPieceCountMismatch` runs in `assembleGameState`, after
-        // the `await`).
         const mismatch: PieceCountMismatch = { expected: 4, actual: 3, baseCutId: 'fake' };
         const fakeStrategy: CutStyleStrategy = {
             configKey: 'classicConfig',

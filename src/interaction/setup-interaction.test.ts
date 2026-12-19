@@ -2,11 +2,6 @@
  * @vitest-environment jsdom
  */
 
-/**
- * The bulk of gesture-classification logic is covered in pointer-router.test.ts;
- * this file only verifies that the wiring between collaborators is correct.
- */
-
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { setupInteraction } from './setup-interaction.js';
 import { ViewportTransform } from './viewport-transform.js';
@@ -179,7 +174,7 @@ describe('setupInteraction', () => {
 
         const tableTarget = container as unknown as EventTarget;
         container.fire('pointerdown', fakePointerEvent({ target: tableTarget, pointerId: 1, clientX: 100, clientY: 100 }));
-        container.fire('pointermove', fakePointerEvent({ pointerId: 1, clientX: 120, clientY: 100 })); // promote
+        container.fire('pointermove', fakePointerEvent({ pointerId: 1, clientX: 120, clientY: 100 }));
         expect(renderer.setGroupDragging).toHaveBeenCalledWith(7, true);
 
         container.fire('pointerup', fakePointerEvent({ pointerId: 1, clientX: 120, clientY: 100 }));
@@ -191,9 +186,6 @@ describe('setupInteraction', () => {
         const container = createFakeContainer();
         const renderer = createFakeRenderer();
         const onDrop = vi.fn();
-        // Piece 3 is just off the press point: the direct target is background but the
-        // probe finds it nearby. Coordinate-sensitive — fails if the wiring probes the
-        // wrong point or drops it.
         renderer.pieceIdAtPoint = vi.fn((p: { x: number; y: number }) =>
             Math.hypot(p.x - 100, p.y - 100) <= 8 ? 3 : null);
         const state = makeState([makeGroup(7, [3])]);
@@ -209,10 +201,9 @@ describe('setupInteraction', () => {
             panViewport: vi.fn(),
         });
 
-        // Direct hit is background (target === container), so the probe runs.
         const tableTarget = container as unknown as EventTarget;
         container.fire('pointerdown', fakePointerEvent({ target: tableTarget, pointerId: 1, clientX: 100, clientY: 100 }));
-        container.fire('pointermove', fakePointerEvent({ pointerId: 1, clientX: 120, clientY: 100 })); // promote
+        container.fire('pointermove', fakePointerEvent({ pointerId: 1, clientX: 120, clientY: 100 }));
 
         expect(renderer.pieceIdAtPoint).toHaveBeenCalled();
         expect(renderer.setGroupDragging).toHaveBeenCalledWith(7, true);
@@ -223,7 +214,7 @@ describe('setupInteraction', () => {
 
     it('a background press with no nearby piece pans instead of grabbing', () => {
         const container = createFakeContainer();
-        const renderer = createFakeRenderer(); // pieceIdAtPoint defaults to null
+        const renderer = createFakeRenderer();
         const onDrop = vi.fn();
         const onViewportChanged = vi.fn();
         const state = makeState([makeGroup(7, [3])]);
@@ -241,8 +232,8 @@ describe('setupInteraction', () => {
 
         const tableTarget = container as unknown as EventTarget;
         container.fire('pointerdown', fakePointerEvent({ target: tableTarget, pointerId: 1, clientX: 100, clientY: 100 }));
-        container.fire('pointermove', fakePointerEvent({ target: tableTarget, pointerId: 1, clientX: 130, clientY: 100 })); // promote pan
-        container.fire('pointermove', fakePointerEvent({ target: tableTarget, pointerId: 1, clientX: 150, clientY: 100 })); // pan move
+        container.fire('pointermove', fakePointerEvent({ target: tableTarget, pointerId: 1, clientX: 130, clientY: 100 }));
+        container.fire('pointermove', fakePointerEvent({ target: tableTarget, pointerId: 1, clientX: 150, clientY: 100 }));
 
         expect(renderer.pieceIdAtPoint).toHaveBeenCalled();
         expect(renderer.setGroupDragging).not.toHaveBeenCalled();
@@ -356,7 +347,7 @@ describe('setupInteraction', () => {
 
         const tableTarget = container as unknown as EventTarget;
         container.fire('pointerdown', fakePointerEvent({ target: tableTarget, pointerId: 1, clientX: 100, clientY: 100 }));
-        container.fire('pointermove', fakePointerEvent({ pointerId: 1, clientX: 120, clientY: 100 })); // promote
+        container.fire('pointermove', fakePointerEvent({ pointerId: 1, clientX: 120, clientY: 100 }));
         container.fire('pointercancel', fakePointerEvent({ pointerId: 1 }));
 
         expect(renderer.setGroupDragging).toHaveBeenCalledWith(7, false);
@@ -459,7 +450,6 @@ describe('setupInteraction', () => {
                 rotationFocus,
             });
 
-            // Cast to EventTarget so classifyTarget's target === container check matches.
             const tableTarget = container as unknown as EventTarget;
             container.fire('pointerdown', fakePointerEvent({ target: tableTarget, pointerId: 1, clientX: 100, clientY: 100 }));
             container.fire('pointerup', fakePointerEvent({ target: tableTarget, pointerId: 1, clientX: 101, clientY: 100 }));
@@ -486,10 +476,9 @@ describe('setupInteraction', () => {
                 rotationFocus,
             });
 
-            // Cast to EventTarget so classifyTarget's target === container check matches.
             const tableTarget = container as unknown as EventTarget;
             container.fire('pointerdown', fakePointerEvent({ target: tableTarget, pointerId: 1, clientX: 100, clientY: 100 }));
-            container.fire('pointermove', fakePointerEvent({ target: tableTarget, pointerId: 1, clientX: 130, clientY: 100 })); // promote pan
+            container.fire('pointermove', fakePointerEvent({ target: tableTarget, pointerId: 1, clientX: 130, clientY: 100 }));
 
             expect(rotationFocus.focusedGroupId).toBeNull();
         });
@@ -560,7 +549,6 @@ describe('setupInteraction', () => {
             const selectionManager = new SelectionManager();
             selectionManager.toolActive = true;
 
-            // Both selected: dragging 7 also moves 8, so >1 group moves and the offset must not apply.
             const group7 = makeGroup(7, [3], { x: 0, y: 0 });
             const group8 = makeGroup(8, [4], { x: 0, y: 0 });
             selectionManager.select(7);
@@ -580,7 +568,7 @@ describe('setupInteraction', () => {
 
             const tableTarget = container as unknown as EventTarget;
             container.fire('pointerdown', fakePointerEvent({ target: tableTarget, pointerId: 1, clientX: 100, clientY: 100 }));
-            container.fire('pointermove', fakePointerEvent({ pointerId: 1, clientX: 120, clientY: 100 })); // promote
+            container.fire('pointermove', fakePointerEvent({ pointerId: 1, clientX: 120, clientY: 100 }));
 
             expect(group7.position.y).toBe(0);
         });
@@ -592,7 +580,6 @@ describe('setupInteraction', () => {
             const selectionManager = new SelectionManager();
             selectionManager.toolActive = true;
 
-            // Dragged group has 2 pieces, but 2 groups move: exclusion depends on group count, not piece count.
             const group7 = makeGroup(7, [3, 4], { x: 0, y: 0 });
             const group8 = makeGroup(8, [5], { x: 0, y: 0 });
             selectionManager.select(7);
@@ -612,7 +599,7 @@ describe('setupInteraction', () => {
 
             const tableTarget = container as unknown as EventTarget;
             container.fire('pointerdown', fakePointerEvent({ target: tableTarget, pointerId: 1, clientX: 100, clientY: 100 }));
-            container.fire('pointermove', fakePointerEvent({ pointerId: 1, clientX: 120, clientY: 100 })); // promote
+            container.fire('pointermove', fakePointerEvent({ pointerId: 1, clientX: 120, clientY: 100 }));
 
             expect(group7.position.y).toBe(0);
         });
@@ -641,9 +628,8 @@ describe('setupInteraction', () => {
 
             const tableTarget = container as unknown as EventTarget;
             container.fire('pointerdown', fakePointerEvent({ target: tableTarget, pointerId: 1, clientX: 100, clientY: 100 }));
-            container.fire('pointermove', fakePointerEvent({ pointerId: 1, clientX: 120, clientY: 100 })); // promote
+            container.fire('pointermove', fakePointerEvent({ pointerId: 1, clientX: 120, clientY: 100 }));
 
-            // OFFSET_DRAG_SCREEN_PX = 50, shifted upward (negative Y).
             expect(group7.position.y).toBe(-50);
         });
 
@@ -652,7 +638,6 @@ describe('setupInteraction', () => {
             const container = createFakeContainer();
             const renderer = createFakeRenderer(() => 3);
 
-            // One group (2 pieces), no multi-select: exactly one group moves, so the offset applies.
             const group7 = makeGroup(7, [3, 4], { x: 0, y: 0 });
             const state = makeState([group7]);
 
@@ -668,29 +653,21 @@ describe('setupInteraction', () => {
 
             const tableTarget = container as unknown as EventTarget;
             container.fire('pointerdown', fakePointerEvent({ target: tableTarget, pointerId: 1, clientX: 100, clientY: 100 }));
-            container.fire('pointermove', fakePointerEvent({ pointerId: 1, clientX: 120, clientY: 100 })); // promote
+            container.fire('pointermove', fakePointerEvent({ pointerId: 1, clientX: 120, clientY: 100 }));
 
-            // OFFSET_DRAG_SCREEN_PX = 50, shifted upward (negative Y).
             expect(group7.position.y).toBe(-50);
         });
     });
 });
 
 describe('snap proximity rotation', () => {
-    // The 'offset drag' tests set loadOffsetDragPreference(true) and never reset it;
-    // reset here so a stray offset doesn't skew the snap-distance measurements below.
     beforeEach(() => {
         vi.mocked(loadOffsetDragPreference).mockReturnValue(false);
     });
 
-    const D = 40; // snap distance
-    const T = 20; // rotation tolerance
+    const D = 40;
+    const T = 20;
 
-    /**
-     * Free-rotation state: piece 0 (group 7) at the origin, piece 1
-     * (group 8) rotated 18° with its bbox center at the zone edge (d = D,
-     * i.e. 150 + D = 190) right of its aligned center (150, 50).
-     */
     function makeFreeRotationState(rotationMode: GameState['rotationMode'] = 'free'): GameState {
         const { piece0, piece1 } = makeMatedPiecePair();
         const group7 = makeCenteredGroup(7, 0, { x: 50, y: 50 });
@@ -700,19 +677,14 @@ describe('snap proximity rotation', () => {
 
     const getSnapTolerances = () => ({ tolerancePx: D, rotationToleranceDeg: T });
 
-    // Drag target that lands group 8's center at the ramp midpoint, where the
-    // cap is T/2 = 10, so an 18° error is corrected down to 10°. Promote
-    // happens at clientX 320; the group starts at center 150 + D = 190 and
-    // moves 1:1 with the pointer (identity viewport). Anchored to F so the
-    // target stays at the ramp midpoint when the fraction is retuned.
     const midpointCenterX = 150 + D * (F + 0.5 * (1 - F));
     const toXMidpoint = 320 + (midpointCenterX - (150 + D));
 
     function dragPieceOne(container: FakeContainer, toX: number): void {
         const tableTarget = container as unknown as EventTarget;
         container.fire('pointerdown', fakePointerEvent({ target: tableTarget, pointerId: 1, clientX: 300, clientY: 300 }));
-        container.fire('pointermove', fakePointerEvent({ pointerId: 1, clientX: 320, clientY: 300 })); // promote
-        container.fire('pointermove', fakePointerEvent({ pointerId: 1, clientX: toX, clientY: 300 })); // real move
+        container.fire('pointermove', fakePointerEvent({ pointerId: 1, clientX: 320, clientY: 300 }));
+        container.fire('pointermove', fakePointerEvent({ pointerId: 1, clientX: toX, clientY: 300 }));
     }
 
     it('rotates the dragged group toward a nearby mate during a free-rotation drag', () => {
@@ -730,7 +702,6 @@ describe('snap proximity rotation', () => {
             getSnapTolerances,
         });
 
-        // Drag to the ramp midpoint (cap = T/2 = 10): 18° → 10°.
         dragPieceOne(container, toXMidpoint);
 
         expect(state.groupsById.get(8)!.rotation).toBeCloseTo(10);
@@ -787,7 +758,6 @@ describe('setupInteraction — marquee routing', () => {
         container: ReturnType<typeof createFakeContainer>,
         opts: { shiftKey?: boolean } = {},
     ): void {
-        // Background pointerdown, a move past the 8px threshold to promote to a drag, then up.
         const target = container as unknown as EventTarget;
         container.fire('pointerdown', fakePointerEvent({
             pointerId: 1, clientX: 0, clientY: 0, target, ...opts,
@@ -816,7 +786,7 @@ describe('setupInteraction — marquee routing', () => {
     it('draws a marquee (appends an overlay) when the marquee is active', () => {
         const container = createFakeContainer();
         const selectionManager = new SelectionManager();
-        selectionManager.toggleMarquee(); // arms marquee (and the tool)
+        selectionManager.toggleMarquee();
         setup(container, selectionManager);
 
         dragBackground(container);
@@ -827,7 +797,7 @@ describe('setupInteraction — marquee routing', () => {
     it('pans (no overlay) when multi-select is on but the marquee is off', () => {
         const container = createFakeContainer();
         const selectionManager = new SelectionManager();
-        selectionManager.toolActive = true; // tool on, marquee off
+        selectionManager.toolActive = true;
         setup(container, selectionManager);
 
         dragBackground(container);
@@ -898,7 +868,7 @@ describe('setupInteraction — drag render batching', () => {
         });
         const tableTarget = container as unknown as EventTarget;
         container.fire('pointerdown', fakePointerEvent({ target: tableTarget, pointerId: 1, clientX: 300, clientY: 300 }));
-        container.fire('pointermove', fakePointerEvent({ pointerId: 1, clientX: 320, clientY: 300 })); // promote
+        container.fire('pointermove', fakePointerEvent({ pointerId: 1, clientX: 320, clientY: 300 }));
         runFrame();
         onStateChanged.mockClear();
         const move = (clientX: number, clientY = 300) =>

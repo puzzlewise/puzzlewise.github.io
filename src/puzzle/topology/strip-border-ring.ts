@@ -1,12 +1,3 @@
-/**
- * On the sine generator's oversized borderless grid, every piece with a border
- * edge (`matePieceId === -1`) is exactly the 1-deep outer ring. Survivors' edge
- * paths are left untouched, so an exposed edge keeps the
- * inward tab it shared with a removed ring piece — the whole point of borderless.
- * Consumes no randomness, so it runs after the generator without perturbing the
- * seeded PRNG stream.
- */
-
 import type { GeneratedPiece } from '../../model/types.js';
 import type { AutoGroup } from './auto-group.js';
 
@@ -19,11 +10,6 @@ function hasBorderEdge(piece: GeneratedPiece): boolean {
     return piece.edges.some((e) => e.matePieceId === -1);
 }
 
-/**
- * @param pieces - the full (oversized) piece set
- * @param autoGroups - groups that fall below two members after pruning are
- *   dropped (a one-piece group is just a solo piece)
- */
 export function stripBorderRing(
     pieces: GeneratedPiece[],
     autoGroups: AutoGroup[],

@@ -28,10 +28,6 @@ function makeGroup(id: number, pieceId: number, position: Point): PieceGroup {
     };
 }
 
-/**
- * Two 100×100 pieces sharing a vertical mated edge (piece 0's right ↔ piece 1's
- * left).
- */
 function createAdjacentPiecePair(): {
     piece0: Piece;
     piece1: Piece;
@@ -42,26 +38,22 @@ function createAdjacentPiecePair(): {
     const leftEdge = makeEdge(1, { x: 0, y: 100 }, { x: 0, y: 0 }, 0, 0);
 
     const piece0 = makePiece({ id: 0, edges: [
-        makeEdge(10, { x: 0, y: 0 }, { x: 100, y: 0 }),     // top (border)
-        rightEdge,                                             // right
-        makeEdge(11, { x: 100, y: 100 }, { x: 0, y: 100 }), // bottom (border)
-        makeEdge(12, { x: 0, y: 100 }, { x: 0, y: 0 }),     // left (border)
+        makeEdge(10, { x: 0, y: 0 }, { x: 100, y: 0 }),
+        rightEdge,
+        makeEdge(11, { x: 100, y: 100 }, { x: 0, y: 100 }),
+        makeEdge(12, { x: 0, y: 100 }, { x: 0, y: 0 }),
     ] });
 
     const piece1 = makePiece({ id: 1, edges: [
-        makeEdge(13, { x: 0, y: 0 }, { x: 100, y: 0 }),     // top (border)
-        makeEdge(14, { x: 100, y: 0 }, { x: 100, y: 100 }), // right (border)
-        makeEdge(15, { x: 100, y: 100 }, { x: 0, y: 100 }), // bottom (border)
-        leftEdge,                                              // left
+        makeEdge(13, { x: 0, y: 0 }, { x: 100, y: 0 }),
+        makeEdge(14, { x: 100, y: 0 }, { x: 100, y: 100 }),
+        makeEdge(15, { x: 100, y: 100 }, { x: 0, y: 100 }),
+        leftEdge,
     ] });
 
     return { piece0, piece1, rightEdge, leftEdge };
 }
 
-/**
- * Three 100×100 pieces in a row: piece 0's right ↔ piece 1's left, piece 1's
- * right ↔ piece 2's left.
- */
 function createThreePieceRow(): {
     pieces: Piece[];
     edges: {
@@ -71,11 +63,9 @@ function createThreePieceRow(): {
         p2Left: Edge;
     };
 } {
-    // Piece 0 right ↔ Piece 1 left
     const p0Right = makeEdge(0, { x: 100, y: 0 }, { x: 100, y: 100 }, 1, 1);
     const p1Left = makeEdge(1, { x: 0, y: 100 }, { x: 0, y: 0 }, 0, 0);
 
-    // Piece 1 right ↔ Piece 2 left
     const p1Right = makeEdge(2, { x: 100, y: 0 }, { x: 100, y: 100 }, 2, 3);
     const p2Left = makeEdge(3, { x: 0, y: 100 }, { x: 0, y: 0 }, 1, 2);
 
@@ -130,15 +120,12 @@ describe('mergeGroups', () => {
     });
 
     it('preserves world positions after merge (no snap)', () => {
-        // Moved group at (100, 50) with piece at offset (0,0)
-        // → piece world pos = (100, 50)
         const movedGroup: PieceGroup = {
             id: 0,
             pieces: new Map([[0, { x: 0, y: 0 }]]),
             position: { x: 100, y: 50 },
             rotation: 0,
         };
-        // Target group at (300, 50) with piece at offset (0,0)
         const targetGroup: PieceGroup = {
             id: 1,
             pieces: new Map([[1, { x: 0, y: 0 }]]),
@@ -148,15 +135,12 @@ describe('mergeGroups', () => {
 
         mergeGroups(makeGameState({ groups: [movedGroup, targetGroup] }), { movedGroup, targetGroup, snapDelta: { x: 0, y: 0 }, movedPiece: makeRectPiece({ id: 0 }) });
 
-        // After merge, piece 0 should be at offset (-200, 0) in target group
-        // so its world pos = 300 + (-200) = 100, 50 + 0 = 50 ✓
         const offset0 = targetGroup.pieces.get(0)!;
         expect(offset0.x).toBeCloseTo(-200);
         expect(offset0.y).toBeCloseTo(0);
     });
 
     it('applies snap delta before merging', () => {
-        // Moved group is 5px too far right
         const movedGroup: PieceGroup = {
             id: 0,
             pieces: new Map([[0, { x: 0, y: 0 }]]),
@@ -170,18 +154,14 @@ describe('mergeGroups', () => {
             rotation: 0,
         };
 
-        // Snap delta: move moved group -5px in x to align
         mergeGroups(makeGameState({ groups: [movedGroup, targetGroup] }), { movedGroup, targetGroup, snapDelta: { x: -5, y: 0 }, movedPiece: makeRectPiece({ id: 0 }) });
 
-        // After snap, moved group is at (100, 0)
-        // Piece 0's offset in target: (100 - 200, 0 - 0) = (-100, 0)
         const offset0 = targetGroup.pieces.get(0)!;
         expect(offset0.x).toBeCloseTo(-100);
         expect(offset0.y).toBeCloseTo(0);
     });
 
     it('handles multi-piece moved group', () => {
-        // Moved group has 2 pieces already
         const movedGroup: PieceGroup = {
             id: 0,
             pieces: new Map([
@@ -202,15 +182,12 @@ describe('mergeGroups', () => {
 
         expect(targetGroup.pieces.size).toBe(3);
 
-        // Piece 0: world = 50+0=50 → offset in target = 50-250 = -200
         expect(targetGroup.pieces.get(0)!.x).toBeCloseTo(-200);
         expect(targetGroup.pieces.get(0)!.y).toBeCloseTo(0);
 
-        // Piece 1: world = 50+100=150 → offset in target = 150-250 = -100
         expect(targetGroup.pieces.get(1)!.x).toBeCloseTo(-100);
         expect(targetGroup.pieces.get(1)!.y).toBeCloseTo(0);
 
-        // Piece 2: unchanged at (0,0)
         expect(targetGroup.pieces.get(2)!.x).toBeCloseTo(0);
         expect(targetGroup.pieces.get(2)!.y).toBeCloseTo(0);
     });
@@ -239,10 +216,8 @@ describe('mergeGroups', () => {
             rotation: 0,
         };
 
-        // Snap delta corrects to (100, 0) → dx=-8, dy=5
         mergeGroups(makeGameState({ groups: [movedGroup, targetGroup] }), { movedGroup, targetGroup, snapDelta: { x: -8, y: 5 }, movedPiece: makeRectPiece({ id: 0 }) });
 
-        // After snap moved is at (100, 0), offset = 100-200 = -100
         const offset0 = targetGroup.pieces.get(0)!;
         expect(offset0.x).toBeCloseTo(-100);
         expect(offset0.y).toBeCloseTo(0);
@@ -251,8 +226,6 @@ describe('mergeGroups', () => {
     it.each([0, 1, 2, 3] as const)(
         'preserves each piece’s world position at rotation=%i',
         (rotation) => {
-            // Moved: two pieces whose world positions we want to pin after merge.
-            // Piece 0 at offset (0,0), piece 1 at offset (100,0).
             const movedGroup: PieceGroup = {
                 id: 0,
                 pieces: new Map([
@@ -269,7 +242,6 @@ describe('mergeGroups', () => {
                 rotation,
             };
 
-            // Capture world positions before merge
             const worldBefore = new Map<number, { x: number; y: number }>();
             for (const id of [0, 1]) {
                 worldBefore.set(id, getWorldPosition({ x: 0, y: 0 }, id, movedGroup));
@@ -302,9 +274,9 @@ describe('selectBestCandidate', () => {
 
     it('picks the candidate with smallest snap delta', () => {
         const candidates = [
-            makeCandidate({ x: 10, y: 5 }),  // manhattan dist = 15
-            makeCandidate({ x: 1, y: 2 }),   // manhattan dist = 3 ← best
-            makeCandidate({ x: -8, y: 3 }),  // manhattan dist = 11
+            makeCandidate({ x: 10, y: 5 }),
+            makeCandidate({ x: 1, y: 2 }),
+            makeCandidate({ x: -8, y: 3 }),
         ];
 
         const best = selectBestCandidate(candidates);
@@ -319,8 +291,8 @@ describe('selectBestCandidate', () => {
 
     it('handles negative deltas correctly', () => {
         const candidates = [
-            makeCandidate({ x: -2, y: -3 }), // manhattan dist = 5
-            makeCandidate({ x: 4, y: 4 }),   // manhattan dist = 8
+            makeCandidate({ x: -2, y: -3 }),
+            makeCandidate({ x: 4, y: 4 }),
         ];
 
         const best = selectBestCandidate(candidates);
@@ -344,7 +316,6 @@ describe('processDrop', () => {
     it('merges two perfectly aligned adjacent pieces', () => {
         const { piece0, piece1 } = createAdjacentPiecePair();
 
-        // Piece 0 at (0,0), piece 1 at (100,0) — perfectly adjacent
         const group0 = makeGroup(0, 0, { x: 0, y: 0 });
         const group1 = makeGroup(1, 1, { x: 100, y: 0 });
         const state = makeGameState({ pieces: [piece0, piece1], groups: [group0, group1] });
@@ -374,7 +345,7 @@ describe('processDrop', () => {
         const { piece0, piece1 } = createAdjacentPiecePair();
 
         const group0 = makeGroup(0, 0, { x: 0, y: 0 });
-        const group1 = makeGroup(1, 1, { x: 500, y: 500 }); // too far
+        const group1 = makeGroup(1, 1, { x: 500, y: 500 });
         const state = makeGameState({ pieces: [piece0, piece1], groups: [group0, group1] });
 
         const result = processDrop(0, state);
@@ -393,7 +364,6 @@ describe('processDrop', () => {
     it('snaps pieces into perfect alignment on merge', () => {
         const { piece0, piece1 } = createAdjacentPiecePair();
 
-        // Piece 1 is slightly off (5px right, 3px down) — within tolerance
         const group0 = makeGroup(0, 0, { x: 0, y: 0 });
         const group1 = makeGroup(1, 1, { x: 105, y: 3 });
         const state = makeGameState({ pieces: [piece0, piece1], groups: [group0, group1] });
@@ -404,8 +374,6 @@ describe('processDrop', () => {
         const offset0 = survivingGroup.pieces.get(0)!;
         const offset1 = survivingGroup.pieces.get(1)!;
 
-        // Pieces are 100px apart horizontally in piece-local coords
-        // (piece 0's right edge is at x=100, piece 1's left edge at x=0)
         expect(offset0.x - offset1.x).toBeCloseTo(-100);
         expect(offset0.y - offset1.y).toBeCloseTo(0);
     });
@@ -413,17 +381,15 @@ describe('processDrop', () => {
     it('handles cascading merges (three pieces in a row)', () => {
         const { pieces } = createThreePieceRow();
 
-        // Position all three perfectly: [0 at 0] [1 at 100] [2 at 200]
         const group0 = makeGroup(0, 0, { x: 0, y: 0 });
         const group1 = makeGroup(1, 1, { x: 100, y: 0 });
         const group2 = makeGroup(2, 2, { x: 200, y: 0 });
         const state = makeGameState({ pieces, groups: [group0, group1, group2] });
 
-        // Drop group 1 (center) — should merge with both neighbors via cascade
         const result = processDrop(1, state);
 
         expect(result).not.toBeNull();
-        expect(result!.mergeCount).toBe(2); // Two merges: first + cascade
+        expect(result!.mergeCount).toBe(2);
         expect(state.groups).toHaveLength(1);
         expect(state.groups[0].pieces.size).toBe(3);
     });
@@ -431,7 +397,6 @@ describe('processDrop', () => {
     it('preserves piece world positions through cascading merges', () => {
         const { pieces } = createThreePieceRow();
 
-        // Position all three perfectly
         const group0 = makeGroup(0, 0, { x: 0, y: 0 });
         const group1 = makeGroup(1, 1, { x: 100, y: 0 });
         const group2 = makeGroup(2, 2, { x: 200, y: 0 });
@@ -445,7 +410,6 @@ describe('processDrop', () => {
             const worldX = final.position.x + offset.x;
             const worldY = final.position.y + offset.y;
 
-            // Each piece should be at (pieceId * 100, 0)
             expect(worldX).toBeCloseTo(pieceId * 100);
             expect(worldY).toBeCloseTo(0);
         }
@@ -454,7 +418,6 @@ describe('processDrop', () => {
     it('does not merge pieces that are already in the same group', () => {
         const { piece0, piece1 } = createAdjacentPiecePair();
 
-        // Both pieces already in the same group
         const group: PieceGroup = {
             id: 0,
             pieces: new Map([
@@ -474,7 +437,6 @@ describe('processDrop', () => {
     it('correctly handles merge when moved group has multiple pieces', () => {
         const { pieces } = createThreePieceRow();
 
-        // Group A has pieces 0,1 already merged. Group B has piece 2 alone.
         const groupA: PieceGroup = {
             id: 0,
             pieces: new Map([
@@ -488,7 +450,6 @@ describe('processDrop', () => {
 
         const state = makeGameState({ pieces, groups: [groupA, groupB] });
 
-        // Drop group A — piece 1 (in group A) is adjacent to piece 2 (group B)
         const result = processDrop(0, state);
 
         expect(result).not.toBeNull();
@@ -514,18 +475,12 @@ describe('processDrop', () => {
 
 describe('mergeGroups with rotation snap', () => {
     it('snaps the moved group rotation to the target rotation before merging', () => {
-        // piece0 is a 100×100 square, so at offset (0,0) its local center is
-        // (50,50) — a non-trivial pivot for rotateGroup. movedGroup starts at
-        // 92°, targetGroup at 90°, snapDelta 0. Without the rotation snap,
-        // piece0's world position through targetGroup would use the un-snapped
-        // (92°) position and diverge by rotatePoint(center,92°) −
-        // rotatePoint(center,90°) — the assertion below catches exactly that.
         const { piece0, piece1 } = createAdjacentPiecePair();
 
         const movedGroup: PieceGroup = {
             id: 0,
             pieces: new Map([[0, { x: 0, y: 0 }]]),
-            position: { x: 148.285, y: 98.225 },  // pre-positioned as if already snapped
+            position: { x: 148.285, y: 98.225 },
             rotation: 92,
         };
         const targetGroup: PieceGroup = {
@@ -536,10 +491,7 @@ describe('mergeGroups with rotation snap', () => {
         };
         const state = makeGameState({ pieces: [piece0, piece1], groups: [movedGroup, targetGroup] });
 
-        // piece0 at offset (0,0) means its world pos equals movedGroup.position.
-        // Recompute the expected post-snap position with the same rotation math
-        // the implementation uses:
-        const pivotLocal = { x: 50, y: 50 }; // piece0 center in local coords
+        const pivotLocal = { x: 50, y: 50 };
         const rotOld = rotatePoint(pivotLocal, 92);
         const rotNew = rotatePoint(pivotLocal, 90);
         const expectedPositionAfterSnap = {
@@ -549,14 +501,10 @@ describe('mergeGroups with rotation snap', () => {
 
         mergeGroups(state, { movedGroup, targetGroup, snapDelta: { x: 0, y: 0 }, movedPiece: piece0 });
 
-        // targetGroup's rotation must not change.
         expect(targetGroup.rotation).toBeCloseTo(90);
 
-        // The absorbed piece (id=0) must be in targetGroup.
         expect(targetGroup.pieces.has(0)).toBe(true);
 
-        // World position of piece0 through targetGroup must equal the expected
-        // position after rotation snap (offset (0,0) ⇒ world pos = group pos).
         const worldAfter = getWorldPosition({ x: 0, y: 0 }, 0, targetGroup);
         expect(worldAfter.x).toBeCloseTo(expectedPositionAfterSnap.x);
         expect(worldAfter.y).toBeCloseTo(expectedPositionAfterSnap.y);
@@ -578,10 +526,7 @@ describe('mergeGroups with rotation snap', () => {
 
         mergeGroups(makeGameState({ groups: [movedGroup, targetGroup] }), { movedGroup, targetGroup, snapDelta: { x: 0, y: 0 }, movedPiece: makeRectPiece({ id: 0 }) });
 
-        // World position of piece0 through targetGroup should equal pre-merge
-        // world pos through movedGroup (no rotation change, no snap delta).
         const worldPiece0 = getWorldPosition({ x: 0, y: 0 }, 0, targetGroup);
-        // Before merge, world pos = movedGroup.position + rotatePoint({0,0},90°) = (100,50)
         expect(worldPiece0.x).toBeCloseTo(100);
         expect(worldPiece0.y).toBeCloseTo(50);
 
@@ -608,8 +553,6 @@ describe('piece-anchored merge pivot (issue #530)', () => {
 
         expect(result).not.toBeNull();
         expect(result!.group.pieces.size).toBe(6);
-        // Mate endpoints coincide exactly after the merge (mate edges run in
-        // opposite directions: moved start ↔ target end).
         const movedStart = getWorldPosition(piece1.edges[3].start, 1, result!.group);
         const targetEnd = getWorldPosition(piece0.edges[1].end, 0, result!.group);
         expect(movedStart.x).toBeCloseTo(targetEnd.x);

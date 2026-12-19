@@ -26,11 +26,6 @@ function normalizeSegment(value: unknown): CreditSegment | undefined {
     return segment;
 }
 
-/**
- * Credits arrive from proxies, share links and saves, and end up in the DOM.
- * All-or-nothing: a partly valid credit could misattribute, so any defect
- * drops the whole credit and the caller falls back.
- */
 export function normalizeCredit(value: unknown): CreditSegment[] | undefined {
     if (!Array.isArray(value) || value.length === 0 || value.length > MAX_CREDIT_SEGMENTS) {
         return undefined;

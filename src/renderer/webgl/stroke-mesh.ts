@@ -10,13 +10,11 @@ import {
     type Strip,
 } from './inner-tails.js';
 
-/** World units the outline stroke reaches past the piece edge. */
 export const OUTLINE_HALF_WIDTH = 1.5;
 
 export interface StrokeVertex {
     cx: number;
     cy: number;
-    /** Offset per unit of extent: the vertex sits at center + w * extent. */
     wx: number;
     wy: number;
     side: number;
@@ -29,51 +27,34 @@ export interface IndexRange {
 
 export interface StrokeMesh {
     centers: Float32Array;
-    /** Longer than unit at mitred joints (1 / cos(turn / 2)); the shader must not normalize them. */
     normals: Float32Array;
     sides: Float32Array;
     indices: Uint32Array;
-    /** Ranges of `indices`; empty for a closed stroke. */
     startCap: IndexRange;
     endCap: IndexRange;
-    /** Ranges of `indices` that an inner tail replaces. */
     tail: readonly IndexRange[];
-    /**
-     * Interior-only replacements for `tail` with the start, the end, or both ends clipped; empty
-     * unless that end pokes past an acute convex corner.
-     */
     startInnerTail: Uint32Array;
     endInnerTail: Uint32Array;
     bothInnerTails: Uint32Array;
-    /** Ranges of `indices` that the fragment-clip tails replace; their triangles are drawn whole. */
     clipTail: readonly IndexRange[];
     clipTailTriangles: Uint32Array;
-    /** Corner records (see `corner-clip.ts`); null unless that end is a sharp convex corner. */
     startClip: Float32Array | null;
     endClip: Float32Array | null;
 }
 
 const NO_FRAGMENT_TAILS: FragmentTails = { tail: [], triangles: [] };
 
-/** Unit directions away from a corner, along this edge and along its neighbor. */
 export interface CornerDirections {
     own: Point;
     neighbor: Point;
 }
 
 export interface StrokeCorner extends CornerDirections {
-    /** The neighboring edge from the corner outward. */
     neighborPath: readonly Point[];
-    /**
-     * The same edge as its stroke is drawn, simplified; corner records use it so that dense
-     * flattened outlines fit their point cap.
-     */
     neighborClipPath: readonly Point[];
-    /** The piece's side of `neighborPath`'s direction of travel, as `interiorSide` is. */
     neighborInteriorSide: 1 | -1;
 }
 
-/** Given only at convex corners. */
 export interface StrokeNeighbors {
     start?: StrokeCorner;
     end?: StrokeCorner;
@@ -82,7 +63,6 @@ export interface StrokeNeighbors {
 const NO_CAP: IndexRange = { offset: 0, count: 0 };
 
 const FAN_STEP = Math.PI / 12;
-// Below this turn a miter overshoots the round join by under 0.9% of the half-width.
 const MITER_MAX_TURN = Math.PI / 12;
 const DUPLICATE_EPSILON = 1e-9;
 
@@ -92,8 +72,6 @@ export class MeshBuilder {
     private readonly sides: number[] = [];
     private readonly indices: number[] = [];
 
-    // The shader places the vertex at center + normal * side * halfWidth, so
-    // the offset direction is ux,uy and normal = u * side.
     vertex(cx: number, cy: number, ux: number, uy: number, side: -1 | 1): number {
         this.centers.push(cx, cy);
         this.normals.push(ux * side, uy * side);
@@ -233,10 +211,6 @@ export function simplifyPolyline(points: Point[], tolerance: number): Point[] {
     return points.filter((_, i) => keep[i] === 1);
 }
 
-/**
- * `interiorSide` names which side of the direction of travel the piece interior
- * is on: 1 for the left normal (-dy, dx), -1 for the right one.
- */
 export function buildStrokeMesh(
     polyline: Point[],
     closed: boolean,
@@ -302,7 +276,6 @@ export function buildStrokeMesh(
         if (isMitred(i)) continue;
         const turn = turns[i];
         const [d0x, d0y] = dirs[(i - 1 + segmentCount) % segmentCount];
-        // The outer side of a left turn is the right-hand normal (dy, -dx).
         const turnSign = turn > 0 ? 1 : -1;
         const start = Math.atan2(-turnSign * d0x, turnSign * d0y);
         const side = (turnSign * interiorSide) as -1 | 1;
@@ -324,9 +297,6 @@ export function buildStrokeMesh(
     return builder.build(startCap, endCap, tails, clipTails, startClip?.record ?? null, endClip?.record ?? null);
 }
 
-// A cap is a half-turn fan pointing along the outward tangent (tx, ty);
-// `interiorSide` is relative to that tangent. The exterior half gets side +1
-// and the interior half side -1.
 function addCap(
     builder: MeshBuilder,
     p: Point,

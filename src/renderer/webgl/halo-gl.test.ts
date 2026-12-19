@@ -411,7 +411,6 @@ describe('HaloAtlas', () => {
         for (const id of groups.keys()) atlas.slots.request(id, 'selected', 'k');
         finish(atlas);
 
-        // Groups 1, 3, 5 leave; 0 grows into a slot only a repack can make room for.
         for (const id of [1, 3, 5]) {
             groups.delete(id);
             pieceGroup.delete(id);

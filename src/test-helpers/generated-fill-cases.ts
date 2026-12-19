@@ -21,7 +21,6 @@ import { runGeneration, type GenerationRequest } from '../game/generation-core.j
 import type { CutStyle } from '../game/cut-styles.js';
 import { PUZZLE_SIZE_OPTIONS } from '../game/puzzle-sizes.js';
 
-// Fails while real puzzles still keep a margin below the fill limits, not once a piece loses its fill.
 const HEADROOM = 0.8;
 
 type Style = Omit<GenerationRequest, 'gridSize' | 'imageSize' | 'seed' | 'tabDebug'>;
@@ -69,7 +68,6 @@ interface Case<S extends CutStyle = CutStyle> {
 }
 
 const ONE_SEED = [1];
-// Include the seeds behind the largest real outlines measured: Fractal borderless 4 and 2, sine traced 7 and 21.
 const FRACTAL_SEEDS = [1, 2, 3, 4, 5];
 const SINE_TRACED_SEEDS = [1, 7, 21];
 
@@ -115,7 +113,6 @@ const ALL_CASES: Record<string, Case> = Object.assign({}, ...Object.values(CASES
 const sizes = [...PUZZLE_SIZE_OPTIONS].sort((a, b) => a.pieceCount - b.pieceCount);
 const GRIDS = [sizes[0], sizes[sizes.length - 1]];
 
-// The slowest cases run in files of their own, under src/game, so vitest's workers run them in parallel.
 export const OWN_FILE_CASES = {
     'sine traced tabs': 'generated-fills.sine-traced.test.ts',
     'sine traced tabs borderless': 'generated-fills.sine-traced-borderless.test.ts',

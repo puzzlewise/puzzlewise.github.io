@@ -19,22 +19,11 @@ vi.mock('../images/index.js', () => ({
     resolveImageProxy: vi.fn(),
     triggerPhotoDownload: vi.fn(async () => {}),
 }));
-// `createNewGame` runs for real, and its registry imports
-// `tracedTabGeneratorStub` from this module — replacing the whole module
-// instead of passing through via `importOriginal` would break every real generation.
 vi.mock('../puzzle/topology/traced-tab-loader.js', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../puzzle/topology/traced-tab-loader.js')>();
     return { ...actual, preloadTracedTabGenerator: vi.fn(async () => {}) };
 });
-// `resolveUnsplashImage` isn't exercised here, so it's stubbed — left real it
-// would reach `fetchRandomPhotos` behind the `../images/index.js` mock, which
-// doesn't export it. Stubbing also gives the "no second API call" test
-// something to assert on.
 vi.mock('./resolve-image.js', () => ({ resolveUnsplashImage: vi.fn() }));
-// Plain `vi.spyOn` can't intercept the `createNewGameAsync` call
-// `start-new-game.ts` makes across modules under Vite; wrap the real
-// implementation via `vi.mock` passthrough so ordering/cancel tests can observe
-// when it ran and the signal it got, while other tests still generate a real puzzle.
 vi.mock('../game/index.js', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../game/index.js')>();
     return { ...actual, createNewGameAsync: vi.fn(actual.createNewGameAsync) };
@@ -53,19 +42,8 @@ import { resolveUnsplashImage } from './resolve-image.js';
 import { createNewGameAsync, GenerationCanceledError } from '../game/index.js';
 import { startNewGame, type StartNewGameDeps, type StartNewGameOptions } from './start-new-game.js';
 
-/**
- * The real generation logic the mock wraps, captured so `beforeEach` can
- * restore it: `vi.clearAllMocks()` clears call records but not a
- * `mockImplementation` override, so a stub one test sets would otherwise leak
- * into every later test.
- */
 const realCreateNewGameAsync = vi.mocked(createNewGameAsync).getMockImplementation()!;
 
-/**
- * Options for a start that completes real generation without the lazy
- * traced-tab chunk (never loaded here). Composable with an explicit `'classic'`
- * tab generator never asks the registry for it.
- */
 function noTracedTabsOptions(overrides: Partial<StartNewGameOptions> = {}): StartNewGameOptions {
     return {
         cutStyle: 'composable',
@@ -85,11 +63,6 @@ describe('startNewGame', () => {
     let replacedGameAnalytics: Mock<() => ReplacedGameData | undefined>;
     let prefetchPhoto: Mock<(url: string) => void>;
     let deps: StartNewGameDeps;
-    /**
-     * Restored one by one, not via `vi.restoreAllMocks()`: `vite.config.ts`
-     * sets no `restoreMocks`, and a blanket restore would strip the `vi.mock`
-     * factory implementations above.
-     */
     let warnSpy: MockInstance<typeof diagnostics.warn> | undefined;
 
     beforeEach(() => {
@@ -134,9 +107,6 @@ describe('startNewGame', () => {
 
         const state = install.mock.calls.at(-1)![0];
         expect(state.imageUrl).toBeNull();
-        // The exact blank landscape size, not merely non-zero: the bundled
-        // fallback is 1080×722, so a loose assertion would pass even if the
-        // blank branch never ran.
         expect(state.imageSize).toEqual({ width: 1080, height: 720 });
     });
 
@@ -147,9 +117,6 @@ describe('startNewGame', () => {
         expect(fitView).toHaveBeenCalled();
         expect(persistNewPuzzle.mock.calls[0][0]).toBe(install.mock.calls[0][0]);
         expect(resetViewport).toHaveBeenCalled();
-        // The viewport is reset only after generation resolves and before
-        // install — not earlier, so a canceled/throwing start never touches the
-        // current pan/zoom.
         const createOrder = vi.mocked(createNewGameAsync).mock.invocationCallOrder[0];
         const resetOrder = vi.mocked(resetViewport).mock.invocationCallOrder[0];
         const installOrder = vi.mocked(install).mock.invocationCallOrder[0];
@@ -163,7 +130,6 @@ describe('startNewGame', () => {
         expect(hideLoadingOverlay).toHaveBeenCalled();
     });
 
-    // Pins ordering step 5: `hideLoadingOverlay()` runs in a `finally`.
     it('hides the loading overlay even when generation throws', async () => {
         install.mockImplementation(() => {
             throw new Error('install boom');
@@ -186,17 +152,9 @@ describe('startNewGame', () => {
             expect.anything(),
         );
         expect(onGameAnalytics.mock.calls[0][1]).toBe(install.mock.calls[0][0]);
-        // #507: bootstrap clears the cached analytics on every `session.install`,
-        // which is safe only because this assignment runs *after* it. Pin that
-        // order — a reorder above `install` would let the clear wipe the fresh
-        // payload, silently degrading every completion event to state-derived.
         expect(vi.mocked(install).mock.invocationCallOrder[0]).toBeLessThan(
             vi.mocked(onGameAnalytics).mock.invocationCallOrder[0],
         );
-        // An ordinary start must carry no `bootFallback` key at all. Absence,
-        // not `false`, is what `umami.ts` subtracts to size the #488 recovery
-        // bucket — setting the flag unconditionally would inflate exactly that
-        // bucket, and nothing else in the suite catches it.
         expect(umamiTrack).toHaveBeenCalledTimes(1);
         expect(umamiTrack.mock.calls[0][1]).not.toHaveProperty('bootFallback');
     });
@@ -217,8 +175,6 @@ describe('startNewGame', () => {
             'new-game-started',
             expect.objectContaining({ source: 'fresh', ...replaced }),
         );
-        // The cached payload is persisted and spread onto this game's
-        // `puzzle-completed`, which must not report the previous game.
         expect(onGameAnalytics.mock.calls[0][0]).not.toHaveProperty('replacedProgress');
     });
 
@@ -476,8 +432,6 @@ describe('startNewGame', () => {
         );
     });
 
-    // Pins ordering step 4: the overlay paints before generation (the yield
-    // still matters for the sync fallback jsdom exercises here).
     it('yields for paint before generation starts', async () => {
         await startNewGame({ cols: 2, rows: 2 }, noTracedTabsOptions(), deps);
 
@@ -487,9 +441,6 @@ describe('startNewGame', () => {
     });
 
     it('reports piece-count-mismatch with repro params when generation flags one', async () => {
-        // Drive the callback directly rather than building a broken puzzle: the
-        // detector is covered in generator.test.ts; this owns the wiring — the
-        // callback is passed, captured, and reported against the resolved state.
         warnSpy = vi.spyOn(diagnostics, 'warn').mockImplementation(() => {});
         vi.mocked(createNewGameAsync).mockImplementation(async (imageUrl, imageSize, viewport, grid, options, signal) => {
             options?.onPieceCountMismatch?.({ expected: 4, actual: 2, baseCutId: 'sine' });
@@ -506,24 +457,12 @@ describe('startNewGame', () => {
             cols: 2,
             rows: 2,
         }));
-        // The console copy is the only signal on a local `npm run dev` (where
-        // `track` is a no-op), so it's tested, not incidental. Asserted against
-        // the payload read back from the tracked call, not a second
-        // `objectContaining`: two matchers over the same keys both stay green if
-        // `warn` got a trimmed copy, which would break the
-        // paste-into-`__reproPuzzle`-identically property.
         const tracked = umamiTrack.mock.calls
             .find(([name]) => name === 'piece-count-mismatch')?.[1];
         expect(warnSpy).toHaveBeenCalledWith('[piece-count] repro params', tracked);
     });
 
-    // #512: dev-console starts pass 'dev' so a developer poking at parameters
-    // doesn't inflate the field-incident count. The binding is
-    // `bootstrap.test.ts`'s concern; this checks the parameter reaches the tracked event.
     it('threads a non-default source through to the mismatch event', async () => {
-        // Spied purely to silence: the branch also writes repro params to the
-        // console, and `diagnostics` is on under Vitest, so an unstubbed run
-        // prints on every suite run.
         warnSpy = vi.spyOn(diagnostics, 'warn').mockImplementation(() => {});
         vi.mocked(createNewGameAsync).mockImplementation(async (imageUrl, imageSize, viewport, grid, options, signal) => {
             options?.onPieceCountMismatch?.({ expected: 4, actual: 2, baseCutId: 'sine' });
@@ -539,15 +478,12 @@ describe('startNewGame', () => {
     });
 
     it('never reports the image URL on the mismatch event', async () => {
-        // Silencing again, as above.
         warnSpy = vi.spyOn(diagnostics, 'warn').mockImplementation(() => {});
         vi.mocked(createNewGameAsync).mockImplementation(async (imageUrl, imageSize, viewport, grid, options, signal) => {
             options?.onPieceCountMismatch?.({ expected: 4, actual: 2, baseCutId: 'sine' });
             return realCreateNewGameAsync(imageUrl, imageSize, viewport, grid, options, signal);
         });
 
-        // A player-picked photo, so the state carries a real `https://` URL — a
-        // blank puzzle has none, making the redaction assertion unfailable.
         useRegularProxy();
         await startNewGame(
             { cols: 2, rows: 2 },
@@ -557,8 +493,6 @@ describe('startNewGame', () => {
         expect(install.mock.calls.at(-1)?.[0].imageUrl).toContain('https://');
 
         const call = umamiTrack.mock.calls.find(([name]) => name === 'piece-count-mismatch');
-        // Named separately so a missing event fails with "no call found" rather
-        // than the opaque error `JSON.stringify(undefined)` throws below.
         expect(call).toBeDefined();
         expect(JSON.stringify(call?.[1])).not.toContain('http');
     });
@@ -573,7 +507,7 @@ describe('startNewGame', () => {
         await startNewGame({ cols: 2, rows: 2 }, noTracedTabsOptions(), deps);
 
         expect(umamiTrack).toHaveBeenCalledWith('new-game-started', expect.objectContaining({
-            generationMode: 'sync-fallback', // jsdom has no Worker
+            generationMode: 'sync-fallback',
             generationMs: expect.any(Number),
         }));
     });
@@ -595,13 +529,7 @@ describe('startNewGame', () => {
         expect(vi.mocked(showLoadingOverlay).mock.calls[0][1]?.onCancel).toBeUndefined();
     });
 
-    // A cancellation observed by `createNewGameAsync` itself (not the earlier
-    // sync abort check) must unwind quietly: no install, no `new-game-started`,
-    // overlay down, and the current pan/zoom untouched (`resetViewport` runs
-    // after generation, before install, so a canceled start never reaches it).
     it('cancel unwinds silently: no install, no new-game-started, overlay hidden', async () => {
-        // Make generation hang until the test cancels mid-flight, mirroring the
-        // real worker client's reaction to an aborted signal.
         vi.mocked(createNewGameAsync).mockImplementation(async (imageUrl, imageSize, viewport, grid, options, signal) => {
             await new Promise((resolve) => setTimeout(resolve, 0));
             if (signal?.aborted) throw new GenerationCanceledError();
@@ -616,7 +544,7 @@ describe('startNewGame', () => {
         const onCancel = vi.mocked(showLoadingOverlay).mock.calls[0][1]!.onCancel!;
         onCancel();
 
-        await expect(promise).resolves.toBeUndefined(); // resolves, does not reject
+        await expect(promise).resolves.toBeUndefined();
         expect(install).not.toHaveBeenCalled();
         expect(resetViewport).not.toHaveBeenCalled();
         expect(umamiTrack).not.toHaveBeenCalledWith('new-game-started', expect.anything());
@@ -631,11 +559,6 @@ describe('startNewGame', () => {
     });
 
     it('reports a cancel with the post-transpose grid, matching new-game-started', async () => {
-        // Every `PUZZLE_SIZE_OPTIONS` entry is landscape-normalized, and
-        // `new-game-started` reports the grid after orientation. Reporting the
-        // requested grid on cancel would file every portrait cancel under a
-        // bucket no completed start lands in, so "cancel rate by grid" would
-        // divide two disjoint populations.
         const container = document.createElement('div');
         Object.defineProperty(container, 'clientWidth', { value: 400 });
         Object.defineProperty(container, 'clientHeight', { value: 800 });
@@ -669,14 +592,9 @@ describe('startNewGame', () => {
         await promise;
 
         expect(umamiTrack).toHaveBeenCalledWith('generation-canceled', expect.objectContaining({
-            // Same grid and orientation the completed start reported, so both
-            // are segment filters across the two events, not a per-event comparison.
             cols: 3,
             rows: 4,
             orientation: 'portrait',
-            // And the real source, not 'fresh': `installDevHooks` ships in
-            // production, so a developer canceling `__newComposableGame` must
-            // not read as an impatient player (#512).
             source: 'dev',
         }));
     });
@@ -716,13 +634,9 @@ describe('startNewGame', () => {
         expect(umamiTrack).toHaveBeenCalledWith('generation-canceled', expect.anything());
     });
 
-    // Cancels from inside the awaited image resolution, the last async step
-    // before generation, so it exercises the real ordering, not a mock.
     it('does not report an Unsplash download when canceled before generation', async () => {
         useRegularProxy();
         vi.mocked(resolveUnsplashImage).mockImplementation(async () => {
-            // `showLoadingOverlay` already ran synchronously in this call, so
-            // its `onCancel` is on the mock's record.
             vi.mocked(showLoadingOverlay).mock.calls[0][1]!.onCancel!();
             return {
                 imageUrl: 'https://images.unsplash.com/random.jpg',
@@ -748,11 +662,6 @@ describe('startNewGame', () => {
         }));
     });
 
-    // #536: Cancel used to be dead while a new game waited on the image fetch —
-    // the abort signal never reached the network phase. Prove the signal handed
-    // to `resolveUnsplashImage` is the one `onCancel` aborts, so a cancel during
-    // a stalled fetch is observed there (`resolve-image.test.ts` covers the
-    // abort → GenerationCanceledError map inside that call).
     it('aborts the signal it hands resolveUnsplashImage when Cancel is clicked', async () => {
         useRegularProxy();
         let capturedSignal: AbortSignal | undefined;

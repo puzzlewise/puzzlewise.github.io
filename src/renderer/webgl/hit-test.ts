@@ -9,7 +9,6 @@ import {
     type Scene,
 } from './scene.js';
 
-/** Returns the id of the piece under `screen`, topmost group first. */
 export function hitTest(
     scene: Scene,
     screen: Point,

@@ -238,7 +238,6 @@ describe('buildStrokeMesh inner tails', () => {
     const HALF_WIDTH = 1.5;
     const EPS = 1e-6;
 
-    // The piece boundary along a straight neighbor edge leaving p at `degrees`; positive inside.
     interface Boundary { p: Point; hx: number; hy: number }
 
     function boundary(p: Point, degrees: number, inside: Point): Boundary {
@@ -281,8 +280,6 @@ describe('buildStrokeMesh inner tails', () => {
         return [[ax, ay], [bx, by], [cx, cy]].map(([x, y]) => [x + (mx - x) * EPS, y + (my - y) * EPS]);
     }
 
-    // Every inner-tail triangle lies inside the piece and inside the unclipped band, and no
-    // interior vertex left in the body lies outside the piece.
     function expectClippedWithinBand(mesh: StrokeMesh, tail: Uint32Array, boundaries: Boundary[]): void {
         expect(tail.length).toBeGreaterThan(0);
         const unclipped = trianglesFrom(mesh, band(mesh), HALF_WIDTH);
@@ -300,7 +297,6 @@ describe('buildStrokeMesh inner tails', () => {
         }
     }
 
-    // Samples the interior half-band of every segment; every sample inside the piece must stay drawn.
     function expectInsideHalfCovered(
         mesh: StrokeMesh,
         polyline: Point[],
@@ -462,7 +458,7 @@ describe('buildStrokeMesh inner tails', () => {
 
 describe('buildStrokeMesh fragment-clip tails', () => {
     test('a corner must say which path its clip record follows', () => {
-        // @ts-expect-error neighborClipPath is required
+        // @ts-expect-error
         const corner: StrokeCorner = { own: { x: 1, y: 0 }, neighbor: { x: 0, y: 1 }, neighborPath: [], neighborInteriorSide: 1 };
         expect(corner.neighborPath).toEqual([]);
     });

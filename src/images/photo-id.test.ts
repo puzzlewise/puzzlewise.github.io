@@ -23,8 +23,6 @@ describe('photoIdFromDownloadLocation', () => {
 });
 
 describe('agreement with the image proxy', () => {
-    // The proxy's check fails loudly (HTTP 400) when Unsplash changes the
-    // format; this keeps the client's silent copy from drifting after it.
     it.each([
         ...VALID_DOWNLOAD_LOCATIONS,
         ...HOSTILE_DOWNLOAD_LOCATIONS.map(([, url]) => url),

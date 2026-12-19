@@ -1,19 +1,9 @@
-/**
- * Each preset's `color` is a `var(--color-<id>)` reference, so the outline flips
- * with the OS theme for free; the choice is saved by its stable string id under
- * the outline-scoped `puzzle-piece-<styleId>-color` key.
- */
-
 import { createStringPreference } from './preference-store.js';
 import { PALETTE_SWATCHES, type PaletteSwatch } from './palette.js';
 import type { SwatchEntry } from './swatch-picker.js';
 
 export type PieceOutlineColorPreset = PaletteSwatch;
 
-/**
- * Default outline color — `gray-darker-3` (#080808): a palette member (so it
- * highlights as selected) that's effectively black in both light and dark mode.
- */
 export const DEFAULT_PIECE_OUTLINE_COLOR_ID = 'gray-darker-3';
 
 export const PIECE_OUTLINE_COLOR_PREFERENCE_KEY = 'puzzle-piece-outline-color';
@@ -32,7 +22,6 @@ if (defaultSwatchOrUndef === undefined) {
 }
 const defaultSwatch: PaletteSwatch = defaultSwatchOrUndef;
 
-/** `satisfies SwatchEntry` so presets feed the swatch picker directly. */
 export const PIECE_OUTLINE_COLOR_PRESETS: readonly PieceOutlineColorPreset[] =
     PALETTE_SWATCHES satisfies readonly SwatchEntry[];
 

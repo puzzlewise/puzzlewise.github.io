@@ -13,10 +13,6 @@ type Op = ArcOp | LineOp;
 
 interface RectBorder { xMin: number; yMin: number; xMax: number; yMax: number }
 
-/**
- * Two arcs are "mates" when they share the same center + quadrant
- * but belong to different pieces (one has sign=0, the other sign=1).
- */
 export function convertToStandardPieces(
     fractalPieces: DiagonalConnection[][],
     orphanDiscs: Array<{ tile: Tile; ownerPieceIdx: number }>,
@@ -30,8 +26,6 @@ export function convertToStandardPieces(
     const allPieceArcs = buildMainContourArcs(fractalPieces, rad, frameOffset);
     const gapFills = computeGapFills(allPieceArcs, fractalPieces, rad, frameOffset);
 
-    // Capture BEFORE appending diamond/disc arcs so those extras render as their
-    // own closed sub-paths below.
     const mainArcCount = allPieceArcs.map(arcs => arcs.length);
 
     appendDiamondFillerArcs(allPieceArcs, gapFills, rad, frameOffset);
@@ -40,11 +34,6 @@ export function convertToStandardPieces(
     const { arcIndex, arcKeys } = buildArcIndex(allPieceArcs);
     const isMateless = markMatelessArcs(arcIndex, arcKeys);
 
-    // Non-borderless: fit the TRIMMED rectangle (shrunk by `rad` per side,
-    // aligned with outer-row tile centers); mateless arcs in the outer strip
-    // get replaced below with straight border lines ("flat edge, no bumps").
-    // Borderless: fit the FULL puzzle bounds so outer-row arcs sit at the image
-    // edges and border pieces keep their organic curves.
     const shift = borderless ? 0 : rad;
     const puzzleWidth = borderless
         ? gridCols * 2 * rad
@@ -85,9 +74,6 @@ export function convertToStandardPieces(
     return pieces;
 }
 
-/**
- * Pre-build a Set per piece so addArcs's sibling-key probes are O(1), not O(n).
- */
 function buildMainContourArcs(
     fractalPieces: DiagonalConnection[][],
     rad: number,
@@ -104,19 +90,12 @@ function buildMainContourArcs(
     return allPieceArcs;
 }
 
-/**
- * Find cells addArcs missed (gaps from fillEmptyCells) and assign each to the
- * neighbouring piece whose concave arc borders it; fall back to the connection's
- * own piece when no concave arc claims the border.
- */
 function computeGapFills(
     allPieceArcs: ArcData[][],
     fractalPieces: DiagonalConnection[][],
     rad: number,
     frameOffset: number,
 ): Map<number, Array<{ cellX: number; cellY: number }>> {
-    // A convex arc (sign=1) at tile (tx,ty) quad q covers the adjacent cell
-    // (offsets in the switch below).
     const coveredCells = new Set<string>();
     for (const arcs of allPieceArcs) {
         for (const a of arcs) {
@@ -135,9 +114,7 @@ function computeGapFills(
         }
     }
 
-    // Cell (cx,cy) is bordered by concave arcs at:
-    //   tile(cx,cy) q=3, tile(cx+1,cy) q=2, tile(cx,cy+1) q=0, tile(cx+1,cy+1) q=1
-    const concaveArcOwner = new Map<string, number>(); // key "tx,ty,q" → pieceIdx
+    const concaveArcOwner = new Map<string, number>();
     for (let pi = 0; pi < allPieceArcs.length; pi++) {
         for (const a of allPieceArcs[pi]) {
             if (a.sign !== 0) continue;
@@ -179,13 +156,6 @@ function computeGapFills(
     return gapFills;
 }
 
-/**
- * Append four convex arcs per gap cell to the owner piece. Each side uses sign=1
- * so it traverses the same geometric arc as the neighbouring concave arc but in
- * the opposite direction — matching the start↔end invariant merge-detection
- * expects of a mate pair. Sides are ordered right→top→left→bottom to chain into
- * a closed loop.
- */
 function appendDiamondFillerArcs(
     allPieceArcs: ArcData[][],
     gapFills: Map<number, Array<{ cellX: number; cellY: number }>>,
@@ -209,14 +179,6 @@ function appendDiamondFillerArcs(
     }
 }
 
-/**
- * Append four concave arcs per orphan disc to its owner piece. The orphan tile
- * has no diagonal, so addArcs never visits it; the owner (a neighbour whose
- * diagonal occupies an adjacent cell) gets the disc as an extra closed sub-path.
- * Ordering q=0..3 with sign=0 chains right→top→left→bottom into a loop. Mates
- * resolve through the arc index — 1–2 self-mate with the owner's convex arcs,
- * the rest sit on the outer border.
- */
 function appendOrphanDiscArcs(
     allPieceArcs: ArcData[][],
     orphanDiscs: Array<{ tile: Tile; ownerPieceIdx: number }>,
@@ -232,11 +194,6 @@ function appendOrphanDiscArcs(
     }
 }
 
-/**
- * Index arcs by (cx,cy,quad) for mate lookup. Built BEFORE scaling so keys use
- * abstract coordinates. Returns the index plus a parallel `arcKeys[pi][ai]`
- * table used by the mateless check and later mate resolution in `buildPiece`.
- */
 function buildArcIndex(allPieceArcs: ArcData[][]): {
     arcIndex: ArcIndex;
     arcKeys: string[][];
@@ -261,11 +218,6 @@ function buildArcIndex(allPieceArcs: ArcData[][]): {
     return { arcIndex, arcKeys };
 }
 
-/**
- * A mateless arc's (cx,cy,quad) key has no other arc at the same location — it
- * sits on the outer border. Non-borderless mode replaces these with straight
- * lines along the trimmed rectangle.
- */
 function markMatelessArcs(
     arcIndex: ArcIndex,
     arcKeys: string[][],
@@ -275,10 +227,6 @@ function markMatelessArcs(
     );
 }
 
-/**
- * Scale/translate arcs so the puzzle fills the image, mutating sx/sy/ex/ey/cx/cy
- * in place. Radii stay in abstract coordinates and are scaled per-axis at draw time.
- */
 function scaleArcsToImage(
     allPieceArcs: ArcData[][],
     shift: number,
@@ -297,13 +245,6 @@ function scaleArcsToImage(
     }
 }
 
-/**
- * Emit drawable ops per sub-path: one main contour (if any), then each 4-arc
- * extra (diamond filler or orphan disc) as its own closed sub-path. Non-borderless
- * mode collapses runs of mateless arcs into straight border lines; sub-paths that
- * wrap the seam are rotated so the first arc is non-mateless, and sub-paths fully
- * outside the trimmed rectangle are dropped.
- */
 function buildSubPaths(
     allPieceArcs: ArcData[][],
     mainArcCount: number[],
@@ -327,8 +268,6 @@ function buildSubPaths(
             const n = spEnd - spStart;
 
             if (borderless) {
-                // Keep every arc — border arcs stay curved, so border pieces look
-                // like interior ones.
                 const subOps: Op[] = [];
                 for (let i = 0; i < n; i++) {
                     subOps.push({ type: 'arc', pieceIdx: pi, arcIdx: spStart + i });
@@ -337,12 +276,9 @@ function buildSubPaths(
                 continue;
             }
 
-            // Rotate so the first arc is non-mateless; otherwise a run wrapping
-            // the seam splits in two and its leading line starts outside the
-            // trimmed rectangle.
             let rot = 0;
             while (rot < n && isMateless[pi][spStart + rot]) rot++;
-            if (rot === n) continue; // fully outside trimmed rectangle
+            if (rot === n) continue;
 
             const subOps: Op[] = [];
             let i = 0;
@@ -374,11 +310,6 @@ function buildSubPaths(
     return pieceSubPaths;
 }
 
-/**
- * Allocate edge IDs in sub-path order per piece, recording an arc → edge-id map
- * so arc-to-arc mate relationships carry into the final Edge[] when a mate looks
- * up the same (pieceIdx, arcIdx) during assembly.
- */
 function allocateEdgeIds(pieceSubPaths: Op[][][]): {
     subPathEdgeIds: number[][][];
     arcToEdgeId: Map<string, number>;
@@ -397,9 +328,6 @@ function allocateEdgeIds(pieceSubPaths: Op[][][]): {
     return { subPathEdgeIds, arcToEdgeId };
 }
 
-/**
- * Returns null when the piece has no sub-paths (fully trimmed in non-borderless).
- */
 function buildPiece(
     pieceIdx: number,
     subPaths: Op[][],
@@ -482,11 +410,6 @@ function buildPiece(
     };
 }
 
-/**
- * Walk the rectangle boundary from (px,py) to (qx,qy); both must already lie on
- * the boundary. Returns one segment when they share a side, or two (through the
- * shared corner) otherwise. Replaces runs of mateless arcs in a trimmed sub-path.
- */
 function borderPathBetween(
     px: number, py: number, qx: number, qy: number,
     rect: RectBorder,
@@ -497,8 +420,6 @@ function borderPathBetween(
     const onLeft = (x: number, _y: number) => Math.abs(x - rect.xMin) < eps;
     const onRight = (x: number, _y: number) => Math.abs(x - rect.xMax) < eps;
 
-    // Which border side each endpoint lies on. A corner point is on two sides —
-    // pick the one matching the other point, else fall through to corner-bridging.
     const pSides = [
         ...(onTop(px, py) ? ['top'] : []),
         ...(onBottom(px, py) ? ['bottom'] : []),
@@ -535,7 +456,5 @@ function borderPathBetween(
         }
     }
 
-    // Fallback: endpoints on opposite sides or off the boundary — shouldn't happen
-    // for well-formed sub-paths; draw a direct line rather than fail.
     return [{ sx: px, sy: py, ex: qx, ey: qy }];
 }

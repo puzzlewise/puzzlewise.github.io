@@ -27,15 +27,12 @@ describe('applyTabs', () => {
         };
         applyTabs(graph, generator, makeSeededRandom(1));
 
-        // 2x2 grid = 4 internal shared edges, each visited once (not per
-        // half-edge); border edges skipped. So calls = 4.
         expect(calls).toBe(4);
     });
 
     it('rejects a tab candidate that crosses another edge', () => {
         const graph = buildDCEL({ curves: simpleGridCurves(2, 2) });
 
-        // 1000px bump crosses adjacent edges -> rejected.
         const badGenerator: TabGenerator = {
             id: 'bad',
             generate: (edge) => makePerpBump(edge, 1000),
@@ -58,7 +55,6 @@ describe('applyTabs', () => {
             id: 'count',
             generate: () => { calls++; return null; },
         };
-        // 3×3 grid edges are 100 units long; policy length > 200 skips all.
         applyTabs(graph, generator, makeSeededRandom(1), {
             policy: (e) => e.length > 200,
         });
@@ -72,13 +68,12 @@ describe('applyTabs', () => {
         applyTabs(graph, generator2, makeSeededRandom(1), {
             policy: () => true,
         });
-        expect(calls2).toBe(12); // 3×3: 2*3 + 3*2 = 12 internal edges
+        expect(calls2).toBe(12);
     });
 
     it('accepts a tab candidate that does not cross any other edge', () => {
         const graph = buildDCEL({ curves: simpleGridCurves(2, 2) });
 
-        // Tiny 1px bump stays local and crosses nothing -> accepted.
         const goodGenerator: TabGenerator = {
             id: 'good',
             generate: (edge) => makePerpBump(edge, 1),
@@ -95,9 +90,6 @@ describe('applyTabs', () => {
     });
 
     it('accepts a bump that crosses the parent line inside the removed splice range', () => {
-        // S-curve crosses the parent at its midpoint — inside the removed
-        // middle section, so the final boundary doesn't self-intersect.
-        // The fold-back check must ignore crossings in the removed range.
         const graph = buildDCEL({ curves: simpleGridCurves(2, 2) });
 
         const sideways: TabGenerator = {
@@ -115,7 +107,6 @@ describe('applyTabs', () => {
                     y: start.y + ty * along + ny * perp,
                 });
 
-                // before(0->0.2L) | S-curve bump crossing parent at mid | after(0.8L->1L)
                 return Curve.fromBezierPath([
                     at(0, 0),
                     at(0.05 * len, 0), at(0.15 * len, 0), at(0.2 * len, 0),
@@ -136,8 +127,6 @@ describe('applyTabs', () => {
     });
 
     it('rejects a bump that folds back into the kept `before` region', () => {
-        // Bump pulls back into x < 0.2L, crossing the kept `before`
-        // region — a real fold-back that self-intersects the boundary.
         const graph = buildDCEL({ curves: simpleGridCurves(2, 2) });
 
         const realFoldback: TabGenerator = {
@@ -154,9 +143,6 @@ describe('applyTabs', () => {
                     x: start.x + tx * along + nx * perp,
                     y: start.y + ty * along + ny * perp,
                 });
-                // Control points (-0.3L,-30) and (0.4L,+30) make the cubic
-                // sweep through y=0 inside the `before` x-range — a
-                // transverse crossing of the kept before segment.
                 return Curve.fromBezierPath([
                     at(0, 0),
                     at(0.05 * len, 0), at(0.15 * len, 0), at(0.2 * len, 0),
@@ -177,8 +163,6 @@ describe('applyTabs', () => {
     });
 
     it('accepts a small bump even when distant edges exist (cull does not drop real outcomes)', () => {
-        // 3x3 grid has edges far from the bump; a 1px bump crosses nothing
-        // and must be accepted regardless of the bbox cull.
         const graph = buildDCEL({ curves: simpleGridCurves(3, 3) });
         const good: TabGenerator = {
             id: 'good',
@@ -193,7 +177,6 @@ describe('applyTabs', () => {
 
     it('commits the first acceptable variant from generateVariants', () => {
         const graph = buildDCEL({ curves: simpleGridCurves(2, 2) });
-        // Variant 0 pokes 1000px (rejected); variant 1 is a 1px bump (accepted).
         const ladder: TabGenerator = {
             id: 'ladder',
             generate: (edge) => makePerpBump(edge, 1000),
@@ -207,7 +190,6 @@ describe('applyTabs', () => {
         const before = internal.curve;
         applyTabs(graph, ladder, makeSeededRandom(1));
         expect(internal.curve).not.toBe(before);
-        // Committed variant must be the 1px one — its short bbox side stays tiny.
         const box = internal.curve.boundingBox();
         const shortSide = Math.min(box.maxX - box.minX, box.maxY - box.minY);
         expect(shortSide).toBeLessThan(10);
@@ -215,7 +197,6 @@ describe('applyTabs', () => {
 
     it('leaves the edge flat when every variant is rejected', () => {
         const graph = buildDCEL({ curves: simpleGridCurves(2, 2) });
-        // Every candidate pokes 1000px and crosses a neighbor -> all rejected.
         const allBad: TabGenerator = {
             id: 'all-bad',
             generate: (edge) => makePerpBump(edge, 1000),
@@ -233,19 +214,17 @@ describe('applyTabs', () => {
         const gen: TabGenerator = {
             id: 'twovariants',
             generate: () => null,
-            *generateVariants() { /* yields nothing -> flat */ },
+            *generateVariants() {},
         };
         let calls = 0;
         applyTabs(graph, gen, makeSeededRandom(1), {
             onCandidate: () => { calls++; },
         });
-        expect(calls).toBe(4); // 2x2 grid has 4 internal shared edges
+        expect(calls).toBe(4);
     });
 
     it('reports the committed variant ordinal to onCandidate', () => {
         const graph = buildDCEL({ curves: simpleGridCurves(2, 2) });
-        // Rung 0 (1000px) rejected, rung 1 (1px) accepted, so every
-        // committed edge reports index 1.
         const ladder: TabGenerator = {
             id: 'ladder-idx',
             generate: (edge) => makePerpBump(edge, 1000),
@@ -266,8 +245,6 @@ describe('applyTabs', () => {
 
     it('counts a yielded null as a slot in the committed ordinal', () => {
         const graph = buildDCEL({ curves: simpleGridCurves(2, 2) });
-        // Slot 0 yields null (failed splice), slot 1 is acceptable. The
-        // null still occupies slot 0, so the committed ordinal is 1.
         const gen: TabGenerator = {
             id: 'null-then-good',
             generate: (edge) => makePerpBump(edge, 1),
@@ -289,8 +266,6 @@ describe('applyTabs', () => {
     it('accepts a normal one-sided tab bump (sanity check)', () => {
         const graph = buildDCEL({ curves: simpleGridCurves(2, 2) });
 
-        // Normal tab: before/after overlap plus a one-sided bump. Must
-        // NOT be rejected by the fold-back check.
         const tabGenerator: TabGenerator = {
             id: 'normal-tab',
             generate: (edge) => {
@@ -308,7 +283,6 @@ describe('applyTabs', () => {
                 return Curve.fromBezierPath([
                     at(0, 0),
                     at(0.05 * len, 0), at(0.15 * len, 0), at(0.2 * len, 0),
-                    // Bump: stays above the edge (perp = -10).
                     at(0.3 * len, -10), at(0.7 * len, -10), at(0.8 * len, 0),
                     at(0.85 * len, 0), at(0.95 * len, 0), at(1.0 * len, 0),
                 ]);
@@ -343,10 +317,6 @@ function simpleGridCurves(cols: number, rows: number): Curve[] {
     return curves;
 }
 
-/**
- * Tab candidate: a wedge with apex `perp` px off the edge midpoint.
- * Small `perp` crosses nothing; large pokes across neighbors (rejected).
- */
 function makePerpBump(edge: Curve, perp: number): Curve {
     const mid = edge.pointAt(0.5);
     const dx = edge.end.x - edge.start.x;

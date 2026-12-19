@@ -17,15 +17,9 @@ export interface VertexAttribute {
     readonly name: string;
     readonly location: number;
     readonly size: number;
-    /** In floats from the start of an interleaved vertex of `MAIN_VERTEX_FLOATS` floats. */
     readonly offset: number;
 }
 
-/**
- * Halo quads (kind 2) reuse the layout: `position` is a corner in the
- * image frame, `slot` the reference piece's slot, `imagePosition`
- * the atlas UV and `normal.x` the atlas layer; `side` is 0.
- */
 export const MAIN_ATTRIBUTES = {
     position: { name: 'a_position', location: 0, size: 2, offset: 0 },
     normal: { name: 'a_normal', location: 1, size: 2, offset: 2 },
@@ -66,8 +60,6 @@ export const HALO_IMAGE_TEXTURE_UNIT = 4;
 export const BLUR_TEXTURE_UNIT = 5;
 export const CLIP_TEXTURE_UNIT = 6;
 
-// RGBA32F isn't filterable in core WebGL2: the texture needs NEAREST filters and no
-// mipmaps, or it is incomplete and texelFetch reads zeros.
 export const TRANSFORM_TEXTURE_WIDTH = 1024;
 export const TRANSFORM_TEXELS_PER_SLOT = TRANSFORM_STRIDE / 4;
 
@@ -89,7 +81,6 @@ vec2 rotation(vec4 t) { return vec2(t.${component(TRANSFORM_COS)}, t.${component
 vec2 translation(vec4 t) { return vec2(t.${component(TRANSFORM_TX)}, t.${component(TRANSFORM_TY)}); }
 `;
 
-// The fragment shader's tip clip is only right at the extent the vertex shader drew.
 const strokeExtent = `
 float strokeExtent() {
     float halfWidth = ${u.constantWidth} ? ${u.halfWidth} / ${u.scale} : ${u.halfWidth};
@@ -97,7 +88,6 @@ float strokeExtent() {
 }
 `;
 
-// No `flat` varyings: Safari 17's ANGLE Metal reads past the index buffer for them (WebKit 9b79ea8747, bug 289524).
 export const MAIN_VS = `#version 300 es
 precision highp float;
 precision highp int;
@@ -395,10 +385,6 @@ const blurLoop = (fetch: string) => `
         ${fetch}
     }`;
 
-/**
- * Horizontal pass on the composite's alpha: the silhouette over the halo so
- * far, as each CSS drop-shadow blurs the result of the previous ones.
- */
 export const BLUR_X_FS = `#version 300 es
 precision highp float;
 precision highp int;
@@ -426,7 +412,6 @@ void main() {
 }
 `;
 
-/** Vertical pass, tinted; it is blended under the halo so far (destination-over). */
 export const BLUR_Y_FS = `#version 300 es
 precision highp float;
 precision highp int;

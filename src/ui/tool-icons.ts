@@ -69,8 +69,6 @@ export function createRotateIcon(direction: 'cw' | 'ccw'): SVGSVGElement {
     return svg;
 }
 
-// Shapes below are from Lucide 1.77.0 (ISC; plus and x via Feather, MIT). Notices: THIRD-PARTY-NOTICES.md.
-
 export function createNewGameIcon(): SVGSVGElement {
     return fromShapes([
         ['path', { d: 'M5 12h14' }],

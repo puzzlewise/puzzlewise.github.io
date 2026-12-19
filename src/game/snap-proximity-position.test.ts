@@ -5,20 +5,14 @@ import { buildProximityContext, type ProximityContext } from './snap-proximity-c
 import { computeSnapProximityPosition } from './snap-proximity-position.js';
 import { getGroup, moveGroup, rotatePoint } from '../model/helpers.js';
 
-const D = 40; // tolerancePx (snap distance)
-const T = 20; // rotationToleranceDeg (rotation tolerance)
+const D = 40;
+const T = 20;
 const TOL = { tolerancePx: D, rotationToleranceDeg: T };
 
 function makeGroupOf(id: number, pieceId: number, position: Point, rotation = 0): PieceGroup {
     return { id, pieces: new Map([[pieceId, { x: 0, y: 0 }]]), position, rotation };
 }
 
-/**
- * Piece 0 fixed at origin (group 10); piece 1 in group 11, placed by bbox
- * center. Aligned center for group 11 is (150, 50). `distance` is measured
- * after the simulated rotation snap, so a bbox center at (150 + k, 50) gives
- * distance k (any rotation) and snapDelta ≈ (−k, 0).
- */
 function makePairState(group1Center: Point, group1Rotation = 0): GameState {
     const { piece0, piece1 } = makeMatedPiecePair();
     const group0 = makeGroupOf(10, 0, { x: 0, y: 0 });
@@ -39,27 +33,21 @@ function makeSetup(center: Point, rotation: number): { state: GameState; ctx: Pr
 
 describe('computeSnapProximityPosition', () => {
     it('returns null when the group is beyond the snap distance', () => {
-        // d = D + 5 = 45 > 40, rotation within tolerance.
         const { state, ctx } = makeSetup({ x: 150 + D + 5, y: 50 }, 5);
         expect(computeSnapProximityPosition(state, ctx)).toBeNull();
     });
 
     it('returns null when the context targets an unknown group', () => {
-        // Stale/vanished group: tryGetGroup misses → null before measuring.
         const { state, ctx } = makeSetup({ x: 170, y: 50 }, 5);
         expect(computeSnapProximityPosition(state, { ...ctx, groupId: 999 })).toBeNull();
     });
 
     it('returns null near the distance boundary at the rotation edge (no jump on entry)', () => {
-        // d = D−1 = 39 (just inside), |θ| = T → cap = D = 40 > d → excess < 0 →
-        // null. Entering at the rotation edge must not jump, even at d ≈ D.
         const { state, ctx } = makeSetup({ x: 150 + D - 1, y: 50 }, T);
         expect(computeSnapProximityPosition(state, ctx)).toBeNull();
     });
 
     it('translates diagonally when the misalignment is not axis-aligned', () => {
-        // Center offset (12, 16) from the aligned (150, 50): d = 20, snapDelta ≈
-        // (−12, −16). |θ| = 5 → cap = 10 → factor 0.5 → translation (−6, −8).
         const { state, ctx } = makeSetup({ x: 150 + 12, y: 50 + 16 }, 5);
         const delta = computeSnapProximityPosition(state, ctx);
         expect(delta).not.toBeNull();
@@ -68,20 +56,16 @@ describe('computeSnapProximityPosition', () => {
     });
 
     it('returns null when the rotation is beyond the rotation tolerance', () => {
-        // d = 20 (in range), |θ| = T + 5 = 25 > 20.
         const { state, ctx } = makeSetup({ x: 170, y: 50 }, T + 5);
         expect(computeSnapProximityPosition(state, ctx)).toBeNull();
     });
 
     it('returns null at the rotation-tolerance edge (no jump on entry)', () => {
-        // |θ| = T → cap = D = 40 ≥ d = 20 → excess ≤ 0 → nothing to do.
         const { state, ctx } = makeSetup({ x: 170, y: 50 }, T);
         expect(computeSnapProximityPosition(state, ctx)).toBeNull();
     });
 
     it('translates toward the placement as rotation improves, tracking the cap', () => {
-        // d = 20, |θ| = 5 → cap = D·(5/20) = 10 → excess = 10 → factor 0.5.
-        // snapDelta ≈ (-20, 0) → translation ≈ (-10, 0).
         const { state, ctx } = makeSetup({ x: 170, y: 50 }, 5);
         const delta = computeSnapProximityPosition(state, ctx);
         expect(delta).not.toBeNull();
@@ -90,7 +74,6 @@ describe('computeSnapProximityPosition', () => {
     });
 
     it('applies the full snapDelta at exactly-correct rotation (θ = 0)', () => {
-        // cap = 0 → excess = d → factor 1 → full correction to exact placement.
         const { state, ctx } = makeSetup({ x: 170, y: 50 }, 0);
         const delta = computeSnapProximityPosition(state, ctx);
         expect(delta).not.toBeNull();
@@ -106,18 +89,13 @@ describe('computeSnapProximityPosition', () => {
     });
 
     it('never moves back as the rotation worsens again (one-way ratchet)', () => {
-        // Approach at |θ| = 5 (cap 10): translate from d = 20 down to d = 10.
         const { state, ctx } = makeSetup({ x: 170, y: 50 }, 5);
         const group = getGroup(state, 11);
-        // `group.position` is the raw anchor, not the bbox center:
-        // `makeCenteredGroup` offsets it by the ROTATED local center, so at
-        // rotation 5 it is center.x − rotatePoint({50,50}, 5).x, not center.x − 50.
         const initialX = 170 - rotatePoint({ x: 50, y: 50 }, 5).x;
         moveGroup(group, computeSnapProximityPosition(state, ctx)!);
         const heldX = group.position.x;
-        expect(heldX).toBeCloseTo(initialX - 10); // translation is exactly (-10, 0)
+        expect(heldX).toBeCloseTo(initialX - 10);
 
-        // Worsen rotation to |θ| = 10 (cap = 20 > current d = 10): held.
         group.rotation = 10;
         expect(computeSnapProximityPosition(state, ctx)).toBeNull();
         expect(group.position.x).toBeCloseTo(heldX);
@@ -129,26 +107,16 @@ describe('computeSnapProximityPosition', () => {
             const { state, ctx } = makeRowState(closest);
             const delta = computeSnapProximityPosition(state, ctx);
             expect(delta).not.toBeNull();
-            // Closest mate at d = 24, cap (|θ| = 8) = D·(8/20) = 16 → excess 8,
-            // factor 8/24 = 1/3, |snapDelta| = 24 → |translation| = 8.
-            // 'left' pulls toward group 0 (−x); 'right' pulls toward group 2 (+x).
             expect(delta!.x).toBeCloseTo(closest === 'left' ? -8 : 8);
             expect(delta!.y).toBeCloseTo(0);
         },
     );
 });
 
-/**
- * A 1×3 row (piece 0 — 1 — 2), mated on vertical edges. Middle group 11 is
- * rotated 8° (cap = D·8/20 = 16). One mate sits at simulated-snap distance 24
- * (qualifies, excess 8), the other at 32 (also qualifies, not chosen). Group 1
- * is right of group 0's alignment (pull −x) and left of group 2's (pull +x), so
- * the translation sign reveals which mate won — closest-wins vs first/last-wins.
- */
 function makeRowState(closest: 'left' | 'right'): { state: GameState; ctx: ProximityContext } {
     const { piece0, piece1 } = makeMatedPiecePair();
     const rightMate = { id: 2, matePieceId: 2, mateEdgeId: 3, path: '', start: { x: 100, y: 0 }, end: { x: 100, y: 100 } };
-    piece1.edges[1] = rightMate; // replace the border right edge with a mate to piece 2
+    piece1.edges[1] = rightMate;
     const piece2 = makePiece({ id: 2, edges: [
         { id: 16, matePieceId: -1, mateEdgeId: -1, path: '', start: { x: 0, y: 0 }, end: { x: 100, y: 0 } },
         { id: 17, matePieceId: -1, mateEdgeId: -1, path: '', start: { x: 100, y: 0 }, end: { x: 100, y: 100 } },
@@ -156,11 +124,8 @@ function makeRowState(closest: 'left' | 'right'): { state: GameState; ctx: Proxi
         { id: 3, matePieceId: 1, mateEdgeId: 2, path: '', start: { x: 0, y: 100 }, end: { x: 0, y: 0 } },
     ] });
 
-    // Aligned centers: group 0 → (150, 50); group 2 → (group2.x − 50, 50).
-    // 'left':  group1 center x = 174 (d_left = 24), group2 aligned at 206 (d_right = 32).
-    // 'right': group1 center x = 182 (d_left = 32), group2 aligned at 206 (d_right = 24).
     const group1CenterX = closest === 'left' ? 174 : 182;
-    const group2X = 206 + 50; // group2 aligned center at 206
+    const group2X = 206 + 50;
     const group0 = makeGroupOf(10, 0, { x: 0, y: 0 });
     const group1 = makeCenteredGroup(11, 1, { x: group1CenterX, y: 50 }, 8);
     const group2 = makeGroupOf(12, 2, { x: group2X, y: 0 });
@@ -176,9 +141,6 @@ function makeRowState(closest: 'left' | 'right'): { state: GameState; ctx: Proxi
 
 describe('multi-piece groups (piece-anchored measurement)', () => {
     it('slides a wide group toward its mate and stops at the cap', () => {
-        // makeWideRowScenario(2): five-piece row flush at piece 1, 2° off, then
-        // shifted 10 px away: d = 10, cap = 18·(2/10) = 3.6 → correction 6.4.
-        // Pins that the assist engages for a group far wider than its mated piece.
         const { state, movedGroup } = makeWideRowScenario(2);
         movedGroup.position = { ...movedGroup.position, x: movedGroup.position.x + 10 };
         const ctx = buildProximityContext(
@@ -190,16 +152,12 @@ describe('multi-piece groups (piece-anchored measurement)', () => {
         expect(delta!.x).toBeCloseTo(-6.4);
         expect(delta!.y).toBeCloseTo(0);
 
-        // Applying the correction is idempotent: d now sits at the cap.
         moveGroup(getGroup(state, 11), delta!);
         expect(computeSnapProximityPosition(state, ctx!)).toBeNull();
     });
 });
 
 describe('sticky winner latch', () => {
-    // makeTwoMatedEndsRow(1) under the merge-default tolerances (18 px /
-    // 10°): d1 = 7.2 (piece 1), d5 = 10.8 (piece 5), rotation error 8° →
-    // cap = 18·(8/10) = 14.4. A +x shift grows d1 and shrinks d5 px for px.
     function makeCtx(): { state: GameState; ctx: ProximityContext } {
         const { state } = makeTwoMatedEndsRow(1);
         const ctx = buildProximityContext(
@@ -211,15 +169,11 @@ describe('sticky winner latch', () => {
 
     it('slides toward the latched mate, not a closer one that appears mid-gesture', () => {
         const { state, ctx } = makeCtx();
-        // First evaluation latches piece 1 (closest); d 7.2 < cap → null.
         expect(computeSnapProximityPosition(state, ctx)).toBeNull();
 
         const group = getGroup(state, 11);
         group.position = { ...group.position, x: group.position.x + 7.5 };
 
-        // d1 = 14.7 (excess 0.3), d5 = 3.3 — closer, but the latch holds and
-        // the slide keeps targeting piece 1's mate. A per-call smallest-d
-        // pick would choose piece 5, sit under the cap, and return null.
         const delta = computeSnapProximityPosition(state, ctx)!;
         expect(delta.x).toBeCloseTo(-0.3);
         expect(delta.y).toBeCloseTo(0);
@@ -227,18 +181,13 @@ describe('sticky winner latch', () => {
 
     it('re-latches only when the latched mate stops qualifying', () => {
         const { state, ctx } = makeCtx();
-        expect(computeSnapProximityPosition(state, ctx)).toBeNull(); // latches piece 1
+        expect(computeSnapProximityPosition(state, ctx)).toBeNull();
 
         const group = getGroup(state, 11);
         group.position = { ...group.position, x: group.position.x + 12 };
-        // d1 = 19.2 > tolerance: piece 1 stops qualifying and the latch
-        // re-arms onto piece 5 (d 1.2, under the cap → null).
         expect(computeSnapProximityPosition(state, ctx)).toBeNull();
 
         group.position = { ...group.position, x: group.position.x - 16 };
-        // d1 = 3.2 is now closest, but the re-armed latch holds piece 5
-        // (d 14.8, excess 0.4): the slide targets piece 5's mate. A per-call
-        // smallest-d pick would choose piece 1 and return null.
         const delta = computeSnapProximityPosition(state, ctx)!;
         expect(delta.x).toBeCloseTo(0.4);
         expect(delta.y).toBeCloseTo(0);

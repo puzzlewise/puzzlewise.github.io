@@ -134,7 +134,6 @@ describe('WebGlRenderer', () => {
 
     describe('corner records', () => {
         type Call = { name: string; args: unknown[] };
-        // The fake's GL enums are all 0, so activeTexture(TEXTURE0 + unit) records the unit itself.
         const clipTextures = (calls: Call[]): unknown[] => calls.flatMap((call, i) => {
             if (call.name !== 'texStorage2D') return [];
             const unit = calls.slice(0, i).findLast((c) => c.name === 'activeTexture')?.args[0];
@@ -236,7 +235,6 @@ describe('WebGlRenderer', () => {
             for (let i = 0; i < 50 && host.pendingFrames() > 0; i++) host.runFrame();
         };
         type Call = { name: string; frame: number; args: unknown[]; result?: unknown };
-        /** Calls made while the main vertex array (the first one created) was bound. */
         const withMainVao = (calls: Call[], name: string): Call[] => {
             const mainVao = calls.find((c) => c.name === 'createVertexArray')!.result;
             let bound: unknown = null;
@@ -247,7 +245,6 @@ describe('WebGlRenderer', () => {
             }
             return out;
         };
-        /** Destination byte offset and floats of every halo quad written to the vertex buffer, in order. */
         const quadWrites = (calls: Call[]): { offset: number; data: number[] }[] => {
             const out: { offset: number; data: number[] }[] = [];
             let staging: Float32Array | null = null;
@@ -260,7 +257,6 @@ describe('WebGlRenderer', () => {
             return out;
         };
         const HALO_VERTICES = 4 * (2 * 2 + 16);
-        /** Halo quads with area among those in the last index upload, for a two-piece game. */
         const drawnHalos = (calls: Call[]): number => {
             const indices = withMainVao(calls, 'bufferData').at(-1)!.args[1] as Uint32Array;
             const slots = new Set(Array.from(indices).filter((index) => index < HALO_VERTICES).map((index) => Math.floor(index / 4)));
@@ -685,7 +681,6 @@ describe('WebGlRenderer', () => {
             return makeGameState({ pieces, groups: pieces.map((p) => group(p.id, p.id * 300)), imageUrl: null });
         }
 
-        /** The atlas array texture of each atlas created so far, and its layer count. */
         function atlases(calls: Call[]): { texture: unknown; layers: unknown }[] {
             return calls.flatMap((call, i) => {
                 if (call.name !== 'texStorage3D' || call.args[1] !== ATLAS_LEVELS) return [];
@@ -720,7 +715,6 @@ describe('WebGlRenderer', () => {
 
         test('a context lost mid-build rebuilds the atlas with the same layers and every wanted halo', () => {
             const { host, fake, renderer, canvas } = setup();
-            // Tall slivers: one 1152-texel shelf per layer, which 27 slots and the solved-puzzle headroom overflow.
             const pieces = Array.from({ length: 27 }, (_, id) => makeRectPiece({ id, width: 10, height: 3000 }));
             const game = makeGameState({ pieces, groups: pieces.map((p) => group(p.id, p.id * 10)), imageUrl: null });
             renderer.renderState(game);
@@ -801,7 +795,6 @@ describe('WebGlRenderer', () => {
         const runUntilIdle = (host: FakeFrameHost) => {
             for (let i = 0; i < 50 && host.pendingFrames() > 0; i++) host.runFrame();
         };
-        /** The last upload of that type, skipping halo staging uploads (the ones whose copies follow). */
         const lastUpload = <T extends Float32Array | Uint32Array>(calls: Call[], type: new () => T): T => {
             const isStaging = (at: number): boolean =>
                 calls.slice(at + 1).find((c) => c.name === 'bufferData' || c.name === 'copyBufferSubData')?.name === 'copyBufferSubData';

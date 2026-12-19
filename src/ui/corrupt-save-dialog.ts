@@ -1,20 +1,10 @@
-/**
- * Rather than silently regenerating over an unreadable save, stop and offer a
- * verbatim download of the raw save blobs (recovery / bug report) first.
- */
-
 import type { CorruptSaveData } from '../persistence/index.js';
 import { createDismissableOverlay } from './dismissable-overlay.js';
 
 export interface CorruptSaveDialogOptions {
     container: HTMLElement;
     raw: CorruptSaveData;
-    /**
-     * Fires once regardless of dismissal path (button or Escape). `downloaded`
-     * reports whether the player took a copy first, for recovery-usage telemetry.
-     */
     onDismiss: (info: { downloaded: boolean }) => void;
-    /** Injectable so tests can capture filename/contents without a real download. */
     triggerDownload?: (filename: string, contents: string) => void;
     now?: () => number;
 }
@@ -66,8 +56,6 @@ export function createCorruptSaveDialog(options: CorruptSaveDialogOptions): () =
         onDismiss({ downloaded });
     }
 
-    // No backdrop dismissal: a stray click losing the only copy would defeat the
-    // point. Escape still works (routes through onDismiss, like "Start new game").
     const { overlay, dismiss } = createDismissableOverlay({
         container,
         className: 'corrupt-save-overlay',
@@ -104,11 +92,8 @@ export function createCorruptSaveDialog(options: CorruptSaveDialogOptions): () =
         const { filename, contents } = buildCorruptSaveDownload(raw, now());
         triggerDownload(filename, contents);
         downloaded = true;
-        // Keep the dialog open after download so the player dismisses deliberately.
         downloadBtn.textContent = 'Downloaded ✓';
         downloadBtn.disabled = true;
-        // Disabling the focused button drops focus to <body>; move it to the
-        // remaining action so keyboard/screen-reader users keep a focus anchor.
         newGameBtn.focus();
     });
     buttons.appendChild(downloadBtn);

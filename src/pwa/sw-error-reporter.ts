@@ -1,23 +1,9 @@
-/**
- * Service-worker-side backstop for failures in the worker's own scope, which
- * the page-realm listeners in `analytics/error-tracking.ts` can't see. Mirrors
- * that backstop (sanitized `reason`, low-cardinality `name`, per-session rate
- * limiting) but can't call `track()` (Umami only exists in the page). `post`
- * is injected, keeping the sanitize + rate-limit logic unit-testable.
- */
-
 import { errorName, sanitizeErrorReason } from '../analytics/sanitize-error-reason.js';
 
 export const SW_ERROR_MESSAGE_TYPE = 'sw-error-report';
 
-/**
- * Distinct from the page realm's `'rejection' | 'error'` so an operator can
- * tell a worker-scope failure from a page-scope one in the shared
- * `unhandled-error` event.
- */
 export type SwErrorSource = 'sw-error' | 'sw-rejection';
 
-/** Must stay structured-clonable: crosses realms via `postMessage`. */
 export interface SwErrorReport {
     type: typeof SW_ERROR_MESSAGE_TYPE;
     source: SwErrorSource;
@@ -25,13 +11,6 @@ export interface SwErrorReport {
     reason: string;
 }
 
-/**
- * Caps per distinct `reason` and in total per worker session; budgets are
- * intentionally independent of the page backstop's. Per-reason truncation is
- * silent (unlike the global cap's one-time `RateLimited` notice), so treat any
- * one `reason`'s reported count as a floor — a per-reason notice would bloat
- * notice cardinality under a multi-reason flood.
- */
 const MAX_PER_REASON = 5;
 const MAX_TOTAL = 50;
 

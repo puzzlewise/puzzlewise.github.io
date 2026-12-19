@@ -1,14 +1,5 @@
-/**
- * Geometry/layout metadata derived from a `GameState` or `Piece` — no DOM or
- * rendering.
- */
-
 import type { GameState, GeneratedEdge, Piece, PieceBounds } from './types.js';
 
-/**
- * The bottom-right piece has the most negative image offset.
- * Image size = abs(most negative offset) + one piece cell size.
- */
 export function getImageDimensions(
     state: GameState,
 ): { width: number; height: number } {
@@ -34,11 +25,6 @@ export function getImageDimensions(
     };
 }
 
-/**
- * Piece-local bbox from edge endpoints and `curvePoints`. Used at generation
- * (sealing) and v≤11 save migration; after sealing read `piece.bounds` via
- * `getPieceBounds` — the curve samples are gone by then.
- */
 export function computePieceBounds(piece: { edges: GeneratedEdge[] }): PieceBounds {
     let minX = Infinity;
     let minY = Infinity;
@@ -63,10 +49,6 @@ export function computePieceBounds(piece: { edges: GeneratedEdge[] }): PieceBoun
     return { minX, minY, maxX, maxY };
 }
 
-/**
- * Reads the stored piece-local bounds (set by `model/seal-geometry.ts`) and
- * derives width/height. After sealing, use this rather than re-walking edges.
- */
 export function getPieceBounds(piece: Piece): {
     minX: number;
     minY: number;
@@ -79,7 +61,6 @@ export function getPieceBounds(piece: Piece): {
     return { ...b, width: b.maxX - b.minX, height: b.maxY - b.minY };
 }
 
-/** The rectangular cell size, not including tab protrusions. */
 export function getPieceBaseDimension(
     piece: Piece,
     axis: 'x' | 'y',

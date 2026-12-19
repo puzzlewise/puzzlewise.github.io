@@ -1,8 +1,3 @@
-/**
- * Only single-level hole nesting is verified by tests (frame + circle,
- * frame + two-circle Venn); deeper nesting is unverified.
- */
-
 import type { TopologyGraph, Face } from './dcel.js';
 import { walkLoop } from './half-edge-loop.js';
 import type { Component } from './components.js';
@@ -18,17 +13,11 @@ export function assignHoles(graph: TopologyGraph, components: Component[]): void
         const containingFace = findContainingFace(probe, graph, inner);
         if (!containingFace) continue;
 
-        // Redundant after attachment — same physical region as
-        // `containingFace` — so remove it from the graph.
         const localOuterFace = findLocalOuterFace(inner, graph);
         if (!localOuterFace) continue;
 
         containingFace.innerBoundaries.push(localOuterFace.outerEdge);
 
-        // Retarget: else faces-to-pieces walks `he.twin.face` into the removed
-        // local-outer Face, the faceId→pieceId lookup misses and yields
-        // matePieceId = -1, marking inner-boundary edges as unmated borders and
-        // breaking interactive merge.
         for (const he of walkLoop(localOuterFace.outerEdge)) {
             he.face = containingFace;
         }
@@ -39,9 +28,6 @@ export function assignHoles(graph: TopologyGraph, components: Component[]): void
 }
 
 function findLocalOuterFace(component: Component, graph: TopologyGraph): Face | null {
-    // Most-negative signed area = the local outer face. Uses SAMPLED curve
-    // points: vertex-only shoelace collapses to zero for few-vertex curved
-    // faces (a 2-arc circle has 2 vertices), essential for Venn.
     let bestFace: Face | null = null;
     let mostNegative = Infinity;
     for (const faceId of component.faces) {
@@ -105,12 +91,7 @@ function polygonArea(polygon: Point[]): number {
     return Math.abs(a / 2);
 }
 
-/**
- * SAMPLED points along each edge curve, not endpoints: vertex-only shoelace
- * collapses to zero for few-vertex curved faces (a 2-vertex circle).
- */
 function sampledSignedArea(face: Face): number {
-    // Shoelace is robust to the endpoints duplicated between edges.
     const points = walkLoop(face.outerEdge).flatMap(he => he.curve.sample(8));
 
     let area = 0;

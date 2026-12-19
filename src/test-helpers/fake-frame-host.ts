@@ -1,6 +1,5 @@
 import type { FrameHost } from '../renderer/webgl/frame-scheduler.js';
 
-/** Mirrors the browser: rAF callbacks registered during a frame run next frame; microtasks drain after each callback. */
 export class FakeFrameHost implements FrameHost {
     frame = 0;
     private callbacks = new Map<number, (now: number) => void>();

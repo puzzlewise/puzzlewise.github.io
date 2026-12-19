@@ -1,7 +1,5 @@
 import { describe, it, expect, vi, beforeAll } from 'vitest';
 
-// Passthrough mock: inspect the config the classic strategy builds while still
-// running real generation. See reference_vitest_spy_internal_module_call.
 vi.mock('../puzzle/composable-generator.js', async (importActual) => {
     const actual = await importActual<typeof import('../puzzle/composable-generator.js')>();
     return { ...actual, generateComposablePuzzle: vi.fn(actual.generateComposablePuzzle) };
@@ -17,14 +15,10 @@ import { tracedTabGenerator } from '../puzzle/topology/traced-tab-generator.js';
 import { buildShape } from '../test-helpers/build-shape.js';
 import type { Edge } from '../model/types.js';
 
-// Swap the lazy-load stub for the real traced generator so traced generation
-// runs synchronously in tests (otherwise the stub throws "not loaded").
 beforeAll(() => {
     registerTabGenerator(tracedTabGenerator);
 });
 
-// cols/3 and rows/3 are clean at this grid, matching classicStrategy's
-// baseCutConfig.hf/vf derivation.
 const grid = { cols: 6, rows: 3 };
 const size = { width: 600, height: 300 };
 
@@ -70,14 +64,10 @@ describe('classicStrategy', () => {
         const tracedB = s.generatePieces(grid, size, 999, { classicConfig: { traceSetVersion: 1 } });
         const legacy = generateProceduralPuzzle(grid.cols, grid.rows, size, 999);
         const shapes = (p: { pieces: { edges: Edge[] }[] }) => p.pieces.map((x) => buildShape(x.edges));
-        expect(shapes(tracedB)).toEqual(shapes(tracedA));       // reproducible
-        expect(shapes(tracedA)).not.toEqual(legacy.map((x) => buildShape(x.edges))); // traced actually ran
+        expect(shapes(tracedB)).toEqual(shapes(tracedA));
+        expect(shapes(tracedA)).not.toEqual(legacy.map((x) => buildShape(x.edges)));
     });
 
-    // Guards the init.ts plumbing: the `classicConfig` context entry (missing →
-    // new Classic games silently generate legacy geometry) and the `configKey`
-    // write-back (missing → config never reaches the save/share link, so the
-    // puzzle can't be reproduced).
     it('createNewGame threads classicConfig into generation and onto the state', () => {
         const viewport = { width: 800, height: 600 };
         const state = createNewGame('img', size, viewport, grid, {

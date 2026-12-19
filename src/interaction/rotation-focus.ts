@@ -1,8 +1,3 @@
-/**
- * Anchors the floating rotate buttons. Independent of SelectionManager:
- * focus is short-lived and cleared by virtually any non-rotate interaction.
- */
-
 export type RotationFocusChangeCallback = (focusedGroupId: number | null) => void;
 
 export class RotationFocus {
@@ -35,7 +30,6 @@ export class RotationFocus {
 
     private notify(): void {
         const value = this._focusedGroupId;
-        // Snapshot so a listener that unsubscribes during its callback doesn't shift the in-flight loop.
         for (const listener of this.listeners.slice()) {
             listener(value);
         }

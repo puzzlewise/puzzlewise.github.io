@@ -6,9 +6,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { installBackgroundColor } from './install-background-color.js';
 import { BACKGROUND_COLOR_PRESETS, COLOR_PREFERENCE_KEY, DEFAULT_COLOR_ID } from '../ui/background-color.js';
 
-/** A preset other than the default, so a switch actually changes something. */
 const OTHER_PRESET = BACKGROUND_COLOR_PRESETS.find((p) => p.id !== DEFAULT_COLOR_ID)!;
-/** A third preset, distinct from both the default and {@link OTHER_PRESET}. */
 const THIRD_PRESET = BACKGROUND_COLOR_PRESETS.find(
     (p) => p.id !== DEFAULT_COLOR_ID && p.id !== OTHER_PRESET.id,
 )!;
@@ -56,15 +54,11 @@ describe('installBackgroundColor', () => {
     });
 
     it('reports an unrecognized shared color as invalid', () => {
-        // Palette drift that silently drops a live link's color must stay
-        // visible in analytics.
         const control = installBackgroundColor({ container });
         expect(control.adopt('not-a-real-preset')).toBe('invalid');
     });
 
     it('keeps the recipient’s own color when they already picked one', () => {
-        // Seed a preference *before* install, so the recipient looks like
-        // someone who already chose a color.
         localStorage.setItem(COLOR_PREFERENCE_KEY, OTHER_PRESET.id);
         const control = installBackgroundColor({ container });
 
@@ -86,7 +80,6 @@ describe('installBackgroundColor', () => {
     it('does not report re-selecting the current swatch', () => {
         installBackgroundColor({ container });
         (container.querySelector('.bg-color-button') as HTMLElement).click();
-        // Fresh install with no saved preference selects the default.
         const current = document.querySelector(`[data-swatch-id="${DEFAULT_COLOR_ID}"]`);
         (current as HTMLElement | null)?.click();
 
@@ -94,8 +87,6 @@ describe('installBackgroundColor', () => {
     });
 
     it('updates the picker’s selection when a shared color is adopted', () => {
-        // Pins the picker half of adopt(): re-opening after adopt() shows the
-        // adopted swatch, not the id the picker was created with.
         const control = installBackgroundColor({ container });
         expect(control.adopt(OTHER_PRESET.id)).toBe('adopted');
 
@@ -105,9 +96,6 @@ describe('installBackgroundColor', () => {
     });
 
     it('re-applies the adopted color, not the original, on a theme flip', () => {
-        // Pins the id half of adopt(): the OS-theme handler closes over the id
-        // adopt() updates, so a flip after adopting re-applies the adopted
-        // color, not whatever was current when the handler was created.
         let onChange: (() => void) | undefined;
         vi.stubGlobal('matchMedia', () => ({
             matches: false,

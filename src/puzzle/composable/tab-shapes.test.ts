@@ -12,7 +12,6 @@ describe('classicTabTemplate', () => {
 
         expect(path[0].y).toBe(0);
         expect(path[path.length - 1].y).toBe(0);
-        // Start and end are close to the center (short flanges)
         expect(path[0].x).toBeGreaterThan(0.2);
         expect(path[path.length - 1].x).toBeLessThan(0.8);
     });
@@ -21,7 +20,6 @@ describe('classicTabTemplate', () => {
         const random = createSeededRandom(42);
         const path = classicTabTemplate.generate(random);
 
-        // 1 start + 4 segments × 3 points each = 13
         expect(path).toHaveLength(13);
     });
 

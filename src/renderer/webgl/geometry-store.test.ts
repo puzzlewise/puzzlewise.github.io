@@ -36,8 +36,6 @@ function vertex(store: GeometryStore, index: number): Record<keyof typeof MAIN_A
     };
 }
 
-// Two segment quads with exterior (+1) and interior (-1) sides, plus one
-// interior-only fan triangle around a hub.
 const STROKE: StrokeMesh = {
     centers: new Float32Array([0, 0, 0, 0, 10, 0, 10, 0, 5, 5]),
     normals: new Float32Array([0, -1, 0, 1, 0, -1, 0, 1, 1, 0]),
@@ -256,7 +254,6 @@ describe('GeometryStore', () => {
     });
 
     test('corners link each edge to its loop neighbors and tell convex from reflex', () => {
-        // An L: the corner at (50, 50) is reflex, every other corner convex.
         const piece = polygonPiece([
             { x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 50 },
             { x: 50, y: 50 }, { x: 50, y: 100 }, { x: 0, y: 100 },
@@ -363,7 +360,6 @@ describe('GeometryStore fragment-clip tails', () => {
 });
 
 describe('GeometryStore debug stroke copies', () => {
-    // Piece 0's right edge (1) mates piece 1's left edge (7).
     function matedStore(stroked: number[] = [0, 1]) {
         const { pieces, meshes } = twoPieces();
         Object.assign(pieces[0].edges[1], { matePieceId: 1, mateEdgeId: 7 });

@@ -1,17 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import { decimals, worstPrecision } from './precision.js';
 
-/**
- * These helpers *define* the geometry-precision invariant (#487), so they're
- * unit-tested, not only through their two consumers — neither of which reaches
- * `decimals`'s exponential branch (both quantize near-zero values to 0 first),
- * the blindness that let it ship broken.
- */
 describe('decimals', () => {
     it('counts the digits after the decimal point', () => {
         expect(decimals(1.23)).toBe(2);
         expect(decimals(-1.5)).toBe(1);
-        // 0.30000000000000004 — the float residue the invariant exists to catch.
         expect(decimals(0.1 + 0.2)).toBe(17);
     });
 
@@ -21,8 +14,6 @@ describe('decimals', () => {
         expect(decimals(1000)).toBe(0);
     });
 
-    // `String(1e-7)` is `"1e-7"`, which contains no `.` at all: splitting on
-    // `.` alone reports 0 decimals for a number carrying 7 of them.
     it('expands negative exponents instead of reading them as zero decimals', () => {
         expect(decimals(1e-7)).toBe(7);
         expect(decimals(1.5e-7)).toBe(8);
@@ -30,16 +21,11 @@ describe('decimals', () => {
         expect(decimals(-2.5e-8)).toBe(9);
     });
 
-    // The other end of the exponential range: `String(1e21)` is `"1e+21"`, so
-    // the expansion must not report a *negative* decimal count.
     it('reports zero decimals for large exponents', () => {
         expect(decimals(1e21)).toBe(0);
         expect(decimals(1.5e21)).toBe(0);
     });
 
-    // Non-finite values read as 0 decimals and sail through the invariant.
-    // Pinned so nobody mistakes the precision check for a finiteness check —
-    // quantizePieceGeometry passes non-finite inputs through by design.
     it('reports zero decimals for non-finite values', () => {
         expect(decimals(NaN)).toBe(0);
         expect(decimals(Infinity)).toBe(0);
@@ -88,9 +74,6 @@ describe('worstPrecision', () => {
         });
     });
 
-    // A Map's contents are invisible to Object.entries, so walking one would
-    // report 0 decimals and pass vacuously — and the obvious next target,
-    // state.groups, holds a Map (PieceGroup.pieces).
     it('throws rather than passing vacuously on a Map or Set', () => {
         expect(() => worstPrecision({ pieces: new Map([[1, { x: 0.125 }]]) }))
             .toThrow(/Map \(at `\.pieces`\)/);

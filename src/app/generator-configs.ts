@@ -9,11 +9,6 @@ export interface GeneratorConfigs {
     classicConfig?: { traceSetVersion: number };
 }
 
-/**
- * A Classic game without `classicConfig` runs the legacy straight-grid
- * generator, so `classic && forceLegacyClassic` producing `{}` is deliberate —
- * not an omission.
- */
 export function generatorConfigsForNewGame(opts: {
     cutStyle: CutStyle;
     fractalConfig?: FractalDialogConfig;
@@ -26,9 +21,6 @@ export function generatorConfigsForNewGame(opts: {
         configs.fractalConfig = { borderless: opts.fractalConfig.borderless };
     }
 
-    // This path only creates fresh puzzles, so stamping the current trace-set
-    // version is always correct; older saves/links are reproduced verbatim
-    // elsewhere.
     if (opts.cutStyle === 'wavy') {
         configs.wavyConfig = {
             borderless: opts.wavyConfig?.borderless ?? false,
@@ -36,13 +28,10 @@ export function generatorConfigsForNewGame(opts: {
         };
     }
 
-    // Same stamping rationale as wavyConfig above.
     if (opts.cutStyle === 'triangles') {
         configs.trianglesConfig = { traceSetVersion: CURRENT_TRACE_SET_VERSION };
     }
 
-    // Stamping activates the sine-based generator for fresh Classic puzzles;
-    // withholding it selects the legacy cut (see the function doc).
     if (opts.cutStyle === 'classic' && !opts.forceLegacyClassic) {
         configs.classicConfig = { traceSetVersion: CURRENT_TRACE_SET_VERSION };
     }

@@ -1,8 +1,3 @@
-/**
- * For base-cut-driven topologies (e.g. Venn) where the cuts define the piece
- * geometry and tabs would only confuse it.
- */
-
 import type { Curve } from './curve.js';
 import type { TabGenerator } from './plugin-types.js';
 

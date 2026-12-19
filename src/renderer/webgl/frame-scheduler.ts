@@ -5,18 +5,10 @@ export interface FrameHost {
 }
 
 export interface FrameWork {
-    /** Must be a no-op when nothing is dirty: both paths can fire for one change. */
     draw(inFrame: boolean): void;
-    /** Returns whether an animation is still running. */
     tick(now: number): boolean;
 }
 
-/**
- * Input-driven changes (pan, pinch, wheel) can arrive several times per frame,
- * so they draw on the next frame. The app already batches drag updates in its
- * own rAF callback, where a nested rAF would fire a frame late; those draw
- * after the current task instead.
- */
 export class FrameScheduler {
     private readonly host: FrameHost;
     private readonly work: FrameWork;

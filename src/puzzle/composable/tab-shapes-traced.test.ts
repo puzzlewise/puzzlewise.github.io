@@ -32,7 +32,6 @@ describe('tracedTabTemplate', () => {
     it('produces different paths for different outer seeds', () => {
         const a = tracedTabTemplate.generate(createSeededRandom(1));
         const b = tracedTabTemplate.generate(createSeededRandom(2));
-        // If the outer call had no effect, the sub-PRNG isn't seeded from it.
         const allEqual = a.length === b.length && a.every((p, i) =>
             Math.abs(p.x - b[i].x) < 1e-9 && Math.abs(p.y - b[i].y) < 1e-9,
         );
@@ -62,7 +61,6 @@ describe('createTracedTabTemplate', () => {
     });
 
     it('selects only from the provided template list', () => {
-        // Single-element lists force idx 0, so the outputs differ only by source geometry.
         const onlyFirst = createTracedTabTemplate([TRACED_TEMPLATES[0]]);
         const onlySecond = createTracedTabTemplate([TRACED_TEMPLATES[1]]);
         const a = onlyFirst.generate(createSeededRandom(123));

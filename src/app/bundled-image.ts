@@ -1,12 +1,3 @@
-/**
- * The image bundled with the app (`public/first-puzzle.jpg`): the first puzzle
- * for a brand-new visitor (chosen to contrast with the default background),
- * and the fallback when the Unsplash fetch fails.
- *
- * The legacy fallback asset `public/puzzle-image.jpg` must stay deployed
- * untouched: old saves and share links reference it with 800×600 geometry.
- */
-
 import type { ImageAttribution, Size, Orientation } from '../model/types.js';
 import { BUNDLED_IMAGE_URL, BUNDLED_PORTRAIT_IMAGE_URL } from '../images/bundled-image-urls.js';
 

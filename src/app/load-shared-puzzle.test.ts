@@ -19,17 +19,10 @@ vi.mock('../ui/index.js', async (importOriginal) => ({
     yieldForPaint: vi.fn(async () => {}),
     showToast: vi.fn(),
 }));
-// `createNewGameAsync` runs for real for a plain Classic payload, and its
-// registry imports `tracedTabGeneratorStub` from this module — pass the rest
-// through via `importOriginal` or that generation breaks.
 vi.mock('../puzzle/topology/traced-tab-loader.js', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../puzzle/topology/traced-tab-loader.js')>();
     return { ...actual, preloadTracedTabGenerator: vi.fn(async () => {}) };
 });
-// Plain `vi.spyOn` can't intercept a cross-module call under Vite; wrap the
-// real `createNewGameAsync` via `vi.mock` passthrough so tests can override
-// it (traced-tab payloads, cancel signal inspection) while plain-Classic
-// tests exercise real generation.
 vi.mock('../game/index.js', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../game/index.js')>();
     return { ...actual, createNewGameAsync: vi.fn(actual.createNewGameAsync) };
@@ -40,18 +33,8 @@ import { preloadTracedTabGenerator } from '../puzzle/topology/traced-tab-loader.
 import { createNewGameAsync, GenerationCanceledError } from '../game/index.js';
 import { loadSharedPuzzle, type LoadSharedPuzzleDeps } from './load-shared-puzzle.js';
 
-/**
- * The wrapped real implementation, captured so `beforeEach` can restore it
- * explicitly: `vi.clearAllMocks()` clears call records but not a per-test
- * `mockImplementation`, which would otherwise leak into later tests.
- */
 const realCreateNewGameAsync = vi.mocked(createNewGameAsync).getMockImplementation()!;
 
-/**
- * Minimal decoded payload: required fields only, cut style forced to plain
- * Classic so real generation never needs the traced-tab chunk this file
- * doesn't register. Callers override the fields each test cares about.
- */
 function payload(overrides: Partial<SharePayload> = {}): SharePayload {
     return {
         v: 1,
@@ -75,11 +58,6 @@ describe('loadSharedPuzzle', () => {
     let replacedGameAnalytics: Mock<(savedState: GameState | undefined) => ReplacedGameData | undefined>;
     let adopt: Mock<BackgroundColorControl['adopt']>;
     let deps: LoadSharedPuzzleDeps;
-    /**
-     * Restored one by one, not via `vi.restoreAllMocks()`: no `restoreMocks`
-     * in `vite.config.ts`, and a blanket restore would strip the `vi.mock`
-     * factory implementations above.
-     */
     let warnSpy: MockInstance<typeof diagnostics.warn> | undefined;
 
     beforeEach(() => {
@@ -120,8 +98,6 @@ describe('loadSharedPuzzle', () => {
 
         expect(install).toHaveBeenCalledTimes(1);
         const installedState = install.mock.calls[0][0];
-        // The pass-through arm of the blank collapse: without it, `imageUrl =
-        // null` would pass the suite while every photo share link arrives blank.
         expect(installedState.imageUrl).toBe(
             'https://images.unsplash.com/photo-123?w=1080',
         );
@@ -158,9 +134,6 @@ describe('loadSharedPuzzle', () => {
     });
 
     it('generates a blank puzzle at the dimensions the link recorded', async () => {
-        // `is` is part of the reproduction contract: a transposed or ignored
-        // `is` cuts the puzzle differently than the sharer saw it. Non-square
-        // on purpose — the helper's default wouldn't catch a transposition.
         await loadSharedPuzzle(payload({ i: 'blank', is: [777, 555] }), undefined, deps);
 
         expect(vi.mocked(createNewGameAsync).mock.calls.at(-1)![1]).toEqual({
@@ -170,8 +143,6 @@ describe('loadSharedPuzzle', () => {
     });
 
     it('loads a legacy data: URL with an uppercase scheme as a puzzle with no image', async () => {
-        // `new URL` lowercases `.protocol`, so an uppercase `DATA:` link passes
-        // wire validation; the collapse must match case-insensitively too.
         const legacy = 'DATA:image/png;base64,' + 'A'.repeat(64);
         await loadSharedPuzzle(payload({ i: legacy }), undefined, deps);
 
@@ -179,9 +150,6 @@ describe('loadSharedPuzzle', () => {
     });
 
     it('loads a legacy data: URL with leading whitespace as a puzzle with no image', async () => {
-        // `new URL` strips leading whitespace before reading `.protocol`, so a
-        // leading-space `data:` link passes wire validation; the collapse must
-        // match that too.
         const legacy = ' data:image/png;base64,' + 'A'.repeat(64);
         await loadSharedPuzzle(payload({ i: legacy }), undefined, deps);
 
@@ -216,12 +184,9 @@ describe('loadSharedPuzzle', () => {
     });
 
     it('toasts when progress in the link could not be applied', async () => {
-        // A single-id merge entry is structurally invalid (a merge needs ≥2
-        // pieces), so `applyProgress` rejects it regardless of geometry.
         await loadSharedPuzzle(payload({ pr: { m: [[1]] } }), undefined, deps);
 
         expect(showToast).toHaveBeenCalledWith("Couldn't load progress — starting from scratch");
-        // The puzzle still loads despite the rejected progress.
         expect(install).toHaveBeenCalledTimes(1);
     });
 
@@ -238,10 +203,6 @@ describe('loadSharedPuzzle', () => {
         expect(onGameAnalytics).toHaveBeenCalledWith(expected, expect.anything());
         expect(onGameAnalytics.mock.calls[0][1]).toBe(install.mock.calls[0][0]);
         expect(umamiTrack).toHaveBeenCalledWith('new-game-started', expected);
-        // #507: bootstrap clears the cached analytics on every `session.install`,
-        // which is safe only because this assignment runs *after* it. Pin that
-        // order — a reorder above `install` would let the clear wipe the fresh
-        // payload, silently degrading every completion event to state-derived.
         expect(vi.mocked(install).mock.invocationCallOrder[0]).toBeLessThan(
             vi.mocked(onGameAnalytics).mock.invocationCallOrder[0],
         );
@@ -297,8 +258,6 @@ describe('loadSharedPuzzle', () => {
 
     it('adopts a shared background color and reports the outcome', async () => {
         vi.mocked(createNewGameAsync).mockResolvedValue(makeAsyncGenerationResult());
-        // 'invalid' not 'adopted': proves the reported outcome is whatever
-        // `adopt` returns, not a value `loadSharedPuzzle` assumes.
         adopt.mockReturnValue('invalid');
 
         await loadSharedPuzzle(payload({ bgc: 'indigo-darker' }), undefined, deps);
@@ -317,10 +276,6 @@ describe('loadSharedPuzzle', () => {
         expect(hideLoadingOverlay).toHaveBeenCalled();
     });
 
-    // #500: a throw after `install` but before the puzzle is saved leaves the
-    // session holding a half-applied puzzle. Rolling it back keeps the boot
-    // fallback's `hasGame()` gate from mistaking that for a finished game and
-    // suppressing the last-resort puzzle.
     it('rolls the session back when fitView throws after install', async () => {
         vi.mocked(createNewGameAsync).mockResolvedValue(makeAsyncGenerationResult());
         fitView.mockImplementation(() => { throw new Error('fit boom'); });
@@ -329,15 +284,11 @@ describe('loadSharedPuzzle', () => {
 
         expect(install).toHaveBeenCalledTimes(1);
         expect(uninstall).toHaveBeenCalledTimes(1);
-        // Rolled back, not rolled back before it was even installed.
         expect(uninstall.mock.invocationCallOrder[0])
             .toBeGreaterThan(install.mock.invocationCallOrder[0]);
     });
 
     it('rolls the session back when install itself throws', async () => {
-        // The wrapped trio's first step: a mid-install throw leaves the session
-        // holding a stale reference (see game-session's render-throw case), so
-        // the rollback must reach install too, not just fit/persist.
         vi.mocked(createNewGameAsync).mockResolvedValue(makeAsyncGenerationResult());
         install.mockImplementation(() => { throw new Error('install boom'); });
 
@@ -356,8 +307,6 @@ describe('loadSharedPuzzle', () => {
     });
 
     it('does not roll back when a step after the puzzle is saved throws', async () => {
-        // The save already succeeded, so boot restores the puzzle — tearing it
-        // back down here would be the regression. The window closes at persist.
         vi.mocked(createNewGameAsync).mockResolvedValue(makeAsyncGenerationResult());
         onGameAnalytics.mockImplementation(() => { throw new Error('analytics boom'); });
 
@@ -368,9 +317,6 @@ describe('loadSharedPuzzle', () => {
     });
 
     it('reports piece-count-mismatch with repro params when generation flags one', async () => {
-        // Drive the callback directly rather than build a broken puzzle: the
-        // detector is covered in generator.test.ts; this owns the wiring — the
-        // callback is passed, captured, and reported against the resolved state.
         warnSpy = vi.spyOn(diagnostics, 'warn').mockImplementation(() => {});
         vi.mocked(createNewGameAsync).mockImplementation(async (imageUrl, imageSize, viewport, grid, options, signal) => {
             options?.onPieceCountMismatch?.({ expected: 4, actual: 2, baseCutId: 'sine' });
@@ -387,10 +333,6 @@ describe('loadSharedPuzzle', () => {
             cols: 8,
             rows: 6,
         }));
-        // On a local `npm run dev` the console copy is the only signal (`track`
-        // is a no-op without a website ID), so it is tested here, not
-        // incidental. Asserted against the payload read back out of the tracked
-        // call so dropping a repro field from the console copy fails.
         const tracked = umamiTrack.mock.calls
             .find(([name]) => name === 'piece-count-mismatch')?.[1];
         expect(warnSpy).toHaveBeenCalledWith('[piece-count] repro params', tracked);
@@ -402,11 +344,7 @@ describe('loadSharedPuzzle', () => {
         expect(names).not.toContain('piece-count-mismatch');
     });
 
-    // Closes the `source: 'repro'` gap (#512): a `__reproPuzzle` replay runs
-    // this flow, and without an explicit source it reports as a real
-    // recipient's 'shared' — a developer's replays become apparent incidents.
     it('reports source repro when the caller identifies the load as a repro replay', async () => {
-        // Spied purely to silence it; console copy asserted once above.
         warnSpy = vi.spyOn(diagnostics, 'warn').mockImplementation(() => {});
         vi.mocked(createNewGameAsync).mockImplementation(async (imageUrl, imageSize, viewport, grid, options, signal) => {
             options?.onPieceCountMismatch?.({ expected: 4, actual: 2, baseCutId: 'sine' });
@@ -425,7 +363,7 @@ describe('loadSharedPuzzle', () => {
         await loadSharedPuzzle(payload(), undefined, deps);
 
         expect(umamiTrack).toHaveBeenCalledWith('new-game-started', expect.objectContaining({
-            generationMode: 'sync-fallback', // jsdom has no Worker
+            generationMode: 'sync-fallback',
             generationMs: expect.any(Number),
         }));
     });
@@ -441,12 +379,7 @@ describe('loadSharedPuzzle', () => {
         expect(vi.mocked(showLoadingOverlay).mock.calls[0][1]?.onCancel).toBeUndefined();
     });
 
-    // Cancellation is observed by `createNewGameAsync` itself; this file adds
-    // no synchronous abort checkpoint, so this is the only way a load unwinds
-    // on cancel.
     it('cancel unwinds silently: no install, no new-game-started, overlay hidden', async () => {
-        // Hang the generation await until the test cancels mid-flight,
-        // mirroring the real worker client's reaction to an aborted signal.
         vi.mocked(createNewGameAsync).mockImplementation(async (imageUrl, imageSize, viewport, grid, options, signal) => {
             await new Promise((resolve) => setTimeout(resolve, 0));
             if (signal?.aborted) throw new GenerationCanceledError();
@@ -457,14 +390,12 @@ describe('loadSharedPuzzle', () => {
         const onCancel = vi.mocked(showLoadingOverlay).mock.calls[0][1]!.onCancel!;
         onCancel();
 
-        await expect(promise).resolves.toBeUndefined(); // resolves, does not reject
+        await expect(promise).resolves.toBeUndefined();
         expect(install).not.toHaveBeenCalled();
         expect(umamiTrack).not.toHaveBeenCalledWith('new-game-started', expect.anything());
         expect(umamiTrack).toHaveBeenCalledWith('generation-canceled', expect.objectContaining({
             source: 'shared',
             cutStyle: 'classic',
-            // 8×6 is wider than tall and the link stores the grid oriented —
-            // the same test `buildSharedGameData` runs for `new-game-started`.
             orientation: 'landscape',
             cols: 8,
             rows: 6,
@@ -474,9 +405,6 @@ describe('loadSharedPuzzle', () => {
     });
 
     it("reports a canceled __reproPuzzle replay as source 'repro', not 'shared'", async () => {
-        // `__reproPuzzle` ships in production builds and dev-deploy reports to
-        // production's Umami website ID, so a hardcoded 'shared' would file a
-        // developer's abandoned replay as real recipient abandonment (#512).
         vi.mocked(createNewGameAsync).mockImplementation(async (_u, _s, _v, _g, _o, signal) => {
             await new Promise((resolve) => setTimeout(resolve, 0));
             if (signal?.aborted) throw new GenerationCanceledError();

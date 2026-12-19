@@ -19,8 +19,6 @@ describe('shouldConfirmNewGame', () => {
     });
 
     it('should not confirm when there is no game at all (zero counts)', () => {
-        // app/install-toolbar.ts reports 0/0 when boot left no game; the #488
-        // guard relies on `0 < 0` being false so the dialog opens with nothing to lose.
         expect(shouldConfirmNewGame(false, 0, 0)).toBe(false);
     });
 

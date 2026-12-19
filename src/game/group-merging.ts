@@ -16,24 +16,13 @@ import { pieceCenterLocal } from './group-bounds.js';
 import { shouldSuppressMerge } from './pile-detection.js';
 import { rotateGroup } from './rotate-group.js';
 
-/** Maximum cascade depth to prevent infinite loops in degenerate cases. */
 const MAX_CASCADE_DEPTH = 50;
 
 export interface MergeResult {
     group: PieceGroup;
-    /** Number of individual merges that happened (including cascades). */
     mergeCount: number;
 }
 
-/**
- * The target group is the anchor — its position stays fixed while the moved
- * group's pieces are absorbed. The moved group is left intact; `processDrop`
- * removes it afterwards.
- *
- * Takes the candidate, not loose fields: `snapDelta` was measured under
- * `movedPiece`'s pivot, and a mismatched pair would compile but land the group
- * elsewhere.
- */
 export function mergeGroups(
     state: GameState,
     candidate: Pick<
@@ -42,10 +31,6 @@ export function mergeGroups(
     >,
 ): PieceGroup {
     const { movedGroup, targetGroup, movedPiece, snapDelta } = candidate;
-    // Snap the moved group's rotation to the target's first, pivoting on the
-    // mated piece's center — the same pivot measureEdgeAlignment simulated, so
-    // the snapDelta below lands the group exactly. Quarter-turn merges have
-    // delta 0, so this is a no-op there.
     const rotDelta = signedAngularDelta(targetGroup.rotation, movedGroup.rotation);
     if (Math.abs(rotDelta) > SNAP_EPSILON_DEG) {
         rotateGroup(
@@ -54,12 +39,8 @@ export function mergeGroups(
         );
     }
 
-    // Then snap position. Both groups now share a rotation, so the local-frame
-    // piece-offset rebasing below is correct.
     moveGroup(movedGroup, snapDelta);
 
-    // The raw position diff is world-space; inverse-rotate it so the per-piece
-    // offsets are in the target group's un-rotated local space.
     const rawDiff: Point = {
         x: movedGroup.position.x - targetGroup.position.x,
         y: movedGroup.position.y - targetGroup.position.y,
@@ -78,7 +59,6 @@ export function mergeGroups(
     return targetGroup;
 }
 
-/** The candidate with the smallest snap delta wins — the most natural snap feel. */
 export function selectBestCandidate(candidates: MergeCandidate[]): MergeCandidate {
     if (candidates.length === 0) {
         throw new Error('No candidates to select from');
@@ -101,9 +81,6 @@ export function selectBestCandidate(candidates: MergeCandidate[]): MergeCandidat
     return best;
 }
 
-/**
- * Mutates the game state in place. `tolerance` is in pixels.
- */
 export function processDrop(
     movedGroupId: number,
     state: GameState,
@@ -124,7 +101,6 @@ export function processDrop(
             break;
         }
 
-        // Merge one at a time — merging changes the group structure.
         const best = selectBestCandidate(candidates);
 
         mergeGroups(state, best);

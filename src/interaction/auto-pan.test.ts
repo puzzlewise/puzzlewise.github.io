@@ -96,7 +96,6 @@ describe('AutoPanController', () => {
         moveCalls = [];
         renderCount = 0;
 
-        // RAF/CAF are missing in some test environments.
         if (!globalThis.requestAnimationFrame) {
             (globalThis as { requestAnimationFrame?: unknown }).requestAnimationFrame = () => 0;
         }
@@ -169,7 +168,7 @@ describe('AutoPanController', () => {
 
         it('does not reschedule RAF when velocity is zero', () => {
             controller.start(42);
-            controller.updatePointer({ x: 500, y: 400 }); // center — zero velocity
+            controller.updatePointer({ x: 500, y: 400 });
             expect(requestAnimationFrame).toHaveBeenCalledTimes(1);
 
             rafCallback!(16);
@@ -179,7 +178,7 @@ describe('AutoPanController', () => {
 
         it('reschedules RAF while velocity is non-zero', () => {
             controller.start(42);
-            controller.updatePointer({ x: 5, y: 400 }); // edge zone
+            controller.updatePointer({ x: 5, y: 400 });
             expect(requestAnimationFrame).toHaveBeenCalledTimes(1);
 
             rafCallback!(16);
@@ -191,11 +190,11 @@ describe('AutoPanController', () => {
 
         it('restarts RAF when pointer re-enters an edge zone after a zero-velocity tick', () => {
             controller.start(42);
-            controller.updatePointer({ x: 500, y: 400 }); // center
-            rafCallback!(16); // zero-velocity tick
+            controller.updatePointer({ x: 500, y: 400 });
+            rafCallback!(16);
             expect(requestAnimationFrame).toHaveBeenCalledTimes(1);
 
-            controller.updatePointer({ x: 5, y: 400 }); // now in edge zone
+            controller.updatePointer({ x: 5, y: 400 });
             expect(requestAnimationFrame).toHaveBeenCalledTimes(2);
         });
     });

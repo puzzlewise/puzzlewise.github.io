@@ -292,8 +292,6 @@ describe('createStringPreference exists()', () => {
     });
 
     it('is true even when the stored value is outside the allowed list', () => {
-        // exists() reports raw key presence — a returning user with a
-        // stale/invalid value is still a returning user.
         localStorage.setItem(KEY, 'not-allowed');
         const store = createStringPreference({
             key: KEY,

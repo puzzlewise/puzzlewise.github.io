@@ -100,9 +100,6 @@ describe('backup-pool.json catalog', () => {
         }
     });
 
-    // Guards a bad re-harvest: an off-domain URL would pass the shape checks
-    // above but render a transparent piece (CSP img-src) or fail the Worker's
-    // /download origin check at runtime, silently — catch it at CI instead.
     it('hotlinks only https unsplash hosts', () => {
         for (const r of catalog) {
             for (const url of [r.imageUrl, r.thumbUrl]) {

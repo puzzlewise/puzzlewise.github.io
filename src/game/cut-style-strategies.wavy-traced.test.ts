@@ -1,7 +1,5 @@
 import { describe, it, expect, vi, beforeAll } from 'vitest';
 
-// Passthrough mock: inspect the config the wavy strategy builds while still
-// running real generation. See reference_vitest_spy_internal_module_call.
 vi.mock('../puzzle/composable-generator.js', async (importActual) => {
     const actual = await importActual<typeof import('../puzzle/composable-generator.js')>();
     return { ...actual, generateComposablePuzzle: vi.fn(actual.generateComposablePuzzle) };
@@ -14,8 +12,6 @@ import { tracedTabGenerator } from '../puzzle/topology/traced-tab-generator.js';
 import { buildShape } from '../test-helpers/build-shape.js';
 import type { Edge } from '../model/types.js';
 
-// Swap the lazy-load stub for the real traced generator so traced generation
-// runs synchronously in tests (otherwise the stub throws "not loaded").
 beforeAll(() => {
     registerTabGenerator(tracedTabGenerator);
 });
@@ -50,7 +46,7 @@ describe('wavy strategy tab generator selection', () => {
         const tracedB = s.generatePieces(grid, size, 999, { wavyConfig: { traceSetVersion: 1 } });
         const classic = s.generatePieces(grid, size, 999, {});
         const shapes = (p: { pieces: { edges: Edge[] }[] }) => p.pieces.map((x) => buildShape(x.edges));
-        expect(shapes(tracedB)).toEqual(shapes(tracedA));   // reproducible
-        expect(shapes(tracedA)).not.toEqual(shapes(classic)); // traced actually ran
+        expect(shapes(tracedB)).toEqual(shapes(tracedA));
+        expect(shapes(tracedA)).not.toEqual(shapes(classic));
     });
 });

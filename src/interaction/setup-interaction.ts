@@ -1,8 +1,3 @@
-/**
- * The router owns container listeners; this file builds the collaborators
- * and connects them via the router's hooks.
- */
-
 import type { GameState, Point } from '../model/types.js';
 import { getGroupForPiece, moveGroup, tryGetGroup } from '../model/helpers.js';
 import type { Renderer } from '../renderer/types.js';
@@ -36,7 +31,6 @@ export interface InteractionSetupOptions {
     panViewport?: (screenDelta: Point) => void;
     selectionManager?: SelectionManager;
     rotationFocus?: RotationFocus;
-    /** Active snap tolerances; omit to disable snap proximity rotation. */
     getSnapTolerances?: () => SnapTolerances;
 }
 
@@ -51,8 +45,6 @@ export function setupInteraction(options: InteractionSetupOptions): () => void {
 
     const deltaToWorld = screenDeltaToWorld ?? ((d: Point) => d);
 
-    // Auto-pan moves the viewport within its own frame, so its group render
-    // can't wait for the next one; it renders now and supersedes a pending one.
     const dragRender = createFrameCoalescer(onStateChanged);
     const renderNow = (): void => {
         dragRender.cancel();
@@ -135,7 +127,6 @@ export function setupInteraction(options: InteractionSetupOptions): () => void {
         })
         : null;
 
-    // Decided once at drag start and held until the gesture resolves.
     let backgroundMode: 'pan' | 'marquee' = 'pan';
 
     function applyOffsetDragIfSingleGroup(groupId: number): void {
@@ -181,7 +172,6 @@ export function setupInteraction(options: InteractionSetupOptions): () => void {
                 applyOffsetDragIfSingleGroup(drag.groupId);
                 autoPan?.start(drag.groupId);
                 autoPan?.updatePointer({ x: evt.clientX, y: evt.clientY });
-                // Single-group drags only: rotating one group of a multi-selection would disturb the arrangement.
                 if (expandToSelection(drag.groupId).length === 1) {
                     snapRotation?.start(drag.groupId);
                 }
@@ -216,18 +206,11 @@ export function setupInteraction(options: InteractionSetupOptions): () => void {
         onBackgroundPan: {
             start: (evt) => {
                 rotationFocus?.clearFocus();
-                // start fires from the move that crosses the drag threshold, so evt.shiftKey
-                // is the authoritative Shift read for arming the marquee (press-then-hold-Shift
-                // still arms it). The button's cosmetic shiftHint reads the key separately and
-                // may briefly disagree without affecting the gesture.
                 const wantMarquee =
                     !!marquee && !!selectionManager &&
                     (selectionManager.marqueeActive || evt.shiftKey);
                 if (wantMarquee) {
                     backgroundMode = 'marquee';
-                    // A marquee needs the tool on. marqueeActive already implies it; the Shift
-                    // shortcut may not, so enable it here (Shift+drag leaves multi-select on but
-                    // doesn't arm the marquee).
                     if (!selectionManager.toolActive) {
                         selectionManager.toolActive = true;
                     }

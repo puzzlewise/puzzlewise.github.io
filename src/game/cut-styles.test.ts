@@ -82,7 +82,6 @@ describe('saveCutStylePreference / loadCutStylePreference', () => {
     });
 
     it('migrates legacy integer indices to ids', () => {
-        // Pre-migration order: classic=0, fractal=1, composable=2.
         localStorage.setItem(CUT_STYLE_PREFERENCE_KEY, '0');
         expect(loadCutStylePreference()).toBe('classic');
         localStorage.setItem(CUT_STYLE_PREFERENCE_KEY, '1');

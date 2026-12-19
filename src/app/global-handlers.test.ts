@@ -19,7 +19,6 @@ import { markPuzzleTable } from '../renderer/puzzle-table.js';
 
 describe('installGlobalHandlers', () => {
     let container: HTMLElement;
-    /** jsdom doesn't implement this method, so the "original" is `undefined`. */
     let originalSetResourceTimingBufferSize: Performance['setResourceTimingBufferSize'] | undefined;
 
     beforeEach(() => {
@@ -30,9 +29,6 @@ describe('installGlobalHandlers', () => {
     });
 
     afterEach(() => {
-        // Tests below overwrite/delete this on the shared `performance`
-        // global; restore it so later tests (any shuffle order) don't inherit
-        // a leftover spy or deleted method.
         if (originalSetResourceTimingBufferSize === undefined) {
             delete (performance as unknown as { setResourceTimingBufferSize?: unknown })
                 .setResourceTimingBufferSize;
@@ -43,7 +39,6 @@ describe('installGlobalHandlers', () => {
     });
 
     it('initializes analytics before error tracking and the worker bridge', () => {
-        // Error reporting must not run before the tracker it reports through.
         installGlobalHandlers(container);
         const order = [
             vi.mocked(initAnalytics).mock.invocationCallOrder[0],
@@ -51,8 +46,6 @@ describe('installGlobalHandlers', () => {
             vi.mocked(initSwErrorReporting).mock.invocationCallOrder[0],
         ];
         expect(order).toEqual([...order].sort((a, b) => a - b));
-        // `sort` parks `undefined` last, so a dropped call wouldn't perturb
-        // the order assertion — pin that all three actually ran.
         expect(initAnalytics).toHaveBeenCalledTimes(1);
         expect(initErrorTracking).toHaveBeenCalledTimes(1);
         expect(initSwErrorReporting).toHaveBeenCalledTimes(1);
@@ -64,7 +57,6 @@ describe('installGlobalHandlers', () => {
     });
 
     it('enlarges the resource-timing buffer', () => {
-        // Backs the traced-chunk cacheState dimension on long PWA sessions.
         const spy = vi.fn();
         performance.setResourceTimingBufferSize = spy;
         installGlobalHandlers(container);
@@ -72,9 +64,6 @@ describe('installGlobalHandlers', () => {
     });
 
     it('does not throw when setResourceTimingBufferSize is unavailable', () => {
-        // Defensive against environments without the Resource Timing Level 2
-        // API (the DOM types claim it's always present) — pins the `?.` in
-        // global-handlers.ts.
         delete (performance as unknown as { setResourceTimingBufferSize?: unknown })
             .setResourceTimingBufferSize;
         expect(() => installGlobalHandlers(container)).not.toThrow();
@@ -92,8 +81,6 @@ describe('installGlobalHandlers', () => {
     });
 
     it('leaves the context menu alone outside the table', () => {
-        // Long-press copy of share links and repro params inside the info
-        // modal has to keep working.
         installGlobalHandlers(container);
         const modal = document.createElement('div');
         container.appendChild(modal);
@@ -133,8 +120,6 @@ describe('installGlobalHandlers', () => {
     });
 
     it('omits the version badge when VITE_APP_VERSION is unset', () => {
-        // Unset under Vitest by default; if the `if (appVersion)` guard were
-        // dropped, an empty badge div would be appended instead of nothing.
         installGlobalHandlers(container);
         expect(container.querySelector('.app-version')).toBeNull();
     });

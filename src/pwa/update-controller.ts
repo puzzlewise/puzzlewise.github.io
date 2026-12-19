@@ -1,16 +1,7 @@
-/**
- * PWA update controller — decides *when* a freshly-built service worker is
- * applied, without disrupting an in-progress puzzle. Every DOM / SW side
- * effect (flush autosave, activate the new SW, show the indicator) is injected,
- * keeping the decision logic unit-testable. `track` / `diagnostics` are
- * imported directly as fire-and-forget observability, not decision inputs.
- */
-
 import { track, sanitizeErrorReason } from '../analytics/index.js';
 import type { PwaUpdateAppliedData } from '../analytics/index.js';
 import { diagnostics } from '../diagnostics.js';
 
-/** Derived from the analytics payload — single source of truth, no new coupling. */
 export type UpdateApplyTrigger = PwaUpdateAppliedData['trigger'];
 
 export interface UpdatableRegistration {
@@ -18,32 +9,18 @@ export interface UpdatableRegistration {
 }
 
 export interface UpdateControllerDeps {
-    /** Flush any pending autosave before the page reloads. */
     flush: () => void;
-    /**
-     * Render the persistent "update ready" indicator. The supplied callback
-     * applies the update (reload) when the user taps it.
-     */
     showIndicator: (onRefresh: () => void) => void;
-    /** Defaults to a full-page reload. */
     reload?: () => void;
-    /** Defaults to `globalThis.setTimeout`. */
     scheduleFallback?: (handler: () => void, ms: number) => void;
-    /** Defaults to 3000 ms. */
     fallbackReloadMs?: number;
 }
 
 export interface UpdateController {
-    /** A new service worker is waiting — remember it and surface the indicator. */
     onNeedRefresh(): void;
-    /** Supply the `updateSW` function returned by `registerSW`. */
     setUpdateSW(updateSW: (reload?: boolean) => Promise<void>): void;
     requestReloadIfPending(): void;
     reloadNow(trigger?: UpdateApplyTrigger): void;
-    /**
-     * Another tab's update took over this page. Its worker is already active,
-     * so there is nothing to activate or fall back from.
-     */
     onControllerChange(): void;
     readonly pending: boolean;
 }
@@ -54,11 +31,6 @@ export function createUpdateController(
     let pending = false;
     let updateSW: ((reload?: boolean) => Promise<void>) | null = null;
     let reloading = false;
-    // Buffers a reload requested before `setUpdateSW` runs: `registerSW`
-    // returns the `updateSW` handle only after it's called, so onNeedRefresh
-    // (or a tap) can fire first — e.g. a worker already waiting on a warm
-    // registration — and would otherwise silently no-op. The buffered value is
-    // the original trigger, so the deferred apply reports how it was triggered.
     let bufferedTrigger: UpdateApplyTrigger | null = null;
 
     const reload = deps.reload ?? (() => location.reload());
@@ -75,12 +47,9 @@ export function createUpdateController(
             bufferedTrigger = trigger;
             return;
         }
-        // Latch on first call, never reset: once committed to reloading we stay
-        // committed. The scheduled fallback covers an updateSW(true) rejection.
         reloading = true;
         track('pwa-update-applied', { trigger });
         deps.flush();
-        // Surface a consistently-failing activation; the fallback still recovers.
         void Promise.resolve(updateSW(true)).catch((err: unknown) => {
             diagnostics.warn('[pwa] updateSW(true) rejected', err);
             track('pwa-update-apply-failed', {
@@ -110,9 +79,6 @@ export function createUpdateController(
             }
         },
         requestReloadIfPending() {
-            // Safe only because the save coordinator (app/save-coordinator.ts)
-            // flushes the debounced save on visibilitychange→hidden / pagehide,
-            // so progress is persisted before the app is backgrounded.
             if (pending) apply('focus-regain');
         },
         reloadNow(trigger = 'manual') {
@@ -138,18 +104,6 @@ export interface UpdateCheckDeps {
     isVisible?: () => boolean;
 }
 
-/**
- * No background timer: a check at registration and on every
- * `visibilitychange → visible` (which also applies any pending update) cover
- * every case. An interval would only help a tab left open and foregrounded for
- * hours.
- *
- * The registration check is needed although navigations check too: a repeat
- * `register()` of the same script never fetches it, and the navigation's check
- * can install and fail before `register()` runs after `load`, leaving nothing
- * for `watchInstalls` to see. It costs one `sw.js` request per load, usually a
- * 304.
- */
 export function setupUpdateChecks(
     registration: UpdatableRegistration,
     controller: UpdateController,
@@ -162,11 +116,6 @@ export function setupUpdateChecks(
         ((handler: () => void) =>
             document.addEventListener('visibilitychange', handler));
 
-    // A failed update *check* self-heals on the next visibility change, but is
-    // still labeled `pwa-update-check-failed` so the funnel is complete rather
-    // than surfacing as a generic unhandled-error. Checks fire on every
-    // visibility regain, so guard against flooding: report each distinct reason
-    // at most once per session, and cap the number of distinct reasons.
     const reportedReasons = new Set<string>();
     function reportCheckFailure(err: unknown): void {
         const reason = sanitizeErrorReason(err);
@@ -177,8 +126,6 @@ export function setupUpdateChecks(
         track('pwa-update-check-failed', { reason });
     }
 
-    // update() returns `Promise<unknown> | void`; Promise.resolve makes the
-    // void case a no-op rather than a throw.
     function checkForUpdate(): void {
         void Promise.resolve(registration.update()).catch(reportCheckFailure);
     }
@@ -206,17 +153,9 @@ export interface InstallWatchable {
 
 export interface InstallWatchDeps {
     onWaiting: () => void;
-    /** Defaults to `navigator.onLine`. */
     isOnline?: () => boolean;
 }
 
-/**
- * Watches the registration itself rather than relying on workbox-window, which
- * stops listening for `updatefound` after the first "external" one (any after
- * the first, or later than 60 s after registration; `Workbox.js`
- * `_onUpdateFound`). Without `onWaiting`, an update that installs after a
- * failed one in the same session would never be offered.
- */
 export function watchInstalls(
     registration: InstallWatchable,
     deps: InstallWatchDeps,
@@ -231,8 +170,6 @@ export function watchInstalls(
             if (worker.state === 'installed' && registration.active !== null) {
                 deps.onWaiting();
             }
-            // A waiting worker replaced by a newer one goes redundant from
-            // `installed`; that is not a failure.
             if (worker.state === 'redundant' && previous === 'installing' && !reported) {
                 reported = true;
                 track('pwa-update-install-failed', {
@@ -248,14 +185,6 @@ export function watchInstalls(
     watch(registration.installing);
 }
 
-/**
- * Reloads the tapped page once the worker it applied has activated, instead of
- * waiting for vite-plugin-pwa's reload. That one only comes from workbox-window's
- * `controlling` event with `isUpdate`, which is fixed at registration as "a
- * worker controlled this page", and its listener is armed only by the library's
- * own delayed `waiting` event. So it never fires on a page no worker controlled
- * at load, nor for an update only `watchInstalls` saw.
- */
 export function reloadOnceActivated(
     updateSW: (reloadPage?: boolean) => Promise<void>,
     waiting: () => Promise<WatchedWorker | null>,
@@ -280,11 +209,6 @@ export interface ControllerChangeSource {
     addEventListener(type: 'controllerchange', handler: () => void): void;
 }
 
-/**
- * Reloads other tabs when one applies an update. Only on a page a worker
- * controlled at startup, where a controller change always means a new worker
- * took over.
- */
 export function reloadOnControllerChange(
     container: ControllerChangeSource,
     reload: () => void,

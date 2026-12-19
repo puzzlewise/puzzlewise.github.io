@@ -1,8 +1,3 @@
-/**
- * Standard (no-smoothing) splicer keeps the existing Classic/Wavy splice
- * geometry and the PRNG-snapshot test stable.
- */
-
 import type { Curve } from './curve.js';
 import { classicTabTemplate } from '../composable/tab-shapes.js';
 import type { TabGenerator } from './plugin-types.js';

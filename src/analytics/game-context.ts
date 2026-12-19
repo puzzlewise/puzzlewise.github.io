@@ -1,12 +1,6 @@
 import { diagnostics } from '../diagnostics.js';
 import type { NewGameData } from './umami.js';
 
-/**
- * The `new-game-started` payload of the puzzle in the save slot, so a
- * completion after a reload can still report how the game began (#601).
- * Kept apart from the geometry blob because both start flows write the
- * geometry before the payload exists.
- */
 export const GAME_CONTEXT_KEY = 'puzzle-game-analytics';
 
 interface StoredGameContext {
@@ -49,10 +43,6 @@ const FIELD_TYPES: { [K in keyof NewGameData]-?: TagOf<NewGameData[K]> } = {
     generationFallbackReason: 'string',
 };
 
-/**
- * Keyed by `seed` so a record left behind by another puzzle — another tab's
- * start, or a write that failed — is never read back against this one.
- */
 export function saveGameContext(
     seed: number | undefined,
     data: NewGameData,
@@ -98,11 +88,6 @@ function readRecord(seed: number | undefined): Record<string, unknown> | null {
     return isRecord(parsed) && parsed.seed === seed ? parsed : null;
 }
 
-/**
- * Field by field rather than all-or-nothing: a field later added to
- * `NewGameData` would otherwise invalidate the record of every game in
- * progress at deploy.
- */
 function readNewGameData(stored: Record<string, unknown>): Partial<NewGameData> {
     const data: Record<string, unknown> = {};
     for (const [key, type] of Object.entries(FIELD_TYPES)) {

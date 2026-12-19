@@ -150,8 +150,6 @@ describe('share-link codec — tf/clf block shape (#491)', () => {
         r: 'none',
     };
 
-    // A falsy non-object is the case the clamp can't reach (its guards are plain
-    // truthiness), so before validation these survived decode type-lying.
     it.each([
         ['tf', 'triangles', null],
         ['tf', 'triangles', 0],
@@ -171,7 +169,6 @@ describe('share-link codec — tf/clf block shape (#491)', () => {
     });
 
     it('rejects a foreign block on an unrelated cut style, like ff/wf', () => {
-        // Ungated by `c`, matching isValidBorderlessBlock's documented choice.
         expect(decodePayload(encodeRaw({ ...base, c: 'classic', tf: null }))).toBeNull();
     });
 
@@ -180,9 +177,6 @@ describe('share-link codec — tf/clf block shape (#491)', () => {
         ['no tv', {}],
         ['an array', []],
     ])('normalizes a foreign block with %s rather than leaving it type-lying', (_label, tf) => {
-        // The shape check is ungated but the clamp used to be gated on `c`, so a
-        // triangles block on a classic link skipped normalization, decoding to a
-        // type-lying `tf`. Both clamps now run ungated.
         const decoded = decodePayload(encodeRaw({ ...base, c: 'classic', tf }));
         expect(decoded).not.toBeNull();
         expect(decoded?.tf).toBeUndefined();
@@ -212,9 +206,6 @@ describe('share-link codec — tf/clf block shape (#491)', () => {
         ['a non-numeric tv', { tv: 'x' }],
         ['no tv at all', {}],
     ])('leaves %s to the clamp: block dropped, link survives', (_label, clf) => {
-        // The object passes the shape check, so rejection is the clamp's call —
-        // and the clamp drops the block and falls back to the legacy generator
-        // rather than killing a link whose only fault is an unusable trace set.
         const decoded = decodePayload(encodeRaw({ ...base, c: 'classic', clf }));
         expect(decoded).not.toBeNull();
         expect(decoded?.clf).toBeUndefined();
@@ -281,10 +272,6 @@ describe('share-link codec — image-size clamp (crafted-link DoS guard)', () =>
     });
 
     it('rejects a payload whose image dim is non-finite', () => {
-        // A non-finite can't survive JSON: stringify emits `null`, which
-        // `isTuple2Number` rejects, so decodePayload returns null before the
-        // clamp. Generation never sees a non-finite `is`; the clamp's own guard
-        // is defense-in-depth for callers that bypass the codec.
         const bad = {
             v: 1, i: 'blank', is: [Infinity, 100], g: [4, 3],
             c: 'classic', s: 1, r: 'none',
@@ -308,15 +295,11 @@ describe('share-link codec — sine-frequency/amplitude clamp (crafted-link DoS 
         const decoded = decodePayload(encodePayload(payload));
         expect(decoded?.cf?.bgc.hf).toBe(10);
         expect(decoded?.cf?.bgc.vf).toBe(10);
-        // In-range amplitudes pass through untouched.
         expect(decoded?.cf?.bgc.ha).toBe(0.2);
         expect(decoded?.cf?.bgc.va).toBe(0.2);
     });
 
     it('clamps absurd crafted ha/va to the max amplitude', () => {
-        // A huge amplitude inflates each sine segment's bbox enough to defeat
-        // the Curve.intersect bbox pre-filter, re-inflating the O(segments²)
-        // intersection cost the frequency cap otherwise contains.
         const payload: SharePayload = {
             v: 1, i: 'blank', is: [600, 400], g: [4, 3],
             c: 'composable', s: 1, r: 'none',
@@ -330,14 +313,11 @@ describe('share-link codec — sine-frequency/amplitude clamp (crafted-link DoS 
         const decoded = decodePayload(encodePayload(payload));
         expect(decoded?.cf?.bgc.ha).toBe(0.5);
         expect(decoded?.cf?.bgc.va).toBe(0.5);
-        // In-range frequencies pass through untouched.
         expect(decoded?.cf?.bgc.hf).toBe(8);
         expect(decoded?.cf?.bgc.vf).toBe(6);
     });
 
     it('leaves the wavy cut style’s ha/va = 0.5 (the UI ceiling) untouched', () => {
-        // The wavy cut style (cut-style-strategies.ts) uses ha = va = 0.5, the
-        // exact UI cap, so the clamp must pass it through unchanged.
         const payload: SharePayload = {
             v: 1, i: 'blank', is: [600, 400], g: [4, 3],
             c: 'composable', s: 1, r: 'none',
@@ -370,8 +350,6 @@ describe('share-link codec — sine-frequency/amplitude clamp (crafted-link DoS 
     });
 
     it('clamps a legacy share link whose huge hf/vf translate onto the sine generator', () => {
-        // Legacy { ha, hf, va, vf } payloads are rewritten to bg: 'sine' on
-        // decode, so the clamp (which runs after translation) must cover them.
         const decoded = decodePayload(encodeRaw({
             v: 1, i: 'blank', is: [600, 400], g: [4, 3],
             c: 'composable', s: 1, r: 'none',
@@ -383,8 +361,6 @@ describe('share-link codec — sine-frequency/amplitude clamp (crafted-link DoS 
     });
 
     it('leaves a non-sine base-cut generator config untouched', () => {
-        // Only the sine generator reads hf/vf as a frequency; other generators
-        // own their opaque bgc, so the clamp must not reach into it.
         const payload: SharePayload = {
             v: 1, i: 'blank', is: [600, 400], g: [4, 3],
             c: 'composable', s: 1, r: 'none',
@@ -414,9 +390,6 @@ describe('share-link codec — sine-frequency/amplitude clamp (crafted-link DoS 
     });
 
     it('does not raise a non-finite crafted hf/ha into a huge number', () => {
-        // JSON.stringify turns Infinity/NaN into null, so a crafted non-finite
-        // hf/ha decodes to null; the clamp drops it → generator default. The
-        // DoS property is just that no billion-scale value survives.
         const decoded = decodePayload(encodeRaw({
             v: 1, i: 'blank', is: [600, 400], g: [4, 3],
             c: 'composable', s: 1, r: 'none',
@@ -559,9 +532,6 @@ describe('share-link: composable v2 cf shape', () => {
     });
 
     it('round-trips a venn base-cut generator end-to-end via gameStateToPayload', () => {
-        // Venn diagrams are a non-sine base-cut generator; pin the codec's
-        // ability to carry an arbitrary baseCutGenerator id + opaque config
-        // through the gameState → payload → encode → decode chain.
         const state = buildState({
             cutStyle: 'composable',
             composableConfig: {
@@ -613,9 +583,6 @@ describe('share-link: composable v2 cf shape', () => {
 
 describe('shareCfToComposableConfig', () => {
     it('round-trips a non-default minPieceArea end-to-end', () => {
-        // Sender ships mpa=25; receiver must apply it, otherwise auto-grouping
-        // behavior silently diverges (the default 4 absorbs only sub-pixel
-        // numerical noise, while 25 absorbs visible slivers).
         const state = buildState({
             cutStyle: 'composable',
             composableConfig: {
@@ -636,8 +603,6 @@ describe('shareCfToComposableConfig', () => {
     });
 
     it('omits minPieceArea on the projected config when the sender did not set it', () => {
-        // Receivers should fall back to the generator's own default, not a
-        // sentinel value, when `mpa` is absent from the wire payload.
         const cf: NonNullable<SharePayload['cf']> = {
             bg: 'sine',
             bgc: { ha: 0.1, hf: 1, va: 0.1, vf: 1 },
@@ -696,9 +661,6 @@ describe('share-link: legacy composable cf shape', () => {
 });
 
 describe('share-link: legacy → working puzzle smoke test', () => {
-    // Same 16×12 sine + classic-tab pipeline as repro-bug.test.ts —
-    // runs at ~3.5s locally but can exceed vitest's 5s default on slower
-    // CI runners. See repro-bug.test.ts for context.
     it('a legacy-shape link decodes and produces a non-empty piece array', () => {
         const legacy = {
             v: 1, i: 'blank', is: [1080, 720], g: [16, 12],
@@ -721,8 +683,6 @@ describe('share-link: legacy → working puzzle smoke test', () => {
         );
 
         expect(pieces.length).toBeGreaterThan(0);
-        // We don't assert exactly 192 — old links won't necessarily
-        // produce the same puzzle. We just assert "produces a puzzle."
     }, 15000);
 });
 
@@ -753,9 +713,6 @@ describe('share-link codec — rejection paths', () => {
     });
 
     it('rejects a non-string cut style that stringifies to a known one', () => {
-        // `hasOwnProperty` coerces its key, so `['classic']` would pass
-        // membership without the predicate's `typeof` check, then read as an
-        // unknown style downstream.
         const bad = { v: 1, i: 'x', is: [1, 1], g: [2, 2], c: ['classic'], s: 0, r: 'none' };
         expect(decodePayload(encodeRaw(bad))).toBeNull();
     });
@@ -779,9 +736,6 @@ describe('share-link codec — rejection paths', () => {
         expect(() => encodePayload(bad)).toThrow(/finite/i);
     });
 
-    // Without these guards a crafted link that passes the surface schema but
-    // feeds bad data through `applyProgress` would throw (or write garbage into
-    // `group.rotation`). These pin the rejection contract.
     const baseValid = {
         v: 1, i: 'x', is: [1, 1], g: [2, 2], c: 'classic', s: 0, r: 'none',
     };
@@ -828,16 +782,11 @@ describe('share-link codec — rejection paths', () => {
     });
 
     it('rejects pr.sr piece IDs that are not integers', () => {
-        // Even-indexed entries are piece IDs and must be integers, matching
-        // the pr.m guard. Odd indices are rotation values (any finite number).
         expect(decodePayload(encodeRaw({
             ...baseValid, pr: { m: [[0, 1]], sr: [2.5, 90] },
         }))).toBeNull();
     });
 
-    // A crafted composable payload with a generator id we don't know
-    // would otherwise survive surface validation and throw inside
-    // generateTopologyPuzzle. Reject at the gate instead.
     const baseComposable = {
         v: 1, i: 'x', is: [1, 1], g: [2, 2], c: 'composable', s: 0, r: 'none',
     };
@@ -906,8 +855,6 @@ describe('parseLocationHash', () => {
     });
 });
 
-// Helper that mirrors encodePayload without shape-validation, so we can
-// craft malformed-but-well-encoded payloads for rejection tests.
 const VENN_CONFIG = { leftCenter: { x: 200, y: 200 }, leftRadius: 150, rightCenter: { x: 400, y: 200 }, rightRadius: 150 };
 
 function encodeRaw(obj: unknown): string {
@@ -941,9 +888,6 @@ describe('gameStateToPayload', () => {
     });
 
     it('emits a real image URL verbatim', () => {
-        // The other half of `i: state.imageUrl ?? 'blank'`. Without this,
-        // hardcoding `i: 'blank'` passes the whole suite while turning every
-        // photo puzzle's share link into a blank one for the recipient.
         const url = 'https://images.unsplash.com/photo-1?w=1080';
         const payload = gameStateToPayload(buildState({ imageUrl: url }), {
             includeProgress: false,
@@ -1099,7 +1043,6 @@ describe('gameStateToPayload', () => {
         const payload = gameStateToPayload(state, { includeProgress: true });
         expect(payload.pr?.m).toEqual([[0, 1]]);
         expect(payload.pr?.mr).toEqual([2]);
-        // Solo rotations: only non-zero ones are encoded.
         expect(payload.pr?.sr).toEqual([2, 1]);
     });
 });
@@ -1138,7 +1081,6 @@ describe('free-mode rotation encoding', () => {
         const state = buildState({
             rotationMode: 'free',
             groups: [
-                // One merged group (needed to trigger extractProgress)
                 { id: 0, pieces: new Map([[0, { x: 0, y: 0 }], [1, { x: 100, y: 0 }]]),
                   position: { x: 0, y: 0 }, rotation: 0 },
                 { id: 2, pieces: new Map([[2, { x: 0, y: 0 }]]),
@@ -1150,7 +1092,6 @@ describe('free-mode rotation encoding', () => {
             ],
         });
         const payload = gameStateToPayload(state, { includeProgress: true });
-        // Piece 3 is at 0° — should be omitted.
         expect(payload.pr?.sr).toEqual([2, 123, 4, 272]);
     });
 
@@ -1222,9 +1163,6 @@ describe('hasShareableProgress', () => {
     });
 });
 
-// Regression test for #285: every consumer that resolves an undefined
-// `disableTabs` must produce the same value, otherwise sharing/loading
-// drifts the flag silently.
 describe('disableTabs default agreement (#285)', () => {
     function seededRandom(seed: number): () => number {
         let s = seed;
@@ -1240,8 +1178,6 @@ describe('disableTabs default agreement (#285)', () => {
             composableConfig: {
                 baseCutGenerator: 'sine',
                 baseCutConfig: { ha: 0.1, hf: 1, va: 0.1, vf: 1 },
-                // tabGenerator intentionally left undefined — receiver should
-                // fall back to the canonical default of 'classic' (tabs on).
             },
         });
         const payload = gameStateToPayload(state, { includeProgress: false });
@@ -1263,7 +1199,6 @@ describe('disableTabs default agreement (#285)', () => {
         );
         const fromExplicit = generateTopologyPuzzle(
             args.cols, args.rows, args.imageSize, seededRandom(42),
-            // The canonical default is tabs-enabled → tabGeneratorId 'classic'.
             { ...args.shared, tabGeneratorId: 'classic' },
         );
         expect(fromUndefined.pieces.map((p) => buildShape(p.edges)))
@@ -1336,7 +1271,6 @@ describe('share-link tg = "traced"', () => {
     });
 
     it('decodes legacy "dt: true" (no tg) as tg: "none"', () => {
-        // translateLegacyComposable in share-link.ts should map dt → tg.
         const legacyJson = JSON.stringify({
             v: 1, i: 'blank', is: [800, 600], g: [4, 3], c: 'composable',
             s: 1, r: 'none',
@@ -1448,12 +1382,6 @@ describe('share-link: wavy and fractal borderless (wf/ff)', () => {
         ['null', null],
         ['missing', undefined],
     ])('rejects wf.bl that is %s', (_label, bl) => {
-        // `bl` is typed boolean but flowed to GameState unchecked, so a crafted
-        // link could park text in `wavyConfig.borderless` — ignored by the
-        // generator's `=== true` read but carried verbatim into the repro block,
-        // a re-share, and the piece-count-mismatch event. `cf.bl` has always
-        // been checked; this closes the same hole. The `missing` row is
-        // deliberate: `bl` is REQUIRED here (see `isValidBorderlessBlock`).
         const bad = {
             v: 1, i: 'x', is: [100, 100], g: [4, 3], c: 'wavy', s: 7, r: 'none',
             wf: { bl },
@@ -1470,8 +1398,6 @@ describe('share-link: wavy and fractal borderless (wf/ff)', () => {
     });
 
     it('rejects ff.bl that is not a boolean', () => {
-        // Fractal's block is the same shape and reached GameState the same
-        // unchecked way.
         const bad = {
             v: 1, i: 'x', is: [100, 100], g: [4, 3], c: 'fractal', s: 7, r: 'none',
             ff: { bl: 'yes' },
@@ -1485,11 +1411,6 @@ describe('share-link: wavy and fractal borderless (wf/ff)', () => {
     ] as const)(
         'encodes a non-boolean %s borderless as false rather than emitting an undecodable link',
         (cutStyle, configKey, block) => {
-            // The encoder/decoder must agree. A state restored from a pre-tightening
-            // build can carry a crafted `bl: 'yes'`, and a `?? false` encoder would
-            // hand it back to the wire for `isValidBorderlessBlock` to reject — a
-            // link nobody can open. `=== true` is also faithful: every generator
-            // treats non-`true` as off, so `false` is what this state generated.
             const state = makeGameState({
                 cutStyle,
                 seed: 7,
@@ -1504,10 +1425,6 @@ describe('share-link: wavy and fractal borderless (wf/ff)', () => {
     );
 
     it('encodes a non-boolean composable borderless as false rather than emitting an undecodable link', () => {
-        // The third arm of the same tightening (separate from the it.each only
-        // because `cf` has four more required fields). `isValidComposableCf` has
-        // always required a boolean `bl`, so a `?? false` encoder would emit an
-        // undecodable `cf`.
         const state = makeGameState({
             cutStyle: 'composable',
             seed: 7,
@@ -1527,8 +1444,6 @@ describe('share-link: wavy and fractal borderless (wf/ff)', () => {
     });
 
     it('still accepts every wf/ff shape this app emits', () => {
-        // `applyStyleConfigs` writes a boolean `bl` on both paths, so the
-        // tightening above cannot reject a legitimately produced link.
         for (const bl of [true, false]) {
             const wavy: SharePayload = {
                 v: 1, i: 'x', is: [100, 100], g: [4, 3], c: 'wavy', s: 7, r: 'none',
@@ -1571,7 +1486,6 @@ describe('share-link codec — wavy', () => {
     });
 
     it('gameStateToPayload emits no cf for a wavy state', () => {
-        // Wavy's config is derived from gridSize; cf is composable-only.
         const state = makeGameState({
             seed: 7,
             cutStyle: 'wavy',
@@ -1834,11 +1748,6 @@ describe('share-link background color (bgc)', () => {
 });
 
 describe('share-link codec — every wire cut style round-trips', () => {
-    // Total Record over the game CutStyle union (not the wire union): adding a
-    // style won't compile until it declares its wire key and a sample here, and
-    // the round-trip then stays red until encode/decode — and `SharePayload['c']`
-    // — handle the block. Keying on CutStyle forces the wire touch point from the
-    // style's first sub-step, which a `SharePayload['c']`-keyed record would not.
     const STYLE_WIRE: Record<
         CutStyle,
         { wireKey: keyof SharePayload; state: Partial<GameState> }

@@ -31,7 +31,6 @@ describe('classicTabGenerator', () => {
 
     it('returns null when the edge is too short for the tab', () => {
         const random = makeSeededRandom(42);
-        // Tab template needs ~12% margin each side; a 0.5px edge can't fit it.
         const edge = Curve.line({ x: 0, y: 0 }, { x: 0.5, y: 0 });
         const result = classicTabGenerator.generate(edge, random, {});
         expect(result).toBeNull();
@@ -40,13 +39,12 @@ describe('classicTabGenerator', () => {
 
 describe('classicTabGenerator (PRNG snapshot)', () => {
     it('produces a deterministic curve for a fixed seed and edge', () => {
-        const random = makeSeededRandom(0xC1A551C); // arbitrary, but stable
+        const random = makeSeededRandom(0xC1A551C);
         const edge = Curve.line({ x: 0, y: 0 }, { x: 240, y: 0 });
 
         const result = classicTabGenerator.generate(edge, random, {});
         expect(result).not.toBeNull();
 
-        // Flatten to numeric arrays so toMatchInlineSnapshot stays readable.
         const points = result!.segments.flatMap(seg =>
             [seg.p0, seg.cp1, seg.cp2, seg.p3]
                 .map(p => [Math.round(p.x * 1000) / 1000, Math.round(p.y * 1000) / 1000])

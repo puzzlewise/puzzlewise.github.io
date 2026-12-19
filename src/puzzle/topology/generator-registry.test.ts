@@ -39,20 +39,9 @@ describe('generator-registry', () => {
         expect(listTabGeneratorIds()).toContain('traced');
     });
 
-    /**
-     * Base cuts that deliberately declare no `expectedPieceCount`, exempt
-     * from the piece-count invariant (#512). Reasons in plugin-types.ts:
-     * Venn's count isn't tied to cols×rows; triangular's is derivable only
-     * for `jitter: 0, smooth: false`. Ripples' depends on the frame and the
-     * seed, which `expectedPieceCount(config)` never sees.
-     */
     const PIECE_COUNT_EXEMPT = ['ripples', 'triangular', 'venn'];
 
     it('every registered base cut declares an expected piece count or is listed exempt', () => {
-        // `expectedPieceCount` is optional, so absence is ambiguous ("can't
-        // say" vs "unimplemented"); a new base cut would silently inherit the
-        // exemption. Asserted as equality (not containment) so both a new
-        // undeclared cut AND giving Venn/triangular a count go red here.
         const undeclared = listBaseCutGeneratorIds()
             .filter((id) => getBaseCutGenerator(id).expectedPieceCount === undefined)
             .sort();

@@ -7,10 +7,8 @@ export type EdgeKind = 'frame' | 'seam';
 
 export interface CellEdge { a: Point; b: Point; kind: EdgeKind }
 
-/** Convex polygon; each edge's `b` is the next edge's `a`. */
 export type Cell = CellEdge[];
 
-/** Radians, a0 in [0, 2π), a1 > a0; a1 may exceed 2π. */
 export type Interval = [number, number];
 
 export function wrapAngle(theta: number): number {

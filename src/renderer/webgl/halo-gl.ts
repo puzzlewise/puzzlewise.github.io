@@ -31,33 +31,18 @@ import {
 
 export interface HaloAtlasOptions {
     plan: AtlasPlan;
-    /** Slot indices available for halo quads in the vertex buffer. */
     capacity: number;
     vertexBuffer: WebGLBuffer;
     now?: () => number;
-    /** Grid cells a repack plan visits between budget checks. */
     planWork?: number;
 }
 
-/**
- * A render pass costs a fixed share of GPU time however few texels it covers:
- * ~50 µs per halo pass on an Apple M4, where 16 M fetches add about 1 ms.
- */
 const PASS_WORK = 500_000;
-/**
- * Texel fetches plus `PASS_WORK` per render pass, per `buildPending` call; a
- * single unit may exceed it. Fits one batch of `BATCH_FETCHES` with its passes.
- */
 const WORK_PER_CALL = 24_000_000;
-/**
- * Estimated texel fetches of one batch. On the iPad 6th gen, 8 M stretched a
- * select-all over twice the frames and 32 M lengthened them (#753).
- */
 const BATCH_FETCHES = 16_000_000;
 const MAX_BLUR_BAND_FETCHES = 8_000_000;
 const DEFAULT_PLAN_WORK = 16_000;
 
-/** `x`, `y`: where the member's region sits in the scratch targets. */
 interface Member {
     build: HaloBuild;
     x: number;
@@ -95,10 +80,6 @@ function locations<T extends Record<string, string>>(gl: WebGL2RenderingContext,
     ) as Uniforms<T>;
 }
 
-/**
- * Null when the context is lost; throws `ShaderBuildError`. Either way,
- * nothing it created is left behind.
- */
 export function createHaloPrograms(gl: WebGL2RenderingContext): HaloPrograms | null {
     const created: WebGLProgram[] = [];
     const build = (name: string, vs: string, fs: string): WebGLProgram | null => {
@@ -138,11 +119,6 @@ export function deleteHaloPrograms(gl: WebGL2RenderingContext, programs: HaloPro
     for (const program of [programs.silhouette, programs.blurX, programs.blurY, programs.mip]) gl.deleteProgram(program);
 }
 
-/**
- * Builds halos of one state together in the scratch targets and copies each
- * into its group's slot only when complete, so the previous halo keeps drawing
- * until then. The layer count is fixed at creation.
- */
 export class HaloAtlas {
     readonly slots: HaloSlots;
     private readonly gl: WebGL2RenderingContext;
@@ -239,7 +215,6 @@ export class HaloAtlas {
         return this.batch !== null || this.slots.pending;
     }
 
-    /** Expects the transform texture bound on its unit and the vertex buffer current. */
     buildPending(budgetMs: number): void {
         const start = this.now();
         let work = 0;
@@ -427,7 +402,6 @@ export class HaloAtlas {
         return work;
     }
 
-    /** `x`, `y`: where each image sits in the scratch halo target. */
     private storeHaloImages(images: readonly { rect: AtlasRect; x: number; y: number }[]): number {
         const gl = this.gl;
         gl.disable(gl.SCISSOR_TEST);

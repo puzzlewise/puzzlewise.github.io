@@ -11,11 +11,9 @@ export interface InnerTails {
 export const NO_TAILS: InnerTails = { tail: [], start: [], end: [], both: [] };
 
 const CLIP_EPSILON = 1e-9;
-/** Extents beyond the neighbor's outline that a clip region reaches. */
 export const CLIP_DEPTH_EXTENTS = 2;
 export const CLIP_LIMIT_EXTENTS = 2;
 
-/** How far along the neighbor, from the corner, a band `extent` wide can still leave the piece. */
 export function clipLimit(extent: number, invSin: number): number {
     return extent * invSin + CLIP_LIMIT_EXTENTS * extent;
 }
@@ -26,15 +24,11 @@ export function cornerReach(extent: number, invSin: number): number {
 
 const AREA_EPSILON = 1e-9;
 const FIRST_POINT_EPSILON = 1e-6;
-// Square corners measure up to about half a degree acute; below 89° the band's square
-// end overhangs the neighbor by at most 1.5 * cos(89°) ≈ 0.026 units.
 const TIP_MIN_COS = Math.cos((89 * Math.PI) / 180);
 const MIN_SIN = Math.sin((3 * Math.PI) / 180);
 
 interface ClipVertex extends StrokeVertex {
-    /** -1 until the vertex is added to the mesh. */
     index: number;
-    /** On the interior offset line of the segment being clipped. */
     onOffset: boolean;
     point?: number;
 }
@@ -57,9 +51,6 @@ interface ClipStrip extends Strip {
     centerIndices: Map<number, number>;
 }
 
-/**
- * Keeps (x - p)·h ≥ 0, with vertices placed at `extent`; `k` runs along the boundary line.
- */
 interface HalfPlane {
     extent: number;
     px: number;
@@ -70,7 +61,6 @@ interface HalfPlane {
     hy: number;
 }
 
-/** The region outside the piece next to a corner, as convex pieces; `reach` bounds the tail. */
 interface Cut {
     px: number;
     py: number;
@@ -94,12 +84,6 @@ function flipped(plane: HalfPlane): HalfPlane {
     return { ...plane, hx: -plane.hx, hy: -plane.hy };
 }
 
-// Cutting away what lies past the neighbor's own boundary, rather than past a line
-// through the corner, removes only stroke outside the piece: a short hook at either
-// edge's end cannot cost outline inside it. Each segment of the neighbor contributes the
-// strip just outside it, two extents deep; a vertex where the neighbor turns inward adds
-// the wedge its two strips leave open. A segment running back against the neighbor's
-// chord faces its outside into the corner, so it adds nothing.
 function regionsBeyond(
     path: readonly Point[],
     interiorSide: 1 | -1,
@@ -150,12 +134,6 @@ export interface SharpCorner {
     behind: boolean;
 }
 
-/**
- * `[fx, fy]` is the unit direction of the stroke's own segment leaving the corner p. The
- * corner counts as sharp when its chords or its first segments meet under 89°, as some
- * tips are sharp only within a stroke width of the point; a straight corner of angle θ
- * has its band leave the piece only within extent / sin θ of it.
- */
 export function sharpCorner(p: Point, [fx, fy]: [number, number], corner: StrokeCorner | undefined): SharpCorner | null {
     if (!corner) return null;
     const { own, neighbor, neighborPath } = corner;
@@ -169,8 +147,6 @@ export function sharpCorner(p: Point, [fx, fy]: [number, number], corner: Stroke
     if (cos <= TIP_MIN_COS) return null;
     const nx = (first.x - p.x) / firstLength;
     const ny = (first.y - p.y) / firstLength;
-    // Behind the corner along the neighbor's first segment lies outside the corner's wedge
-    // when every direction leaving the corner points ahead of that segment.
     const ahead = (x: number, y: number): boolean => x * nx + y * ny > 0;
     return {
         invSin: 1 / Math.max(Math.sqrt(1 - Math.min(1, cos * cos)), MIN_SIN),
@@ -229,9 +205,6 @@ function segmentPolygon(strip: Strip, i: number): ClipVertex[] {
     return [center(i), center(i + 1), meshVertex(strip, b + 1, true), meshVertex(strip, a + 1, true)];
 }
 
-// Clip points on a segment's centerline or interior offset line are placed where the
-// boundary line meets that line, so they stay on it at every extent; only which lines
-// it crosses is decided at the reference extent.
 function crossing(strip: Strip, a: ClipVertex, b: ClipVertex, plane: HalfPlane, segment?: number): ClipVertex {
     if (segment !== undefined && a.onOffset && b.onOffset) {
         const [ex, ey] = strip.exteriors[segment];
@@ -284,7 +257,6 @@ function overlaps(strip: Strip, polygon: ClipVertex[], region: HalfPlane[], segm
     return true;
 }
 
-// A convex polygon minus a convex region: the parts outside each of its half-planes in turn.
 function subtract(strip: Strip, polygons: ClipVertex[][], region: HalfPlane[], segment?: number): ClipVertex[][] {
     const out: ClipVertex[][] = [];
     for (const polygon of polygons) {
@@ -303,9 +275,6 @@ function subtract(strip: Strip, polygons: ClipVertex[][], region: HalfPlane[], s
     return out;
 }
 
-// The tail ends before the first segment that lies wholly inside the piece and leaves
-// the corner's stroke-width neighborhood, so a reversal a fraction of a unit long right
-// at the corner does not end it.
 function tailLength(strip: Strip, cut: Cut | null, extent: number, fromStart: boolean): number {
     if (!cut) return 0;
     const segmentCount = strip.segmentPairs.length;
@@ -377,8 +346,6 @@ export interface FragmentTails {
     triangles: number[];
 }
 
-// A clipped end keeps its band whole wherever it could leave the piece at the largest extent;
-// the fragment shader cuts it at the extent actually drawn.
 export function fragmentTails(strip: Strip, startClip: { reach: number } | null, endClip: { reach: number } | null): FragmentTails {
     const startLength = withinReach(strip, startClip, true);
     const endLength = withinReach(strip, endClip, false);
@@ -405,8 +372,6 @@ function withinReach(strip: Strip, corner: { reach: number } | null, fromStart: 
     return length;
 }
 
-// Ends whose tails share segments are cut together, so each combination of cut ends
-// gets its own replacement for the whole tail.
 export function innerTails(strip: Strip, startCut: Cut | null, endCut: Cut | null, extent: number): InnerTails {
     const startLength = tailLength(strip, startCut, extent, true);
     const endLength = tailLength(strip, endCut, extent, false);

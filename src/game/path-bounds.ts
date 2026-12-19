@@ -1,9 +1,5 @@
 import type { Point } from '../model/types.js';
 
-/**
- * Conservative bounding box: bezier control points are included, so it may be
- * larger than the curve but always contains the full path geometry.
- */
 export function getPathBounds(
     path: string,
     start: Point,
@@ -161,7 +157,6 @@ export function getPathBounds(
                 break;
             case 'A':
                 for (let i = 0; i + 6 < nums.length; i += 7) {
-                    // Only the arc endpoint (approximate; radii are harder to bound).
                     curX = nums[i + 5];
                     curY = nums[i + 6];
                     expand(curX, curY);
@@ -206,7 +201,6 @@ function isArgumentChar(code: number): boolean {
         || code === LOWER_E || code === UPPER_E;
 }
 
-/** Returns the end of the number starting at `from`, or `from` when none starts there. */
 function scanNumber(path: string, from: number, limit: number): number {
     let i = from;
     if (path.charCodeAt(i) === MINUS) i++;

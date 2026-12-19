@@ -61,7 +61,6 @@ describe('DragController', () => {
             requestRender: vi.fn(),
         };
 
-        // Large viewport so pointer clamping doesn't affect these values.
         controller = new DragController(
             lookupsFor(() => groups),
             callbacks,
@@ -196,7 +195,6 @@ describe('DragController', () => {
                 }),
             );
 
-            // Reset call count after pointerdown's requestRender
             vi.mocked(callbacks.requestRender).mockClear();
 
             controller.handlePointerMove(
@@ -339,7 +337,6 @@ describe('DragController', () => {
     });
 
     describe('viewport clamping', () => {
-        // Small viewport to exercise clamping; the margin constant is 40px.
         const MARGIN = 40;
         const VP_W = 400;
         const VP_H = 300;
@@ -445,7 +442,6 @@ describe('DragController', () => {
                 }),
             );
 
-            // Delta should be from 200 → MARGIN (40), not 200 → -50
             expect(callbacks.moveGroup).toHaveBeenCalledWith(1, {
                 x: MARGIN - 200,
                 y: 0,
@@ -472,7 +468,6 @@ describe('DragController', () => {
                 }),
             );
 
-            // Delta should be from 200 → (VP_W - MARGIN), not → VP_W + 100
             expect(callbacks.moveGroup).toHaveBeenCalledWith(1, {
                 x: VP_W - MARGIN - 200,
                 y: 0,
@@ -558,7 +553,6 @@ describe('DragController', () => {
         });
 
         it('should produce zero delta when already clamped and moving further out', () => {
-            // Start clamped against left edge
             clampedController.handlePointerDown(
                 10,
                 fakePointerEvent({
@@ -570,7 +564,6 @@ describe('DragController', () => {
 
             vi.mocked(callbacks.moveGroup).mockClear();
 
-            // Further left still clamps to MARGIN, so zero delta (lastPointer already at MARGIN).
             clampedController.handlePointerMove(
                 fakePointerEvent({
                     clientX: -100,
@@ -605,7 +598,6 @@ describe('DragController', () => {
                 }),
             );
 
-            // Back to center — delta from clamped position (MARGIN), not from -50.
             clampedController.handlePointerMove(
                 fakePointerEvent({
                     clientX: 200,
@@ -628,7 +620,6 @@ describe('DragController', () => {
                 () => vpSize,
             );
 
-            // Start drag near the right edge
             resizableController.handlePointerDown(
                 10,
                 fakePointerEvent({
@@ -640,7 +631,6 @@ describe('DragController', () => {
 
             vi.mocked(callbacks.moveGroup).mockClear();
 
-            // Shrink viewport (e.g. virtual keyboard appears)
             vpSize = { width: 200, height: 200 };
 
             resizableController.handlePointerMove(
@@ -651,7 +641,6 @@ describe('DragController', () => {
                 }),
             );
 
-            // Pointer at VP_W-MARGIN (360) clamps to the shrunk vp (200-40=160); y stays (within margin).
             expect(callbacks.moveGroup).toHaveBeenCalledWith(1, {
                 x: 160 - (VP_W - MARGIN - 10),
                 y: 0,
@@ -661,7 +650,6 @@ describe('DragController', () => {
 
     describe('screenDeltaToWorld', () => {
         it('should convert screen deltas to world space when zoomed in', () => {
-            // At scale 2, a 20px screen movement = 10px world movement
             const zoomedController = new DragController(
                 lookupsFor(() => groups),
                 callbacks,
@@ -783,7 +771,7 @@ describe('DragController', () => {
 
     describe('cancel', () => {
         it('should cancel an active drag and restore the group position', () => {
-            const group = groups[0]; // Group 1 at (0, 0)
+            const group = groups[0];
 
             controller.handlePointerDown(
                 10,
@@ -802,7 +790,6 @@ describe('DragController', () => {
                 }),
             );
 
-            // Simulate the moveGroup callback updating position.
             group.position = { x: 50, y: 20 };
 
             vi.mocked(callbacks.moveGroup).mockClear();
@@ -811,7 +798,6 @@ describe('DragController', () => {
 
             expect(controller.getActiveDrag()).toBeNull();
             expect(callbacks.moveGroup).toHaveBeenCalledWith(1, { x: -50, y: -20 });
-            // Render must fire so the snap-back is visible immediately
             expect(callbacks.requestRender).toHaveBeenCalled();
         });
 

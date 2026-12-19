@@ -1,13 +1,7 @@
-/**
- * After a drop a large group can fully cover a smaller one; covered groups are
- * raised so smaller pieces aren't lost beneath larger ones.
- */
-
 import type { GameState, Piece, PieceGroup } from '../model/types.js';
 import { tryGetGroup } from '../model/helpers.js';
 import { getGroupBounds, type BoundingRect } from './group-bounds.js';
 
-/** World-space AABB from corner endpoints only (no tabs); a fast, conservative approximation. */
 function zOrderBounds(
     group: PieceGroup,
     piecesById: ReadonlyMap<number, Piece>,
@@ -53,7 +47,6 @@ export function reorderGroupsAfterDrop(
         }
     }
 
-    // Largest raised first, so the smallest ends up on top.
     groupsToRaise.sort((a, b) => b.size - a.size);
 
     for (const { groupId } of groupsToRaise) {

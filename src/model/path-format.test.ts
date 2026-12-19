@@ -11,15 +11,10 @@ describe('fmt', () => {
     it('emits integers without decimals and rounds others to 2 dp', () => {
         expect(fmt(5)).toBe('5');
         expect(fmt(-0)).toBe('0');
-        expect(fmt(1.005)).toBe('1.00'); // toFixed rounds 1.005 to '1.00'
+        expect(fmt(1.005)).toBe('1.00');
         expect(fmt(3.14159)).toBe('3.14');
     });
 
-    /**
-     * `GEOMETRY_PRECISION_DECIMALS` is derived from `fmt`'s precision. Pinning
-     * it fails loudly if `fmt` is raised to a finer precision, which would
-     * otherwise make storage the binding constraint on rendered geometry.
-     */
     it('renders at the precision GEOMETRY_PRECISION_DECIMALS is anchored to', () => {
         const [, fraction] = fmt(1 / 3).split('.');
 

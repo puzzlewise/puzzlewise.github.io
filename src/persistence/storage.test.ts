@@ -2,10 +2,6 @@
  * @vitest-environment jsdom
  */
 
-// vi.mock is hoisted to the top by Vitest. Wrapping decompressFromStorage in a
-// vi.fn pass-through makes it spy-able even when called from within storage.ts,
-// which holds a direct binding to the function. The mock calls the real
-// implementation, so all other tests continue to work correctly.
 vi.mock('./compression.js', async (importOriginal) => {
     const actual = await importOriginal<typeof import('./compression.js')>();
     return {
@@ -42,9 +38,6 @@ import {
 } from '../test-helpers/fixtures.js';
 import { v13GridBlob, v13GridProgress, v13Progress, v13StaticBlob } from '../test-helpers/v13-save.js';
 
-// The app installs these from bootstrap.ts; this stands in. Installed once, as
-// production does — jsdom shares `window` across tests and the installer is
-// idempotent (see "registers each listener once").
 beforeAll(() => {
     installGeometryTokenInvalidation();
 });
@@ -151,8 +144,6 @@ describe('saveNewPuzzle / loadState', () => {
     });
 
     it('returns undefined for structurally invalid data', () => {
-        // Empty groups → torn v11 static-only blob (no progress key); the
-        // two-key model returns undefined silently rather than throwing.
         const badData = {
             version: STATE_VERSION,
             pieces: [],
@@ -190,8 +181,6 @@ describe('saveNewPuzzle quota handling', () => {
         const state = makeGameState();
         const realSetItem = Storage.prototype.setItem;
 
-        // Reject uncompressed writes, accept compressed retries. Discriminate by
-        // the marker, not size.
         const spy = vi
             .spyOn(Storage.prototype, 'setItem')
             .mockImplementation(function (this: Storage, key: string, value: string) {
@@ -227,8 +216,6 @@ describe('saveNewPuzzle quota handling', () => {
         warnSpy.mockRestore();
 
         expect(result).toBe('failed');
-        // The earlier good geometry is untouched (never removeItem first), and
-        // its progress key still matches, so load works.
         expect(loadState()!.imageUrl).toBe('good.jpg');
     });
 
@@ -256,7 +243,6 @@ describe('saveNewPuzzle quota handling', () => {
 
         const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
         const realSetItem = Storage.prototype.setItem;
-        // Geometry writes (STORAGE_KEY) fail; small progress writes still succeed.
         const spy = vi
             .spyOn(Storage.prototype, 'setItem')
             .mockImplementation(function (this: Storage, key: string, value: string) {
@@ -271,8 +257,6 @@ describe('saveNewPuzzle quota handling', () => {
         warnSpy.mockRestore();
 
         expect(result).toBe('failed');
-        // The previous pair is intact: load returns the previous puzzle, not a
-        // seed-mismatch.
         const loaded = expectLoaded();
         expect(loaded.state.imageUrl).toBe('good.jpg');
         expect(loaded.state.seed).toBe(1);
@@ -379,10 +363,10 @@ describe('split storage', () => {
 
     it('reports "unreadable" for a torn pair (geometry present, progress missing) and logs why', () => {
         const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-        saveGeometry(makeGameState({ seed: 5 })); // writes only the v11 static key
+        saveGeometry(makeGameState({ seed: 5 }));
         expect(localStorage.getItem(PROGRESS_KEY)).toBeNull();
         expect(loadSavedGame().status).toBe('unreadable');
-        expect(warnSpy).toHaveBeenCalled(); // intentional discard leaves a trail
+        expect(warnSpy).toHaveBeenCalled();
         warnSpy.mockRestore();
     });
 
@@ -391,16 +375,13 @@ describe('split storage', () => {
         const a = makeGameState({ seed: 1 });
         const b = makeGameState({ seed: 2 });
         saveGeometry(a);
-        // saveProgress refuses a seed-mismatched pair, so install the stale blob
-        // directly — the shape the load-time guard must still detect.
         localStorage.setItem(PROGRESS_KEY, JSON.stringify(serializeProgress(b, [])));
         expect(loadSavedGame().status).toBe('unreadable');
-        expect(warnSpy).toHaveBeenCalled(); // intentional discard leaves a trail
+        expect(warnSpy).toHaveBeenCalled();
         warnSpy.mockRestore();
     });
 
     it('still loads a legacy single-key v10 save (groups inline, no progress key)', () => {
-        // Hand-write a legacy full blob the way the old build stored it.
         const state = makeGameState({ seed: 9 });
         const legacy = {
             version: 10,
@@ -441,16 +422,14 @@ describe('split storage', () => {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(legacy));
         saveProgress(state, [0]);
         const loaded = expectLoaded();
-        expect(loaded.selection).toEqual([0]); // from progress, not the legacy blob
-        expect(loaded.state.pieces).toEqual(state.pieces); // geometry from the legacy static blob
-        expect(loaded.state.groups.length).toBe(state.groups.length); // groups recombined from progress
+        expect(loaded.selection).toEqual([0]);
+        expect(loaded.state.pieces).toEqual(state.pieces);
+        expect(loaded.state.groups.length).toBe(state.groups.length);
     });
 
     it('reports "empty" for an orphaned progress key when geometry is missing', () => {
         saveProgress(makeGameState({ seed: 5 }), [1]);
         expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
-        // No geometry anchor: the stray progress key is a harmless torn-write
-        // artifact, not a recognizable save, so this is "empty" not "unreadable".
         expect(loadSavedGame().status).toBe('empty');
     });
 });
@@ -458,7 +437,7 @@ describe('split storage', () => {
 describe('saveProgress cross-tab guard (#404)', () => {
     beforeEach(() => {
         localStorage.clear();
-        vi.clearAllMocks(); // reset the vi.mock'd decompressFromStorage call count
+        vi.clearAllMocks();
     });
 
     it('refuses to overwrite progress when the stored geometry is a different puzzle', () => {
@@ -466,7 +445,7 @@ describe('saveProgress cross-tab guard (#404)', () => {
         saveNewPuzzle(makeGameState({ seed: 1 }), [0]);
         const progressBefore = localStorage.getItem(PROGRESS_KEY);
 
-        const result = saveProgress(makeGameState({ seed: 2 }), [1]); // stale tab
+        const result = saveProgress(makeGameState({ seed: 2 }), [1]);
         warnSpy.mockRestore();
 
         expect(result).toBe('skipped');
@@ -484,7 +463,6 @@ describe('saveProgress cross-tab guard (#404)', () => {
 
     it('keeps the most-recent geometry owner so reload is not a seed-mismatch', () => {
         const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-        // Tab A started puzzle 1; a stale background Tab B autosaves puzzle 2.
         saveNewPuzzle(makeGameState({ seed: 1 }), [0]);
         saveProgress(makeGameState({ seed: 2 }), [1]);
         warnSpy.mockRestore();
@@ -519,7 +497,7 @@ describe('saveProgress cross-tab guard (#404)', () => {
 
     it('writes when either side has no seed (only a confirmed mismatch skips)', () => {
         saveNewPuzzle(makeGameState({ seed: 5 }), []);
-        const result = saveProgress(makeGameState(), [1]); // progress has no seed
+        const result = saveProgress(makeGameState(), [1]);
         expect(result).not.toBe('skipped');
     });
 
@@ -528,9 +506,6 @@ describe('saveProgress cross-tab guard (#404)', () => {
         saveNewPuzzle(makeGameState({ seed: 490028 }), []);
         expect(saveProgress(makeGameState({ seed: 490028 }), [1])).not.toBe('skipped');
 
-        // Another tab takes over: write the geometry key directly + dispatch the
-        // storage event. saveGeometry here would be a same-tab write that updates
-        // the token, passing the test for the wrong reason.
         const raw = JSON.stringify(serializeStatic(makeGameState({ seed: 490029 })));
         localStorage.setItem(STORAGE_KEY, raw);
         window.dispatchEvent(
@@ -546,13 +521,10 @@ describe('saveProgress cross-tab guard (#404)', () => {
     });
 });
 
-// Seeds are unique per test on purpose: storage.ts's `cachedGeometryRaw`
-// memoizes on the raw geometry and outlives localStorage.clear(), so identical
-// geometry across tests would make decode counts order-dependent.
 describe('geometry seed token (#490)', () => {
     beforeEach(() => {
         localStorage.clear();
-        vi.clearAllMocks(); // reset the vi.mock'd decompressFromStorage call count
+        vi.clearAllMocks();
     });
 
     it('records the geometry seed on save so the guard need not decode', () => {
@@ -588,16 +560,15 @@ describe('geometry seed token (#490)', () => {
     });
 
     it('falls back to decoding once, then backfills, for a save with no token', () => {
-        // A save written before this change: geometry present, token absent.
         saveNewPuzzle(makeGameState({ seed: 490005 }), []);
         localStorage.removeItem(GEOMETRY_SEED_KEY);
         const spy = vi.spyOn(compression, 'decompressFromStorage');
 
-        saveProgress(makeGameState({ seed: 490005 }), [1]); // miss → decode + backfill
+        saveProgress(makeGameState({ seed: 490005 }), [1]);
         expect(spy).toHaveBeenCalledTimes(1);
         expect(localStorage.getItem(GEOMETRY_SEED_KEY)).toBe('490005');
 
-        saveProgress(makeGameState({ seed: 490005 }), [2]); // token path → no decode
+        saveProgress(makeGameState({ seed: 490005 }), [2]);
         saveProgress(makeGameState({ seed: 490005 }), [3]);
         expect(spy).toHaveBeenCalledTimes(1);
         spy.mockRestore();
@@ -618,14 +589,10 @@ describe('geometry seed token (#490)', () => {
         localStorage.setItem(GEOMETRY_SEED_KEY, 'not-a-number');
 
         expect(saveProgress(makeGameState({ seed: 490009 }), [1])).toBe('skipped');
-        expect(localStorage.getItem(GEOMETRY_SEED_KEY)).toBe('490008'); // re-derived
+        expect(localStorage.getItem(GEOMETRY_SEED_KEY)).toBe('490008');
         warnSpy.mockRestore();
     });
 
-    // Both halves of the guard are load-bearing. `Number('')` is 0 (isFinite
-    // true), so without the round-trip compare an empty token reads as seed 0;
-    // `'NaN'`/`'Infinity'` round-trip through String(), so without isFinite they
-    // pass as unequal-to-every-real seeds. Either way skips every save.
     it.each(['', '   ', '0x10', ' 5 ', '1e3', 'NaN', 'Infinity'])(
         'ignores the un-writable token %o rather than reading a seed out of it',
         (token) => {
@@ -633,17 +600,14 @@ describe('geometry seed token (#490)', () => {
             localStorage.setItem(GEOMETRY_SEED_KEY, token);
 
             expect(saveProgress(makeGameState({ seed: 490017 }), [1])).not.toBe('skipped');
-            expect(localStorage.getItem(GEOMETRY_SEED_KEY)).toBe('490017'); // re-derived
+            expect(localStorage.getItem(GEOMETRY_SEED_KEY)).toBe('490017');
         },
     );
 
     it('does not record a token when the geometry write failed', () => {
         const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-        saveNewPuzzle(makeGameState({ seed: 490010 }), []); // this puzzle owns the slot
+        saveNewPuzzle(makeGameState({ seed: 490010 }), []);
 
-        // Both plain and compressed geometry writes throw → 'failed'. Other keys
-        // pass through, so a token write would land — swallowing it would pass
-        // the test whether or not saveGeometry guards on the write outcome.
         const realSetItem = Storage.prototype.setItem;
         const setItem = vi
             .spyOn(Storage.prototype, 'setItem')
@@ -656,14 +620,11 @@ describe('geometry seed token (#490)', () => {
         warnSpy.mockRestore();
 
         expect(result).toBe('failed');
-        // The slot still belongs to 490010, and the token must still say so.
         expect(localStorage.getItem(GEOMETRY_SEED_KEY)).toBe('490010');
     });
 
     it('records the owner even when the geometry write had to compress', () => {
         const realSetItem = Storage.prototype.setItem;
-        // Only the geometry blob is forced down the compressed retry; the
-        // ~10-byte token write is never the thing that overflows.
         const setItem = vi
             .spyOn(Storage.prototype, 'setItem')
             .mockImplementation(function (this: Storage, key: string, value: string) {
@@ -681,9 +642,6 @@ describe('geometry seed token (#490)', () => {
 
     it('falls back to decoding when the token write itself throws', () => {
         const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-        // A token from the puzzle that owned the slot before this one — the
-        // failing write must destroy it, else this tab skips every save for the
-        // puzzle it is about to own.
         saveNewPuzzle(makeGameState({ seed: 490016 }), []);
         expect(localStorage.getItem(GEOMETRY_SEED_KEY)).toBe('490016');
 
@@ -697,38 +655,26 @@ describe('geometry seed token (#490)', () => {
         saveNewPuzzle(makeGameState({ seed: 490012 }), []);
         setItem.mockRestore();
 
-        // The stale 490016 is gone rather than left standing.
         expect(localStorage.getItem(GEOMETRY_SEED_KEY)).toBeNull();
-        // And the degrade is not silent — the same class of failure
-        // `writeWithOverflow` warns about.
         expect(warnSpy).toHaveBeenCalledWith(
             expect.stringContaining(GEOMETRY_SEED_KEY),
             expect.anything(),
         );
-        // And the guard still works, the slow way.
         expect(saveProgress(makeGameState({ seed: 490013 }), [1])).toBe('skipped');
-        // Nor is the degrade permanent: the decode backfilled the token with the
-        // same write that just failed, so it recovers once storage does.
         expect(localStorage.getItem(GEOMETRY_SEED_KEY)).toBe('490012');
         warnSpy.mockRestore();
     });
 
-    /**
-     * A `pageshow` from the back/forward cache. `PageTransitionEvent` isn't
-     * constructible in jsdom and `persisted` is read-only, so it's defined onto
-     * a plain event.
-     */
     function bfcacheRestore(): Event {
         const event = new Event('pageshow');
         Object.defineProperty(event, 'persisted', { value: true });
         return event;
     }
 
-    /** What another tab writing the geometry looks like from inside this one. */
     function otherTabWritesGeometry(seed: number): void {
         const raw = JSON.stringify(serializeStatic(makeGameState({ seed })));
         const oldValue = localStorage.getItem(STORAGE_KEY);
-        localStorage.setItem(STORAGE_KEY, raw); // no token update: not our write
+        localStorage.setItem(STORAGE_KEY, raw);
         window.dispatchEvent(
             new StorageEvent('storage', {
                 key: STORAGE_KEY,
@@ -766,8 +712,8 @@ describe('geometry seed token (#490)', () => {
         otherTabWritesGeometry(490025);
         const spy = vi.spyOn(compression, 'decompressFromStorage');
 
-        saveProgress(makeGameState({ seed: 490025 }), [1]); // decode + backfill
-        saveProgress(makeGameState({ seed: 490025 }), [2]); // token path
+        saveProgress(makeGameState({ seed: 490025 }), [1]);
+        saveProgress(makeGameState({ seed: 490025 }), [2]);
         saveProgress(makeGameState({ seed: 490025 }), [3]);
 
         expect(spy).toHaveBeenCalledTimes(1);
@@ -788,8 +734,6 @@ describe('geometry seed token (#490)', () => {
     it('ignores a storage event from sessionStorage', () => {
         saveNewPuzzle(makeGameState({ seed: 490031 }), []);
 
-        // A null-key sessionStorage clear is the reachable shape of this: it
-        // says nothing about our geometry key and must not drop the token.
         window.dispatchEvent(
             new StorageEvent('storage', { key: null, storageArea: sessionStorage }),
         );
@@ -800,9 +744,6 @@ describe('geometry seed token (#490)', () => {
     it('still drops the token when the storage area is unrecognized', () => {
         saveNewPuzzle(makeGameState({ seed: 490034 }), []);
 
-        // Not a shape any engine produces (storageArea identity is spec-mandated),
-        // but it pins the guard's polarity: `!== localStorage` would fail open and
-        // switch invalidation off. Excluding only sessionStorage fails safe.
         window.dispatchEvent(
             new StorageEvent('storage', { key: STORAGE_KEY, storageArea: null }),
         );
@@ -814,9 +755,6 @@ describe('geometry seed token (#490)', () => {
         saveNewPuzzle(makeGameState({ seed: 490032 }), []);
         expect(localStorage.getItem(GEOMETRY_SEED_KEY)).toBe('490032');
 
-        // While bfcached this document wasn't "fully active", so a geometry
-        // write by another tab reached no listener and isn't replayed — the
-        // token is only a guess now.
         window.dispatchEvent(bfcacheRestore());
 
         expect(localStorage.getItem(GEOMETRY_SEED_KEY)).toBeNull();
@@ -831,10 +769,6 @@ describe('geometry seed token (#490)', () => {
     });
 
     it('registers each listener once however many times it is installed', () => {
-        // Second install (beforeAll already ran). Must not stack duplicate
-        // handlers — they're module-scope refs, not arrows, so addEventListener
-        // dedupes on (type, callback, capture); a fresh arrow per call would drop
-        // the token twice per event.
         installGeometryTokenInvalidation();
         saveNewPuzzle(makeGameState({ seed: 490036 }), []);
 
@@ -844,7 +778,6 @@ describe('geometry seed token (#490)', () => {
         const drops = removeItem.mock.calls.filter(([key]) => key === GEOMETRY_SEED_KEY);
         removeItem.mockRestore();
 
-        // Two events, two drops — not four.
         expect(drops).toHaveLength(2);
     });
 
@@ -855,7 +788,6 @@ describe('geometry seed token (#490)', () => {
         saveProgress(makeGameState({ seed: 490030 }), [1]);
         saveProgress(makeGameState({ seed: 490030 }), [2]);
 
-        // Two flushes, two ~10-byte reads, and the multi-MB blob untouched.
         expect(getItem.mock.calls.map(([key]) => key)).toEqual([
             GEOMETRY_SEED_KEY,
             GEOMETRY_SEED_KEY,
@@ -915,9 +847,6 @@ describe('unreadable save carries the raw blobs for download', () => {
     });
 
     it('still captures the progress blob when the geometry itself is corrupt', () => {
-        // A corrupt geometry blob throws on parse before the progress key would
-        // otherwise be decoded; the raw snapshot must still include progress so
-        // the download is complete.
         localStorage.setItem(STORAGE_KEY, '{not valid json!!!');
         saveProgress(makeGameState({ seed: 7 }), [1]);
         const progressRaw = localStorage.getItem(PROGRESS_KEY);
@@ -931,8 +860,6 @@ describe('unreadable save carries the raw blobs for download', () => {
 
     it('attaches both raw blobs for a seed-mismatched pair (reason: seed-mismatch)', () => {
         saveGeometry(makeGameState({ seed: 1 }));
-        // Install the mismatched progress blob directly (saveProgress now guards
-        // against writing one); the load-time guard must still flag the pair.
         localStorage.setItem(
             PROGRESS_KEY,
             JSON.stringify(serializeProgress(makeGameState({ seed: 2 }), [])),
@@ -956,9 +883,6 @@ describe('unreadable save carries the raw blobs for download', () => {
     });
 
     it('leaves the save keys intact, so the recovery blobs survive to be downloaded', () => {
-        // Not "does not modify localStorage": since #490 this path re-anchors the
-        // seed token, so loadSavedGame is a writer. What the recovery dialog needs
-        // is narrower — the two save keys are untouched and no extra key invented.
         localStorage.setItem(STORAGE_KEY, '{not valid json!!!');
         localStorage.setItem(PROGRESS_KEY, '{also not valid!!!');
         const geometryBefore = localStorage.getItem(STORAGE_KEY);
@@ -1002,7 +926,6 @@ describe('createDebouncedSave', () => {
         const { save } = createDebouncedSave();
         const state = makeGameState();
 
-        // Geometry must be present for loadSavedGame to recombine.
         saveGeometry(state);
         save(state);
         vi.advanceTimersByTime(500);
@@ -1027,8 +950,6 @@ describe('createDebouncedSave', () => {
         const { save } = createDebouncedSave();
         const state = makeGameState();
 
-        // Pre-seed a selection, then a debounced save with none should overwrite
-        // it with an empty selection.
         saveNewPuzzle(state, [0, 1]);
         save(state);
         vi.advanceTimersByTime(500);
@@ -1041,7 +962,6 @@ describe('createDebouncedSave', () => {
         const state1 = makeGameState({ imageUrl: 'first.jpg' });
         const state2 = makeGameState({ imageUrl: 'second.jpg' });
 
-        // Geometry for state2 (the one we expect to load).
         saveGeometry(state2);
 
         save(state1);
@@ -1066,7 +986,6 @@ describe('createDebouncedSave', () => {
 
         expect(localStorage.getItem(PROGRESS_KEY)).not.toBeNull();
 
-        // Advancing timers should not cause a double-save
         const saveSpy = vi.spyOn(Storage.prototype, 'setItem');
         vi.advanceTimersByTime(1000);
         expect(saveSpy).not.toHaveBeenCalled();
@@ -1141,8 +1060,6 @@ describe('createDebouncedSave', () => {
         const onSaveFailed = vi.fn();
         const onSaveSkipped = vi.fn();
         const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-        // Stored geometry belongs to a different puzzle than the one autosaved —
-        // a cross-tab takeover. saveProgress returns 'skipped'.
         saveGeometry(makeGameState({ seed: 1 }));
         const { save } = createDebouncedSave({ onSaveFailed, onSaveSkipped });
 
@@ -1152,7 +1069,6 @@ describe('createDebouncedSave', () => {
         warnSpy.mockRestore();
 
         expect(onSaveSkipped).toHaveBeenCalledOnce();
-        // Attributed to the flushed state, for the same reason as onSaveFailed.
         expect(onSaveSkipped).toHaveBeenCalledWith(queued);
         expect(onSaveFailed).not.toHaveBeenCalled();
     });
@@ -1209,9 +1125,6 @@ describe('viewport persistence through storage', () => {
         const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
         const state = makeGameState({ seed: 5 });
         saveGeometry(state);
-        // Viewport present but corrupt (non-finite scale). The save still loads
-        // (default view), but the silent zoom loss should leave a trail, unlike
-        // an absent-viewport pre-feature save.
         const progress = serializeProgress(state, [], {
             scale: Number.NaN,
             offset: { x: 0, y: 0 },
@@ -1234,17 +1147,12 @@ describe('viewport persistence through storage', () => {
     });
 });
 
-// The `storage` event only reaches a fully active document, so a geometry write
-// by a token-blind build (pre-#490 `/puzzle/` sharing `/puzzle/dev/`, a rollback,
-// a stale PWA client) while this tab was closed leaves the token stale with
-// nothing to correct it. Load is the re-anchor point.
 describe('geometry seed token: re-anchored on load (#490)', () => {
     beforeEach(() => {
         localStorage.clear();
-        vi.clearAllMocks(); // reset the vi.mock'd decompressFromStorage call count
+        vi.clearAllMocks();
     });
 
-    /** Write a full save the way a build that ignores the token would. */
     function foreignBuildWritesSave(seed: number): void {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(serializeStatic(makeGameState({ seed }))));
         localStorage.setItem(
@@ -1254,22 +1162,17 @@ describe('geometry seed token: re-anchored on load (#490)', () => {
     }
 
     it('re-points a token left naming the previous puzzle at the geometry in the slot', () => {
-        saveNewPuzzle(makeGameState({ seed: 490040 }), []); // we owned the slot…
-        foreignBuildWritesSave(490041); // …until a token-blind build took it
-        expect(localStorage.getItem(GEOMETRY_SEED_KEY)).toBe('490040'); // stale
+        saveNewPuzzle(makeGameState({ seed: 490040 }), []);
+        foreignBuildWritesSave(490041);
+        expect(localStorage.getItem(GEOMETRY_SEED_KEY)).toBe('490040');
 
         expect(loadSavedGame().status).toBe('ok');
 
         expect(localStorage.getItem(GEOMETRY_SEED_KEY)).toBe('490041');
-        // The restored puzzle now autosaves. Without the re-anchor the stale
-        // token skips every save all session, and a reload doesn't repair it.
         expect(saveProgress(makeGameState({ seed: 490041 }), [1])).not.toBe('skipped');
     });
 
     it('drops a token that claims the puzzle we are about to overwrite', () => {
-        // The other direction: the token names *our* puzzle while the slot
-        // holds someone else's. Trusting it writes the torn pair the guard
-        // exists to prevent (#404).
         const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
         localStorage.setItem(
             STORAGE_KEY,
@@ -1317,7 +1220,6 @@ describe('geometry seed token: re-anchored on load (#490)', () => {
 
         expect(loadSavedGame().status).toBe('unreadable');
 
-        // The token describes the geometry blob, which is intact and is 490046's.
         expect(localStorage.getItem(GEOMETRY_SEED_KEY)).toBe('490046');
         warnSpy.mockRestore();
     });
@@ -1328,7 +1230,6 @@ describe('geometry seed token: re-anchored on load (#490)', () => {
 
         loadSavedGame();
 
-        // Geometry + progress, exactly as before the re-anchor was added.
         expect(spy).toHaveBeenCalledTimes(2);
         spy.mockRestore();
     });

@@ -64,8 +64,6 @@ function lastPathTokens(edge: Edge): string[] {
     return edge.path.split(/[\s,]+/).filter((t) => t !== '').slice(-2);
 }
 
-// Pre-v14 saves rounded each vertex in its own piece's frame, so one corner can
-// differ by 0.01 px between pieces; today's quantization rounds in image space.
 function storedAsPreV14(raw: GeneratedPiece[]): GeneratedPiece[] {
     const round = (p: Point): Point => ({ x: quantize(p.x), y: quantize(p.y) });
     return raw.map((piece) => ({

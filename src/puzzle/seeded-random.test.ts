@@ -51,7 +51,7 @@ describe('createSeededRandom', () => {
 
     it('has reasonable distribution (not all values clustered)', () => {
         const random = createSeededRandom(777);
-        const buckets = [0, 0, 0, 0, 0]; // 5 buckets for [0,0.2), [0.2,0.4), etc.
+        const buckets = [0, 0, 0, 0, 0];
         const n = 5000;
 
         for (let i = 0; i < n; i++) {
@@ -60,7 +60,6 @@ describe('createSeededRandom', () => {
             buckets[bucket]++;
         }
 
-        // Allow ±8% tolerance around the expected 20% (600-1400 out of 5000)
         for (const count of buckets) {
             expect(count).toBeGreaterThan(600);
             expect(count).toBeLessThan(1400);

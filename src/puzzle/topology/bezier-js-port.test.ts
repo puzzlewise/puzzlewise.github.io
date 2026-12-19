@@ -3,10 +3,6 @@ import { Bezier } from 'bezier-js';
 import { createSeededRandom } from '../seeded-random.js';
 import { curveIntersects, reduce } from './bezier-js-port.js';
 
-/**
- * Exact identity, not closeness: `-0` vs `0` or a last-ULP difference
- * would still move generated geometry.
- */
 function expectIdenticalParts(actual: Bezier[], expected: Bezier[]): void {
     expect(actual).toHaveLength(expected.length);
     actual.forEach((part, i) => {

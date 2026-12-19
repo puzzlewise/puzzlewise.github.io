@@ -13,7 +13,6 @@ function makeBackgroundColor(): BackgroundColorControl {
     return { adopt: vi.fn(() => 'adopted' as const) };
 }
 
-/** Only `current`: the narrowed dependency spares a fake from `hasGame`'s stricter meaning. */
 function makeSession(state?: GameState): Pick<GameSession, 'current'> {
     return { current: () => state };
 }
@@ -27,8 +26,6 @@ describe('installToolbar', () => {
     });
 
     afterEach(() => {
-        // A test below spies on `window.confirm`; restore it so later tests
-        // (any shuffle order) don't inherit it.
         vi.restoreAllMocks();
     });
 
@@ -63,8 +60,6 @@ describe('installToolbar', () => {
     });
 
     it('stacks the right-hand controls in one toolbar, after the left-hand tools in DOM order', () => {
-        // Tab order follows DOM order, so it must match the visual order:
-        // the left-hand tools, then the right-hand column top to bottom.
         const installBackgroundColorControl = vi.fn((toolbar: HTMLElement) => {
             const marker = document.createElement('div');
             marker.className = 'background-color-marker';
@@ -90,11 +85,6 @@ describe('installToolbar', () => {
     });
 
     it('hands back the background-color handle it installed', () => {
-        // The root needs the handle for the share path but wants the picker's
-        // DOM here, between Gather and Help. Returning it lets the root use a
-        // plain `const` — a callback-assigned binding would need a
-        // definite-assignment assertion and be silently `undefined` if this
-        // call stopped invoking the dependency.
         const control = makeBackgroundColor();
         const returned = installToolbar(
             deps({ installBackgroundColorControl: vi.fn(() => control) }),
@@ -104,10 +94,6 @@ describe('installToolbar', () => {
     });
 
     it('reads zero counts and not-completed when there is no game', () => {
-        // Unguarded reads threw and swallowed the click in the terminal state
-        // boot can leave behind (#488) — making the one dialog that can escape
-        // the failure unreachable. With no game, `shouldConfirmNewGame(false,
-        // 0, 0)` is false, so the click reaches `onNewGame` with no confirm.
         const confirmSpy = vi.spyOn(window, 'confirm');
         const onNewGame = vi.fn();
         installToolbar(deps({ session: makeSession(undefined), onNewGame }));
@@ -119,8 +105,6 @@ describe('installToolbar', () => {
     });
 
     it('does nothing when Gather is tapped with no game', () => {
-        // Like the New Game read above, this session read threw when boot left
-        // no game. Nothing to gather in that state, so a no-op is correct.
         const fitView = vi.fn();
         const save = vi.fn();
         installToolbar(deps({ session: makeSession(undefined), fitView, save }));
@@ -132,8 +116,6 @@ describe('installToolbar', () => {
     });
 
     it('gathers and saves when Gather is tapped with a game installed', () => {
-        // Positive counterpart to the no-op case: the guard isn't swallowing
-        // every click.
         const fitView = vi.fn();
         const save = vi.fn();
         const state = { pieces: [], groups: [] } as unknown as GameState;

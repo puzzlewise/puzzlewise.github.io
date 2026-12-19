@@ -28,9 +28,6 @@ describe('createSaveCoordinator', () => {
     let cancel: Mock;
     let onSaveFailed: (state: ReturnType<typeof makeGameState>) => void;
     let onSaveSkipped: (state: ReturnType<typeof makeGameState>) => void;
-    // Each `make()` installs real pagehide/visibilitychange listeners on
-    // jsdom's shared window/document; without removing them, every prior test's
-    // listeners stay attached and keep firing.
     let removeInstalledListeners: () => void;
 
     beforeEach(() => {
@@ -83,15 +80,12 @@ describe('createSaveCoordinator', () => {
     });
 
     it('cancels the pending debounced save without flushing it', () => {
-        // `GameSession.install` calls this to drop the outgoing puzzle's
-        // doomed autosave (#514) — a cancel, never a flush.
         make().cancel();
         expect(cancel).toHaveBeenCalledTimes(1);
         expect(flush).not.toHaveBeenCalled();
     });
 
     it('flushes when the document becomes hidden', () => {
-        // pagehide is not guaranteed on mobile app-switch / background-kill.
         make();
         vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
         document.dispatchEvent(new Event('visibilitychange'));
@@ -127,7 +121,6 @@ describe('createSaveCoordinator', () => {
     });
 
     it('reports a compressed save without toasting', () => {
-        // Near-quota: one growth step from total failure, but nothing is lost.
         vi.mocked(saveNewPuzzle).mockReturnValue('ok-compressed');
         make().persistNewPuzzle(makeGameState({ cutStyle: 'triangles' }));
 
@@ -139,8 +132,6 @@ describe('createSaveCoordinator', () => {
     });
 
     it('suppresses a repeat failure toast inside the dedup window but still reports it', () => {
-        // A fast debounced loop must not spam the user; a suppressed repeat
-        // must still leave a trail.
         let clock = 0;
         vi.mocked(saveNewPuzzle).mockReturnValue('failed');
         const coordinator = make(() => clock);
