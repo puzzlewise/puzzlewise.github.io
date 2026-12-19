@@ -30,7 +30,8 @@ better code. Enforcement is a check, not a paragraph in CLAUDE.md.
   `*.config.ts` (`vite.config.ts`). Their comments stay, under a trimmed
   CLAUDE.md policy.
 - `tools/` (Python) and `docs/`.
-- Policing prose in string literals, test titles or identifiers.
+- Policing prose in ordinary string literals, test titles or identifiers.
+  Comment syntax inside template literals is covered: see "The check".
 - The deployed bundle carrying no third-party license notices at all
   (bezier-js, earcut and lz-string are bundled without theirs). That gap
   predates this work and the strip does not change it: source comments never
@@ -100,6 +101,12 @@ Found in the repo, 2026-12-19, on `main` at `9c8545c8`:
 - **`lint-config.test.ts` creates and deletes `src/.oxlint-gate-*`
   directories** during the test run. A check that walks `src/` in the same
   run races with them.
+- **Embedded code.** `src/renderer/webgl/shaders.ts` holds the GLSL shaders
+  as template literals, and one contains a GLSL comment (`// Port of
+  outsideCorner in corner-clip.ts; keep the two in step.`). To the parser it
+  is a string: a strip leaves it, a comment check never sees it, and it ships
+  in the bundle. Across the 932 template-literal chunks in the 287 non-test
+  `.ts` files it is the only text that looks like a comment.
 - **Unminified build output.** Vite does not minify `index.html`, so its two
   comments reach `dist/index.html` today.
 - There are no open pull requests.
@@ -169,6 +176,13 @@ A vitest test at the `src/` root (`src/comment-ban.test.ts`), beside
   with its offsets. A file that fails to parse fails the test.
 - **CSS:** find `/* … */` outside strings and `url()`.
 - **Markup:** any `<!--` in an `.html` or `.svg` file is a comment.
+- **Embedded code:** in a `.ts` file that is not a test, comment syntax
+  inside a template literal is a violation too: `//` at the start of a chunk
+  or after whitespace, and `/* … */`. This closes the shaders, which would
+  otherwise be the one place left to explain code instead of fixing it
+  (agreed in conversation). Test files are exempt because their fixtures
+  hold comment text on purpose. A template literal that legitimately needs
+  such text fails until the checker is edited.
 - Every comment that is not an allowed pragma is a violation. The failure
   lists each as `path:line` with the start of its text, under one message:
   comments are banned in code (#835); delete the comment and make the code
@@ -191,8 +205,12 @@ The complete allowlist. Each entry must match the **whole** comment.
 |---|---|
 | Lint suppression | `// eslint-disable-next-line <rule>[, <rule>…]`, rule names only, no `--` description; under `src/` only |
 | Type suppression | `// @ts-expect-error`, nothing after it |
-| Test environment | a docblock holding only `@vitest-environment <name>` |
+| Test environment | a docblock holding only `@vitest-environment jsdom`, as the first comment of a `*.test.ts` file |
 | License header | the first comment of a named file, equal to a text pinned for that file in the checker |
+
+The test-environment pragma is pinned to where vitest reads it; anywhere
+else, or with a free name, it would be a place to write prose. Another
+environment name is added when a test needs it.
 
 Everything else is a violation, including: a block-level `eslint-disable` or
 `oxlint-disable`, `@ts-ignore`, `@ts-nocheck`, and any pragma followed by
@@ -304,10 +322,15 @@ One pull request, every commit green:
 
 1. Third-party notices, and the pinned `palette.css` header.
 2. The analytics query spec doc.
-3. Fixes for anything the strip would turn red, if any.
-4. The strip.
-5. The check, its tests and the `oxc-parser` dependency.
-6. CLAUDE.md, and the stale line references.
+3. Comment detection, its tests and the `oxc-parser` dependency. It lands
+   before the strip so the strip runs on committed, tested code.
+4. The embedded shader comment, deleted by hand: it changes a shipped string,
+   so it cannot be part of the mechanical commit.
+5. Fixes for anything the strip would turn red, if any.
+6. The strip.
+7. The test that enforces the ban. It lands after the strip because it would
+   be red before.
+8. CLAUDE.md, and the stale line references.
 
 The ruleset allows only rebase merges, so the strip lands on `main` as its
 own commit with a new SHA. After the merge, its parent on `main` is tagged
@@ -332,5 +355,7 @@ own commit with a new SHA. After the merge, its parent on `main` is tagged
 ## Follow-ups, not this work
 
 - Subagents improve the code that lost its comments, working from the strip
-  commit's diff and the `pre-comment-strip` tag.
+  commit's diff and the `pre-comment-strip` tag. First item: the deleted
+  shader comment stated a rule (the GLSL `outsideCorner` must stay in step
+  with `corner-clip.ts`) that nothing enforces; enforce it in code.
 - Third-party license notices in the deployed bundle.

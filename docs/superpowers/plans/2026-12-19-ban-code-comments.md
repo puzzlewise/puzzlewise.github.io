@@ -4,7 +4,7 @@
 
 **Goal:** Comments in code fail the required `test` check, and the ~5,160 that exist today are gone.
 
-**Architecture:** A small detection library finds every comment in a TS, CSS or markup file and decides whether it is an allowed pragma. A vitest test runs it over every code file and fails on any violation. The same library drives a throwaway script that strips the existing comments in one mechanical commit. Two relocations (third-party notices, the analytics query spec) land first because that content exists only in comments today.
+**Architecture:** A small detection library finds every comment in a TS, CSS or markup file and decides whether it is an allowed pragma. It also finds comment syntax inside template literals, which is how the GLSL shaders are embedded. A vitest test runs it over every code file and fails on any violation. The same library drives a throwaway script that strips the existing comments in one mechanical commit. Two relocations (third-party notices, the analytics query spec) land first because that content exists only in comments today.
 
 **Tech Stack:** TypeScript, vitest, `oxc-parser` (new dev dependency), oxlint (unchanged config).
 
@@ -109,8 +109,6 @@ Inputs the spec implies but would otherwise go untested. Each has a test in the 
 - Modify: `package.json`, `package-lock.json` (add `oxc-parser`)
 - Modify: `.github/dependabot.yml` (add `"oxc-parser"` and `"@oxc-parser/*"` to the `typescript` group's patterns)
 
-The spec lists the check as a single commit after the strip. It is split in two: detection lands here, before the strip, so the strip runs on committed, tested code; the test that enforces the ban lands after it (Task 5), because it would be red before.
-
 **Interfaces:**
 - Consumes: the `src/palette.css` header text from Task 1.
 - Produces, from `src/test-helpers/comment-ban.ts`:
@@ -126,11 +124,12 @@ export type FileKind = 'ts' | 'css' | 'markup' | 'exempt';
 export const LICENSE_HEADERS: Readonly<Record<string, string>>;
 export function classifyFile(path: string): FileKind | undefined;
 export function findComments(path: string, source: string): FoundComment[];
+export function findEmbeddedComments(path: string, source: string): FoundComment[];
 export function isAllowedComment(path: string, comment: FoundComment, index: number): boolean;
 export function findViolations(path: string, source: string): FoundComment[];
 ```
 
-  `start`/`end` are UTF-16 offsets into `source` with `text === source.slice(start, end)` (delimiters included); `line` is 1-based. `path` is repo-relative with forward slashes. `index` is the comment's position in `findComments`' result. `findViolations` is `findComments` minus the allowed ones.
+  `start`/`end` are UTF-16 offsets into `source` with `text === source.slice(start, end)` (delimiters included); `line` is 1-based. `path` is repo-relative with forward slashes. `index` is the comment's position in `findComments`' result. `findEmbeddedComments` reports comment syntax inside template literals and returns `[]` for anything but a non-test `.ts` file. `findViolations` is the comments `isAllowedComment` rejects plus every embedded comment, ordered by `start`.
 
 - [ ] **Step 1: Add the dependency.** `oxc-parser` at `^0.162.0`: the newest release at least 7 days old, matching the Dependabot cooldown in `.github/dependabot.yml` (0.163.0 was published 2026-12-14). Install with `--save-dev --ignore-scripts`. Then confirm `package-lock.json` lists the Linux binding CI needs: `grep -c '@oxc-parser/binding-linux-x64-gnu' package-lock.json` prints at least `1` (`npm ci` on macOS would not notice it missing).
 
@@ -200,8 +199,32 @@ describe('findComments on other paths', () => {
     });
 });
 
+describe('findEmbeddedComments', () => {
+    const texts = (path: string, source: string) => findEmbeddedComments(path, source).map((c) => c.text);
+    const shader = 'export const FS = `void main() {\n    // why\n    x = 1.0; // trailing\n    /* block */\n}`;\n';
+
+    it('finds line and block comments inside a template literal', () => {
+        expect(texts('src/a.ts', shader)).toEqual(['// why', '// trailing', '/* block */']);
+    });
+    it('reports where the embedded text sits in the file', () => {
+        const [c] = findEmbeddedComments('src/a.ts', shader);
+        expect([c.line, shader.slice(c.start, c.end)]).toEqual([2, '// why']);
+    });
+    it('leaves URLs, division and ordinary strings alone', () => {
+        expect(texts('src/a.ts', 'export const a = `see https://x.example/a//b ${1} 4/2`; const b = "// no";\n')).toEqual([]);
+    });
+    it('looks only at non-test TypeScript', () => {
+        expect(texts('src/a.test.ts', shader)).toEqual([]);
+        expect(texts('src/a.css', 'a { color: red; }')).toEqual([]);
+    });
+});
+
 describe('findViolations', () => {
     const count = (path: string, source: string) => findViolations(path, source).length;
+
+    it('counts embedded comments as violations', () => {
+        expect(count('src/a.ts', 'export const FS = `\n// why\n`;\n')).toBe(1);
+    });
 
     it.each([
         '// eslint-disable-next-line no-console\nconsole.log(1);\n',
@@ -263,6 +286,7 @@ describe('findViolations', () => {
   - TS: `parseSync(path, source)` from `oxc-parser`; throw an `Error` whose message starts with the path if `errors` is non-empty; map its `comments` (`start`, `end`) to `FoundComment`.
   - CSS: a single-pass scanner that skips quoted strings (with escapes) and unquoted `url(…)`, and reports `/* … */`.
   - Markup: every `<!-- … -->`, an unterminated one running to the end.
+  - Embedded: for each chunk of each template literal (the AST's `TemplateElement` nodes), `//` at the start of the chunk or directly after whitespace, running to the end of its line; and `/*` running to its `*/` or the end of the chunk. Checked against the repo: 932 chunks in 287 non-test files, one match (Task 4 Step 1).
   - `isAllowedComment`, matching the whole `comment.text`:
 
     | Pragma | Rule |
@@ -274,7 +298,7 @@ describe('findViolations', () => {
 
   - `LICENSE_HEADERS`: one key, `'src/palette.css'`, whose value is the comment from Task 1 Step 2, character for character.
 
-  The test-environment rule is tighter than the spec's "a docblock holding only `@vitest-environment <name>`": vitest only reads the pragma at the top of a test file, so anywhere else, or with a free name, it would be a place to write prose. All 98 in the repo are the first comment of a `*.test.ts` file and name `jsdom`; another environment is added to the rule when a test needs it.
+  vitest only reads the test-environment pragma at the top of a test file, so anywhere else, or with a free name, it would be a place to write prose. All 98 in the repo are the first comment of a `*.test.ts` file and name `jsdom`; another environment is added to the rule when a test needs it.
 
 - [ ] **Step 5: Run the tests and see them pass**, then `npm run lint`, `npm run build`, `npm test`.
 
@@ -289,13 +313,16 @@ describe('findViolations', () => {
 **Files:**
 - Modify: every code file that holds a comment (most of the 546 `.ts` files, both CSS files, `index.html`)
 - Throwaway, in the session scratchpad, not committed: `strip.mjs`, `ast-equal.mjs`
+- Modify, in its own commit first: `src/renderer/webgl/shaders.ts`
 
 **Interfaces:**
 - Consumes: `classifyFile`, `findComments`, `isAllowedComment` from Task 3 (Node 22 imports the `.ts` file directly).
 
-- [ ] **Step 1: Keep the pre-strip build.** `npm run build`, then copy `dist/` to the scratchpad as `dist-before/`.
+- [ ] **Step 1: Delete the embedded shader comment, as its own commit.** In `src/renderer/webgl/shaders.ts`, inside the `MAIN_FS` template literal, remove the line `// Port of outsideCorner in corner-clip.ts; keep the two in step.` (line 204). It is GLSL inside a string, so the strip cannot see it, and removing it changes a shipped string, so it does not belong in the mechanical commit. Verify: a scratch call of `findEmbeddedComments` over every non-test `.ts` file returns nothing; `/Users/bot/homebrew/bin/fnm exec npx vitest run src/renderer/webgl` passes; `npm run lint`, `npm run build`, `npm test` pass. Commit as `chore: drop the comment embedded in the fragment shader`.
 
-- [ ] **Step 2: Write `strip.mjs`.** File list: `git ls-files -z -- src scripts index.html`, skipping `exempt` files. For each file, every comment that `isAllowedComment` rejects is handled by the first rule that applies:
+- [ ] **Step 2: Keep the pre-strip build.** `npm run build`, then copy `dist/` to the scratchpad as `dist-before/`.
+
+- [ ] **Step 3: Write `strip.mjs`.** File list: `git ls-files -z -- src scripts index.html`, skipping `exempt` files. For each file, every comment that `isAllowedComment` rejects is handled by the first rule that applies:
 
   1. **A pragma carrying extra text is reduced, not deleted.** A line comment starting `// @ts-expect-error` becomes exactly `// @ts-expect-error`. A docblock containing a line ` * @vitest-environment <name>` becomes the three-line form `/**`, ` * @vitest-environment <name>`, ` */`. (Two of each exist.)
   2. **Own-line** (only whitespace before it on its first line and after it on its last): delete from the start of its first line through the newline ending its last.
@@ -304,9 +331,9 @@ describe('findViolations', () => {
 
   Then, only at the places where rule 2 removed lines: collapse a run of blank lines to one; drop a blank line that now directly follows a line ending in `{`, `(` or `[`, or directly precedes a line starting with `}`, `)` or `]`; drop blank lines at the very start of the file. Every other line is untouched. The script prints, per kind, files changed, comments deleted, pragmas reduced.
 
-- [ ] **Step 3: Write `ast-equal.mjs`.** For every `.ts` file the strip changed, parse `git show HEAD:<path>` and the working file with `oxc-parser`, serialize each `program` with `start`, `end`, `loc` and `range` keys dropped, and require the two strings to be equal. Print the count checked and every mismatch; exit 1 on any.
+- [ ] **Step 4: Write `ast-equal.mjs`.** For every `.ts` file the strip changed, parse `git show HEAD:<path>` and the working file with `oxc-parser`, serialize each `program` with `start`, `end`, `loc` and `range` keys dropped, and require the two strings to be equal. Print the count checked and every mismatch; exit 1 on any.
 
-- [ ] **Step 4: Run the strip, then check it.**
+- [ ] **Step 5: Run the strip, then check it.**
 
   - `node ast-equal.mjs` — every changed TS file equal.
   - A scratch call of `findViolations` over the same file list — zero violations.
@@ -316,9 +343,9 @@ describe('findViolations', () => {
   - `diff -r dist-before dist` — the only differences are `index.html` (two comments gone) and the `index.html` revision inside `sw.js`. Anything else is investigated, not accepted.
   - Read the diff of ten files chosen across `src/app`, `src/puzzle/topology`, `src/ui`, tests, both CSS files and `index.html` for whitespace scars.
 
-- [ ] **Step 5: If anything went red, fix it before the strip, not after.** `git restore src scripts index.html` to undo the strip. Make the fix while the comment is still there (for example: a test that asserts on comment text, or a rule that read a comment as meaningful), verify it, commit it as its own `fix:` or `test:` commit, and return to Step 1. None is expected: no test asserts on comment text, and bare `catch {}` already passes lint.
+- [ ] **Step 6: If anything went red, fix it before the strip, not after.** `git restore src scripts index.html` to undo the strip. Make the fix while the comment is still there (for example: a test that asserts on comment text, or a rule that read a comment as meaningful), verify it, commit it as its own `fix:` or `test:` commit, and return to Step 2. None is expected: no test asserts on comment text, and bare `catch {}` already passes lint.
 
-- [ ] **Step 6: Commit** as `chore: strip all comments from code`, with a body giving the counts from Step 2 and stating that the commit is mechanical (AST-equal per file, bundle identical apart from `index.html`). Add the paths with `git add -u`: the commit must contain only modifications to tracked files.
+- [ ] **Step 7: Commit** as `chore: strip all comments from code`, with a body giving the counts from Step 3 and stating that the commit is mechanical (AST-equal per file, bundle identical apart from `index.html`). Add the paths with `git add -u`: the commit must contain only modifications to tracked files.
 
 ---
 
@@ -380,13 +407,14 @@ describe('the comment ban', () => {
 
 - [ ] **Step 2: Run it.** `npx vitest run src/comment-ban.test.ts` — PASS (the tree is already clean).
 
-- [ ] **Step 3: Watch it fail, five ways,** undoing each before the next:
+- [ ] **Step 3: Watch it fail, six ways,** undoing each before the next:
 
   - Delete the header comment of `src/palette.css` → `keeps each pinned license header in place` fails.
   - Add `// why` above a line in `src/main.ts` → fails listing `src/main.ts:<line>  // why` under `MESSAGE`.
   - Add `/* eslint-disable */` as the first line of `src/diagnostics.ts` → fails listing it.
   - Create `src/probe.tsx` (empty) → `finds no file of an unclassified kind` fails listing it.
   - Create untracked `src/probe.ts` containing `// x` → fails listing it.
+  - Add a line `// x` inside the `MAIN_FS` template literal in `src/renderer/webgl/shaders.ts` → fails listing it.
 
   Finish with `git status --short` showing only the two files of this task.
 
@@ -424,8 +452,10 @@ describe('the comment ban', () => {
 **Code.** Comments are banned in every file under `src/` and `scripts/` and
 in `index.html`. `src/comment-ban.test.ts` enforces it, and
 `src/test-helpers/comment-ban.ts` holds the complete pragma allowlist; a new
-pragma kind or pinned license header is an edit there. To read a file as it
-was before its comments were stripped: `git show pre-comment-strip:<path>`.
+pragma kind or pinned license header is an edit there. Comment syntax inside
+a template literal in non-test source (the GLSL in the shaders) is banned the
+same way. To read a file as it was before its comments were stripped:
+`git show pre-comment-strip:<path>`.
 
 **Config and workflow files** (`.github/**`, `.oxlintrc.jsonc`,
 `wrangler.jsonc`, `tsconfig*.json`, `.env`, `.gitignore`, `vite.config.ts`)
@@ -464,11 +494,11 @@ such a claim, shed it rather than extend it.
 
 ### Task 7: Pull request
 
-- [ ] **Step 1: Final check on the branch head.** `npm run lint`, `npm run build`, `npm test`; `git log --oneline origin/main..HEAD` shows the spec, this plan, and one commit per task in the order 1, 2, 3, (any pre-fix), 4, 5, 6.
+- [ ] **Step 1: Final check on the branch head.** `npm run lint`, `npm run build`, `npm test`; `git log --oneline origin/main..HEAD` shows the spec, this plan, and one commit per task in the order 1, 2, 3, the shader comment, (any pre-fix), 4, 5, 6.
 
 - [ ] **Step 2: Ask Adrian before pushing.** Pushing the branch and opening the pull request are not covered by approval of this plan.
 
-- [ ] **Step 3: Push** `ban-comments` and open a pull request titled `chore: ban comments in code`, closing #835. The description gives: what is banned and where; the strip's counts; the neutrality proof (AST-equal file count, the `dist` comparison result); any pre-fix commit and why; and that the `pre-comment-strip` tag CLAUDE.md names does not exist until the step below is done.
+- [ ] **Step 3: Push** `ban-comments` and open a pull request titled `chore: ban comments in code`, closing #835. The description gives: what is banned and where; the strip's counts; the neutrality proof (AST-equal file count, the `dist` comparison result); the embedded shader comment's own commit and any other pre-fix commit, with why; and that the `pre-comment-strip` tag CLAUDE.md names does not exist until the step below is done.
 
 - [ ] **Step 4: Watch CI to completion** and report its result.
 
