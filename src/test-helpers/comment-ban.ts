@@ -29,14 +29,19 @@ export const LICENSE_HEADERS: Readonly<Record<string, string>> = {
     ].join('\n'),
 };
 
-const LINT_SUPPRESSION = /^\/\/ eslint-disable-next-line [@a-z0-9/-]+(?:, [@a-z0-9/-]+)*$/;
+const LINT_RULE = String.raw`(?:(?:@typescript-eslint|unicorn)/)?[a-z0-9]+(?:-[a-z0-9]+)*`;
+const LINT_SUPPRESSION = new RegExp(`^// eslint-disable-next-line ${LINT_RULE}(?:, ${LINT_RULE})*$`);
 const TYPE_SUPPRESSION = /^\/\/ @ts-expect-error$/;
 const TEST_ENVIRONMENT = /^\/\*\*\n \* @vitest-environment jsdom\n \*\/$/;
 
 const MARKUP_COMMENT = /<!--[\s\S]*?(?:-->|$)/g;
 const INLINE_CODE = /<(script|style)\b[^>]*(?<!\/)>([\s\S]*?)(?:<\/\1\s*>|$)/gi;
-const EMBEDDED_COMMENT = /(?<!\S)\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$)/g;
+const EMBEDDED_COMMENT = /(?<![^\s;{}),])\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$)/g;
 const UNQUOTED_URL = /url\(\s*[^\s"')]/iy;
+
+const OPENING_DELIMITER = 1;
+const CLOSING_BACKTICK = 1;
+const CLOSING_INTERPOLATION = 2;
 
 export function classifyFile(path: string): FileKind | undefined {
     const fileName = path.slice(path.lastIndexOf('/') + 1);
@@ -61,10 +66,17 @@ function parseTypeScript(path: string, source: string) {
     return result;
 }
 
+function findHashbang(source: string): FoundComment[] {
+    if (!source.startsWith('#!')) return [];
+    const newline = source.indexOf('\n');
+    return [found(source, 0, newline < 0 ? source.length : newline)];
+}
+
 function findTypeScriptComments(path: string, source: string): FoundComment[] {
-    return parseTypeScript(path, source)
-        .comments.map((comment) => found(source, comment.start, comment.end))
-        .sort((a, b) => a.start - b.start);
+    const comments = parseTypeScript(path, source).comments.map((comment) =>
+        found(source, comment.start, comment.end),
+    );
+    return [...findHashbang(source), ...comments].sort((a, b) => a.start - b.start);
 }
 
 function endOfCssString(source: string, openingQuote: number): number {
@@ -129,8 +141,10 @@ export function findEmbeddedComments(path: string, source: string): FoundComment
     const comments: FoundComment[] = [];
     new Visitor({
         TemplateElement(chunk) {
-            for (const match of source.slice(chunk.start, chunk.end).matchAll(EMBEDDED_COMMENT)) {
-                const start = chunk.start + match.index;
+            const textStart = chunk.start + OPENING_DELIMITER;
+            const textEnd = chunk.end - (chunk.tail ? CLOSING_BACKTICK : CLOSING_INTERPOLATION);
+            for (const match of source.slice(textStart, textEnd).matchAll(EMBEDDED_COMMENT)) {
+                const start = textStart + match.index;
                 comments.push(found(source, start, start + match[0].length));
             }
         },

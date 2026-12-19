@@ -30,8 +30,8 @@ describe('findComments in TypeScript', () => {
     it('ignores comment-like text in strings, templates and regex literals', () => {
         expect(texts('const a = "// no"; const b = `/* no */ ${1}`; const c = /\\/\\/ no/;\n')).toEqual([]);
     });
-    it('does not treat a hashbang as a comment', () => {
-        expect(texts('#!/usr/bin/env node\nexport {};\n')).toEqual([]);
+    it('treats a hashbang as a comment', () => {
+        expect(texts('#!/usr/bin/env node\nexport {};\n// later\n')).toEqual(['#!/usr/bin/env node', '// later']);
     });
     it('slices exactly the comment after non-ASCII text', () => {
         const source = 'const s = "— 🧩 ≤";\n// after\n';
@@ -107,6 +107,20 @@ describe('findEmbeddedComments', () => {
         const [c] = findEmbeddedComments('src/a.ts', shader);
         expect([c.line, shader.slice(c.start, c.end)]).toEqual([2, '// why']);
     });
+    it.each([
+        ['at the start of the literal', 'export const FS = `// why\nvoid main() {}`;\n', '// why'],
+        ['right after an interpolation', 'export const FS = `${a}// why\nvoid main() {}`;\n', '// why'],
+        ['at the end of the literal', 'export const FS = `void main() {}\n// why`;\n', '// why'],
+        ['running up to an interpolation', 'export const FS = `void main() {}\n// why ${a}`;\n', '// why '],
+        ['after text outside ASCII', 'export const FS = `— é 😀 ${a}// why`;\n', '// why'],
+        ['as a block closing the literal', 'export const FS = `${a}/* why */`;\n', '/* why */'],
+        ['directly after a statement', 'export const FS = `x = 1.0;// why\n`;\n', '// why'],
+        ['directly after a brace', 'export const FS = `void main() {// why\n}`;\n', '// why'],
+    ])('finds a comment %s', (_where, source, text) => {
+        const found = findEmbeddedComments('src/a.ts', source);
+        expect(found.map((c) => source.slice(c.start, c.end))).toEqual([text]);
+        expect(found.map((c) => c.text)).toEqual([text]);
+    });
     it('leaves URLs, division and ordinary strings alone', () => {
         expect(texts('src/a.ts', 'export const a = `see https://x.example/a//b ${1} 4/2`; const b = "// no";\n')).toEqual([]);
     });
@@ -126,6 +140,7 @@ describe('findViolations', () => {
     it.each([
         '// eslint-disable-next-line no-console\nconsole.log(1);\n',
         '// eslint-disable-next-line @typescript-eslint/no-explicit-any, no-console\nexport const x = 1;\n',
+        '// eslint-disable-next-line unicorn/prefer-add-event-listener\nexport const x = 1;\n',
         '// @ts-expect-error\nexport const n: number = "x";\n',
     ])('allows the pragma in %j', (source) => expect(count('src/a.ts', source)).toBe(0));
 
@@ -139,10 +154,19 @@ describe('findViolations', () => {
         expect(count('src/a.test.ts', `// @ts-expect-error\nexport const n: number = "x";\n${jsdom}`)).toBe(1);
         expect(count('src/a.test.ts', jsdom.replace('jsdom', 'this-explains-the-code'))).toBe(1);
     });
+    it('rejects it in a test file once it carries prose', () => {
+        expect(count('src/a.test.ts', '/**\n * @vitest-environment jsdom\n *\n * And some prose.\n */\nexport {};\n')).toBe(1);
+    });
 
     it.each([
         '// eslint-disable-next-line no-console -- because\nconsole.log(1);\n',
         '// eslint-disable-next-line\nconsole.log(1);\n',
+        '// eslint-disable-next-line no-console--because-reasons\nconsole.log(1);\n',
+        '// eslint-disable-next-line no-console, --because-reasons\nconsole.log(1);\n',
+        '// eslint-disable-next-line prose-goes-here/no-console\nconsole.log(1);\n',
+        '// eslint-disable-next-line @this-is-prose/no-console\nconsole.log(1);\n',
+        '// eslint-disable-next-line a/b/no-console\nconsole.log(1);\n',
+        '#!this explains the module\nexport {};\n',
         '/* eslint-disable-next-line no-console */\nconsole.log(1);\n',
         '/* eslint-disable */\nexport {};\n',
         '/* eslint-disable no-console */\nexport {};\n',
