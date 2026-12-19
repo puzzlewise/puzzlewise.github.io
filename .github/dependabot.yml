@@ -45,6 +45,8 @@ updates:
           - "oxlint-tsgolint"
           - "@oxlint/*"
           - "@oxlint-tsgolint/*"
+          - "oxc-parser"
+          - "@oxc-parser/*"
       workbox:
         patterns:
           - "workbox-*"
