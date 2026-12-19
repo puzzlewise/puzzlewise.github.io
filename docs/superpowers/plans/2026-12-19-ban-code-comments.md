@@ -29,7 +29,7 @@ Inputs the spec implies but would otherwise go untested. Each has a test in the 
 1. A character outside ASCII (an em dash, an emoji) before a comment: the reported offsets must still slice out exactly the comment. A wrong unit here corrupts files during the strip. (Task 3)
 2. A TS file that does not parse: the check fails naming the file; it never skips it. (Task 3)
 3. A file of a kind nobody classified (`.tsx`, `.mjs`, `.md` under `src/`): the check fails until the extension is classified. (Tasks 3 and 5)
-4. A pragma carrying prose (`// @ts-expect-error because…`, `// eslint-disable-next-line no-console -- why`, a docblock with a second line), a block-level disable, or a lint suppression in `scripts/`: all violations. (Task 3)
+4. A pragma carrying prose (`// @ts-expect-error because…`, `// eslint-disable-next-line no-console -- why`, a docblock with a second line, `@vitest-environment this-explains-the-code` in a file where nothing reads it), a block-level disable, or a lint suppression in `scripts/`: all violations. (Task 3)
 5. A file listed by git that is gone from disk by the time it is read (a deleted tracked file, or `lint-config.test.ts`'s `src/.oxlint-gate-*` fixtures mid-run): skipped, not a crash. (Task 5)
 
 ---
@@ -132,7 +132,7 @@ export function findViolations(path: string, source: string): FoundComment[];
 
   `start`/`end` are UTF-16 offsets into `source` with `text === source.slice(start, end)` (delimiters included); `line` is 1-based. `path` is repo-relative with forward slashes. `index` is the comment's position in `findComments`' result. `findViolations` is `findComments` minus the allowed ones.
 
-- [ ] **Step 1: Add the dependency.** `oxc-parser` at `^0.162.0`: the newest release at least 7 days old, matching the Dependabot cooldown in `.github/dependabot.yml` (0.163.0 was published 2026-12-14). Install with `--save-dev --ignore-scripts`.
+- [ ] **Step 1: Add the dependency.** `oxc-parser` at `^0.162.0`: the newest release at least 7 days old, matching the Dependabot cooldown in `.github/dependabot.yml` (0.163.0 was published 2026-12-14). Install with `--save-dev --ignore-scripts`. Then confirm `package-lock.json` lists the Linux binding CI needs: `grep -c '@oxc-parser/binding-linux-x64-gnu' package-lock.json` prints at least `1` (`npm ci` on macOS would not notice it missing).
 
 - [ ] **Step 2: Write the failing tests** in `src/test-helpers/comment-ban.test.ts`:
 
@@ -207,8 +207,18 @@ describe('findViolations', () => {
         '// eslint-disable-next-line no-console\nconsole.log(1);\n',
         '// eslint-disable-next-line @typescript-eslint/no-explicit-any, no-console\nexport const x = 1;\n',
         '// @ts-expect-error\nexport const n: number = "x";\n',
-        '/**\n * @vitest-environment jsdom\n */\nexport {};\n',
     ])('allows the pragma in %j', (source) => expect(count('src/a.ts', source)).toBe(0));
+
+    const jsdom = '/**\n * @vitest-environment jsdom\n */\n';
+
+    it('allows the test-environment pragma as the first comment of a test file', () => {
+        expect(count('src/a.test.ts', `${jsdom}export {};\n`)).toBe(0);
+    });
+    it('rejects it anywhere nothing reads it, and with any name not pinned', () => {
+        expect(count('src/a.ts', `${jsdom}export {};\n`)).toBe(1);
+        expect(count('src/a.test.ts', `// @ts-expect-error\nexport const n: number = "x";\n${jsdom}`)).toBe(1);
+        expect(count('src/a.test.ts', jsdom.replace('jsdom', 'this-explains-the-code'))).toBe(1);
+    });
 
     it.each([
         '// eslint-disable-next-line no-console -- because\nconsole.log(1);\n',
@@ -259,10 +269,12 @@ describe('findViolations', () => {
     |---|---|
     | Lint suppression | `/^\/\/ eslint-disable-next-line [@a-z0-9/-]+(?:, [@a-z0-9/-]+)*$/` and `path` starts with `src/` |
     | Type suppression | `/^\/\/ @ts-expect-error$/` |
-    | Test environment | `/^\/\*\*\n \* @vitest-environment [a-z-]+\n \*\/$/` |
+    | Test environment | `/^\/\*\*\n \* @vitest-environment jsdom\n \*\/$/`, `index === 0`, and `path` ends with `.test.ts` |
     | License header | `index === 0` and `LICENSE_HEADERS[path] === comment.text` |
 
   - `LICENSE_HEADERS`: one key, `'src/palette.css'`, whose value is the comment from Task 1 Step 2, character for character.
+
+  The test-environment rule is tighter than the spec's "a docblock holding only `@vitest-environment <name>`": vitest only reads the pragma at the top of a test file, so anywhere else, or with a free name, it would be a place to write prose. All 98 in the repo are the first comment of a `*.test.ts` file and name `jsdom`; another environment is added to the rule when a test needs it.
 
 - [ ] **Step 5: Run the tests and see them pass**, then `npm run lint`, `npm run build`, `npm test`.
 
@@ -300,7 +312,7 @@ describe('findViolations', () => {
   - A scratch call of `findViolations` over the same file list — zero violations.
   - `git diff --check` — no whitespace errors introduced.
   - `git diff --stat | tail -1` — a modified line counts as one insertion, so expect roughly one per trailing comment (271 in TS), inline comment (11) and reduced pragma (4), plus a few in CSS. Insertions far above 300 mean lines were rewritten that should not have been: stop and inspect.
-  - `npm run lint`, `npm run build`, `npm test` — pass, with the test count unchanged from the baseline.
+  - `npm run lint`, `npm run build`, `npm test` — pass, with the test count unchanged from the end of Task 3.
   - `diff -r dist-before dist` — the only differences are `index.html` (two comments gone) and the `index.html` revision inside `sw.js`. Anything else is investigated, not accepted.
   - Read the diff of ten files chosen across `src/app`, `src/puzzle/topology`, `src/ui`, tests, both CSS files and `index.html` for whitespace scars.
 
@@ -317,7 +329,7 @@ describe('findViolations', () => {
 - Modify: `src/lint-config.test.ts` (one new case in `describe('the gate, executed')`)
 
 **Interfaces:**
-- Consumes: `classifyFile`, `findViolations` from Task 3.
+- Consumes: `classifyFile`, `findComments`, `findViolations`, `LICENSE_HEADERS` from Task 3.
 
 - [ ] **Step 1: Write `src/comment-ban.test.ts`.**
 
@@ -348,6 +360,12 @@ describe('the comment ban', () => {
         expect(violations, MESSAGE).toEqual([]);
     });
 
+    it('keeps each pinned license header in place', () => {
+        for (const [path, header] of Object.entries(LICENSE_HEADERS)) {
+            expect(findComments(path, readFileSync(path, 'utf8'))[0]?.text).toBe(header);
+        }
+    });
+
     it('reports a file of an unclassified kind', () => {
         expect(scan(['src/probe.tsx']).unclassified).toEqual(['src/probe.tsx']);
     });
@@ -362,8 +380,9 @@ describe('the comment ban', () => {
 
 - [ ] **Step 2: Run it.** `npx vitest run src/comment-ban.test.ts` — PASS (the tree is already clean).
 
-- [ ] **Step 3: Watch it fail, four ways,** undoing each before the next:
+- [ ] **Step 3: Watch it fail, five ways,** undoing each before the next:
 
+  - Delete the header comment of `src/palette.css` → `keeps each pinned license header in place` fails.
   - Add `// why` above a line in `src/main.ts` → fails listing `src/main.ts:<line>  // why` under `MESSAGE`.
   - Add `/* eslint-disable */` as the first line of `src/diagnostics.ts` → fails listing it.
   - Create `src/probe.tsx` (empty) → `finds no file of an unclassified kind` fails listing it.
@@ -374,14 +393,16 @@ describe('the comment ban', () => {
 - [ ] **Step 4: Add the executed case to `src/lint-config.test.ts`,** after `fails the build on a stale disable directive`:
 
 ```ts
-    it('fails the build on a disable directive naming a rule that does not exist', () => {
-        const directive = ['// eslint', 'disable-next-line this-rule-does-not-exist'].join('-');
-        const { status, output } = lintFixture(`${directive}\nexport const x = 1;\n`);
+    it('fails the build on a made-up rule name beside one that fires', () => {
+        const directive = ['// eslint', 'disable-next-line no-console, this-rule-does-not-exist'].join('-');
+        const { status, output } = lintFixture(
+            `${directive}\nexport function f(): void { console.log("x"); }\n`,
+        );
         expect(status, output).toBe(1);
     });
 ```
 
-  It passes as written: this pins existing oxlint behavior the pragma grammar depends on.
+  It passes as written: this pins existing oxlint behavior the pragma grammar depends on. A made-up name on its own takes the same path as the stale-directive case above; the way to smuggle prose is a made-up name beside a rule that really fires, which oxlint reports per name.
 
 - [ ] **Step 5: Run everything.** `npm run lint`, `npm run build`, `npm test` — pass; the run with `lint-config.test.ts` and `comment-ban.test.ts` in the same invocation passes three times in a row (the fixture-directory race).
 
@@ -445,6 +466,14 @@ such a claim, shed it rather than extend it.
 
 - [ ] **Step 1: Final check on the branch head.** `npm run lint`, `npm run build`, `npm test`; `git log --oneline origin/main..HEAD` shows the spec, this plan, and one commit per task in the order 1, 2, 3, (any pre-fix), 4, 5, 6.
 
-- [ ] **Step 2: Push** `ban-comments` and open a pull request titled `chore: ban comments in code`, closing #835. The description gives: what is banned and where; the strip's counts; the neutrality proof (AST-equal file count, the `dist` comparison result); any pre-fix commit and why; and the one post-merge step — tag the strip commit's parent on `main` as `pre-comment-strip` and push the tag.
+- [ ] **Step 2: Ask Adrian before pushing.** Pushing the branch and opening the pull request are not covered by approval of this plan.
 
-- [ ] **Step 3: Watch CI to completion** and report its result.
+- [ ] **Step 3: Push** `ban-comments` and open a pull request titled `chore: ban comments in code`, closing #835. The description gives: what is banned and where; the strip's counts; the neutrality proof (AST-equal file count, the `dist` comparison result); any pre-fix commit and why; and that the `pre-comment-strip` tag CLAUDE.md names does not exist until the step below is done.
+
+- [ ] **Step 4: Watch CI to completion** and report its result.
+
+## After the merge
+
+Not part of the pull request. Owner: Claude, once Adrian says the pull request is merged.
+
+- [ ] Fetch `main`, find the commit whose subject is `chore: strip all comments from code`, tag its parent `pre-comment-strip`, and push the tag after asking.
