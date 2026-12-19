@@ -7,8 +7,8 @@ in `index.html`. `src/comment-ban.test.ts` enforces it, and
 `src/test-helpers/comment-ban.ts` holds the complete pragma allowlist; a new
 pragma kind or pinned license header is an edit there. Comment syntax inside
 a template literal in non-test source (the GLSL in the shaders) is banned the
-same way. To read a file as it was before its comments were stripped:
-`git show pre-comment-strip:<path>`.
+same way. To see the comments a file lost: `git show comment-strip -- <path>`.
+To read the whole file as it was before: `git show pre-comment-strip:<path>`.
 
 **Config and workflow files** (`.github/**`, `.oxlintrc.jsonc`,
 `wrangler.jsonc`, `tsconfig*.json`, `.env`, `.gitignore`, `vite.config.ts`)
