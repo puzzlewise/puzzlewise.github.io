@@ -6,6 +6,7 @@ import oxlintrcSrc from '../.oxlintrc.jsonc?raw';
 import packageJson from '../package.json';
 import tsconfigSrc from '../tsconfig.json?raw';
 import ciWorkflow from '../.github/workflows/ci.yml?raw';
+import { LINT_FIXTURE_PREFIX } from './test-helpers/lint-fixtures.js';
 
 function stripJsoncComments(source: string): string {
     let out = '';
@@ -197,8 +198,6 @@ describe('the lint scripts', () => {
     });
 });
 
-const FIXTURE_PREFIX = 'src/.oxlint-gate-';
-
 describe('the gate, executed', () => {
     beforeAll(() => {
         for (const entry of readdirSync('src')) {
@@ -222,7 +221,7 @@ describe('the gate, executed', () => {
     }
 
     function lintFixture(contents: string, extraFiles: Record<string, string> = {}) {
-        const dir = mkdtempSync(FIXTURE_PREFIX);
+        const dir = mkdtempSync(LINT_FIXTURE_PREFIX);
         try {
             writeFileSync(join(dir, 'probe.ts'), contents);
             for (const [name, body] of Object.entries(extraFiles)) {
@@ -248,6 +247,14 @@ describe('the gate, executed', () => {
     it('fails the build on a stale disable directive', () => {
         const directive = ['// eslint', 'disable-next-line no-console'].join('-');
         const { status, output } = lintFixture(`${directive}\nexport const x = 1;\n`);
+        expect(status, output).toBe(1);
+    });
+
+    it('fails the build on a made-up rule name beside one that fires', () => {
+        const directive = ['// eslint', 'disable-next-line no-console, this-rule-does-not-exist'].join('-');
+        const { status, output } = lintFixture(
+            `${directive}\nexport function f(): void { console.log("x"); }\n`,
+        );
         expect(status, output).toBe(1);
     });
 
