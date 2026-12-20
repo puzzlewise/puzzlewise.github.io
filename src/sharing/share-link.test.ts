@@ -1418,6 +1418,19 @@ describe('share-link: wavy and fractal borderless (wf/ff)', () => {
         expect(decodePayload(encodeRaw(bad))).toBeNull();
     });
 
+    it.each([
+        ['ff', { bl: 'yes' }],
+        ['ff', {}],
+        ['wf', { bl: 'yes' }],
+        ['wf', {}],
+    ])('rejects a malformed %s block on a classic link because the borderless check runs whatever the cut style says', (key, block) => {
+        const bad = {
+            v: 1, i: 'x', is: [100, 100], g: [4, 3], c: 'classic', s: 7, r: 'none',
+            [key]: block,
+        };
+        expect(decodePayload(encodeRaw(bad))).toBeNull();
+    });
+
     it('rejects ff.bl that is not a boolean', () => {
         const bad = {
             v: 1, i: 'x', is: [100, 100], g: [4, 3], c: 'fractal', s: 7, r: 'none',
