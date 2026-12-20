@@ -626,12 +626,12 @@ describe('handleRequest', () => {
         );
     });
 
-    it('passes a null-body upstream status through without throwing', async () => {
-        const fetchFn = stubFetch(new Response(null, { status: 204 }));
+    it.each([204, 205, 304])('passes an upstream %i through without throwing because the Response constructor refuses any body for it', async (status) => {
+        const fetchFn = stubFetch(new Response(null, { status }));
 
         const response = await handleRequest(get('/random'), ENV, fetchFn);
 
-        expect(response.status).toBe(204);
+        expect(response.status).toBe(status);
     });
 
     it('answers the deploy probe with 500 when no key is set', async () => {
