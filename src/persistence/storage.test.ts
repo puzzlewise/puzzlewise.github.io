@@ -427,6 +427,26 @@ describe('split storage', () => {
         expect(loaded.state.groups.length).toBe(state.groups.length);
     });
 
+    it('keeps the degrees of a progress blob written beside a v8 geometry blob because progress is always written in degrees', () => {
+        const state = makeGameState({ seed: 9 });
+        state.groups[0].rotation = 135;
+        const legacy = {
+            version: 8,
+            pieces: state.pieces,
+            groups: state.groups.map((g) => ({
+                id: g.id, pieces: Array.from(g.pieces.entries()), position: g.position, rotation: 1,
+            })),
+            imageUrl: state.imageUrl, imageSize: state.imageSize, gridSize: state.gridSize,
+            completed: false, seed: 9,
+        };
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(legacy));
+        saveProgress(state, [0]);
+
+        const loaded = expectLoaded();
+
+        expect(loaded.state.groups[0].rotation).toBe(135);
+    });
+
     it('reports "empty" for an orphaned progress key when geometry is missing', () => {
         saveProgress(makeGameState({ seed: 5 }), [1]);
         expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
