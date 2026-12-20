@@ -393,6 +393,7 @@ describe('share-link codec — sine-frequency/amplitude clamp (crafted-link DoS 
 
     it.each([
         ['a radius that swamps its center', { leftRadius: 1e22 }],
+        ['a radius just past the coordinate cap', { leftRadius: 1e6 + 1 }],
         ['a center far outside any image', { rightCenter: { x: 1e22, y: 200 } }],
         ['a quoted radius', { rightRadius: '150' }],
         ['a missing center', { leftCenter: undefined }],
