@@ -53,6 +53,12 @@ describe('isSafeImageUrl', () => {
         expect(isSafeImageUrl('file:///etc/passwd')).toBe(false);
     });
 
+    it('accepts data:IMAGE/png because the MIME prefix is compared lowercased', () => {
+        expect(isSafeImageUrl('data:IMAGE/png;base64,iVBORw0KGgo=')).toBe(true);
+        expect(isSafeImageUrl('data:Image/Png,x')).toBe(true);
+        expect(isSafeImageUrl('data:TEXT/html,x')).toBe(false);
+    });
+
     it('rejects a non-image data: URL', () => {
         expect(isSafeImageUrl('data:text/html,<script>alert(1)</script>')).toBe(false);
         expect(isSafeImageUrl('data:application/json,{}')).toBe(false);
