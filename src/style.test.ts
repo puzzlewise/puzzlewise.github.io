@@ -125,6 +125,25 @@ describe('overlay stacking', () => {
         expect(completion).toBeGreaterThanOrEqual(pxValue('.info-modal-overlay', 'z-index'));
         expect(completion).toBeGreaterThanOrEqual(pxValue('.size-picker-overlay', 'z-index'));
     });
+
+    const effectiveZIndex = (selector: string): number => {
+        const matches = [...declarationsFor(styleCss, selector).matchAll(/(?:^|[\s;])z-index:\s*(\d+)/g)];
+        expect(matches.length, selector).toBeGreaterThan(0);
+        return Number(matches.at(-1)![1]);
+    };
+
+    it.each(['.corrupt-save-overlay', '.move-overlay'])(
+        'draws %s above the loading overlay so the dialog is visible during boot',
+        (selector) => {
+            expect(effectiveZIndex(selector)).toBeGreaterThan(effectiveZIndex('.loading-overlay'));
+        },
+    );
+
+    it('draws the renderer-failure overlay below the update indicator so a locked-out player can still take an update', () => {
+        expect(effectiveZIndex('.renderer-failure-overlay')).toBeLessThan(
+            effectiveZIndex('.update-available-indicator'),
+        );
+    });
 });
 
 describe('rotate pair fade-out', () => {
