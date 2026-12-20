@@ -34,6 +34,8 @@ declare module 'node:process' {
         readonly ppid: number;
         readonly execPath: string;
         kill(pid: number, signal?: string | number): true;
+        on(event: 'unhandledRejection', listener: (reason: unknown) => void): void;
+        off(event: 'unhandledRejection', listener: (reason: unknown) => void): void;
     };
     export default process;
 }
