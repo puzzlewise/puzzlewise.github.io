@@ -424,6 +424,29 @@ describe('deserializeState', () => {
         expect(restored.gridSize).toEqual({ cols: 8, rows: 6 });
     });
 
+    for (const [version, extra] of [
+        [3, {}],
+        [4, { seed: 99 }],
+    ] as const) {
+        it(`still loads a v${version} save because users hold saves from every shipped version`, () => {
+            const serialized: SerializedGameState = {
+                version,
+                pieces: [makeRectPiece({ id: 0 })],
+                groups: [{ id: 0, pieces: [[0, { x: 0, y: 0 }]], position: { x: 0, y: 0 } }],
+                imageUrl: 'old-image.jpg',
+                imageSize: { width: 800, height: 600 },
+                gridSize: { cols: 4, rows: 3 },
+                completed: false,
+                ...extra,
+            };
+
+            const restored = deserializeState(serialized);
+
+            expect(restored.gridSize).toEqual({ cols: 4, rows: 3 });
+            expect(restored.seed).toBe(version === 4 ? 99 : undefined);
+        });
+    }
+
     it('migrates v7 fractal generatorConfig to fractalConfig', () => {
         const v7Serialized: SerializedGameState = {
             version: 7,
