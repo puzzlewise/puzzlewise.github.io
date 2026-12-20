@@ -14,6 +14,8 @@ import {
     type StashedImage,
 } from './offline-stash.js';
 import { OFFLINE_STASH_CACHE } from './offline-stash-cache.js';
+import { collectUnhandledRejections } from '../test-helpers/unhandled-rejections.js';
+import { PROXY_DOWNLOAD_PATH } from './unsplash.js';
 
 const CTX = { caller: 'stash', imageCategory: 'nature', vibrant: false, custom: false } as const;
 const PROXY = 'https://proxy.example.com';
@@ -190,6 +192,32 @@ describe('downloadOfflineImages', () => {
             expect.stringContaining(encodeURIComponent('https://api.unsplash.com/photos/p1/download')),
             expect.stringContaining(encodeURIComponent('https://api.unsplash.com/photos/p2/download')),
         ]));
+    });
+
+    it('swallows a rejected download ping because a fire-and-forget report must not surface as an unhandled rejection', async () => {
+        const base = makeDownloadFetch([makePhoto(1)]);
+        const rejected: string[] = [];
+        const fetchFn = vi.fn(async (url: string) => {
+            if (url.startsWith(`${PROXY}${PROXY_DOWNLOAD_PATH}`)) {
+                rejected.push(url);
+                throw new Error('offline');
+            }
+            return base(url);
+        }) as unknown as typeof fetch;
+
+        const unhandled = await collectUnhandledRejections(async () => {
+            await downloadOfflineImages({
+                proxyBaseUrl: PROXY,
+                context: CTX,
+                query: undefined,
+                orientation: 'landscape',
+                fetchFn,
+                cacheStorage: makeFakeCaches().caches,
+            });
+        });
+
+        expect(rejected).toHaveLength(1);
+        expect(unhandled).toEqual([]);
     });
 
     it('reports progress after each photo', async () => {
