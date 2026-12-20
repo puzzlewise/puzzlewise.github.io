@@ -20,7 +20,7 @@ import { composePuzzle } from '../puzzle/composable/compose.js';
 import { generateTopologyPuzzle } from '../puzzle/topology/generator.js';
 import { classicTabTemplate } from '../puzzle/composable/tab-shapes.js';
 import type { PieceDefinition } from '../puzzle/composable/types.js';
-import { generateComposablePuzzle } from '../puzzle/composable-generator.js';
+import { generateComposablePuzzle, type ComposableConfig } from '../puzzle/composable-generator.js';
 import { CASES } from '../test-helpers/generated-fill-cases.js';
 import { SINE_AMPLITUDE_MAX, SINE_FREQUENCY_MAX } from '../ui/new-game-dialog.js';
 import { PUZZLE_SIZE_OPTIONS } from '../game/puzzle-sizes.js';
@@ -1047,6 +1047,20 @@ describe('gameStateToPayload', () => {
             tg: 'classic',
             tgc: {},
         });
+    });
+
+    it('encodes composable defaults that generate the same puzzle as the composable generator\'s own defaults', () => {
+        const payload = gameStateToPayload(
+            buildState({ cutStyle: 'composable', composableConfig: {} }),
+            { includeProgress: false },
+        );
+        const shapes = (config: ComposableConfig) =>
+            generateComposablePuzzle(3, 3, { width: 90, height: 90 }, 42, config)
+                .pieces.map((p) => buildShape(p.edges));
+        expect(shapes({})).toEqual(shapes({
+            baseCutGenerator: payload.cf?.bg,
+            tabGenerator: payload.cf?.tg,
+        }));
     });
 
     it('captures rotation fidelity in quarter-turn mode', () => {
