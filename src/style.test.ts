@@ -169,6 +169,25 @@ describe('right-hand toolbar', () => {
         );
     });
 
+    it('declares no z-index on the toolbar so the buttons and the background panel keep their places in the root stacking order', () => {
+        for (const css of [styleCss, shortScreen]) {
+            expect(declarationsFor(css, '.right-toolbar')).not.toMatch(/z-index/);
+        }
+    });
+
+    it('keeps the toolbar bottom inset above the app version label at any screen height', () => {
+        const label = declarationsFor(styleCss, '.app-version');
+        const labelBottom = Number(/bottom:\s*(\d+)px/.exec(label)![1]);
+        const labelHeight = Number(/font-size:\s*([\d.]+)rem/.exec(label)![1]) * 16 * 1.2;
+        for (const css of [styleCss, shortScreen]) {
+            const own = declarationsFor(css, '.right-toolbar');
+            const insetBody = /(?:^|[\s;])inset:/.test(own) ? own : declarationsFor(styleCss, '.right-toolbar');
+            const inset = px(own, '--toolbar-inset');
+            const extra = Number(/calc\(var\(--toolbar-inset\)\s*\+\s*(\d+)px\)/.exec(insetBody)![1]);
+            expect(inset + extra).toBeGreaterThanOrEqual(labelBottom + labelHeight);
+        }
+    });
+
     it('positions the background button so its z-index applies inside the anchor', () => {
         const body = declarationsFor(styleCss, '.bg-color-button');
         expect(body).toMatch(/z-index:\s*9999/);
