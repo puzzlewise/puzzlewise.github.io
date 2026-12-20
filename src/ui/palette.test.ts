@@ -55,6 +55,15 @@ describe('palette.css', () => {
             expect(darkBlock).toContain(`${name}:`);
         }
     });
+
+    it.each(['gray-darker-2', 'gray-darker-3', 'magenta-darker'])(
+        'keeps --color-%s identical in the dark block because it is deliberately unchanged between schemes',
+        (tone) => {
+            const read = (block: string) => block.match(new RegExp(`--color-${tone}:\\s*([^;]+);`))?.[1];
+            expect(read(darkBlock)).toBeDefined();
+            expect(read(darkBlock)).toBe(read(lightBlock));
+        },
+    );
 });
 
 describe('onColorSchemeChange', () => {
