@@ -731,6 +731,14 @@ describe('addCredits', () => {
         expect(out[0].links.html).toBe('https://unsplash.com/photos/x');
     });
 
+    it('adds only the credit field and changes no other field because precached older clients keep reading the rest', () => {
+        const full = { ...photo, id: 'x', width: 4000, height: 2667, alt_description: 'a cat', urls: { regular: 'https://images.unsplash.com/photo-x' } };
+
+        const out = JSON.parse(addCredits('/photos', JSON.stringify([full])));
+
+        expect(out).toEqual([{ ...full, credit: expected }]);
+    });
+
     it.each([
         ['topic list', '/topics', JSON.stringify([{ slug: 'nature', user: photo.user, links: photo.links }])],
         ['download', '/download', JSON.stringify({ url: 'x' })],
