@@ -22,7 +22,10 @@ import {
     readViewport,
     recombine,
     STATE_VERSION,
+    type SerializedEdge,
     type SerializedGameState,
+    type SerializedPiece,
+    type SerializedPieceGroup,
     type SerializedStaticState,
     type SerializedProgress,
 } from './serialization.js';
@@ -1504,5 +1507,92 @@ describe('v14 mate path dedup', () => {
         const restored = recombine(JSON.parse(JSON.stringify(blob)), v13GridProgress());
 
         expect(restored.pieces.map((p) => p.edges)).toEqual(blob.pieces.map((p) => p.edges));
+    });
+});
+
+describe('save format version pin', () => {
+    const fullState = (): GameState =>
+        makeGameState({
+            seed: 7,
+            cutStyle: 'composable',
+            rotationMode: 'free',
+            attribution: { photographerName: 'a', photographerUrl: 'b', photoUrl: 'c' },
+            composableConfig: { baseCutGenerator: 'sine' },
+            fractalConfig: { borderless: true },
+            wavyConfig: { borderless: true },
+            trianglesConfig: { traceSetVersion: 1 },
+            classicConfig: { traceSetVersion: 1 },
+        });
+    const keysOf = (value: object): string[] => Object.keys(value).sort();
+
+    it('pins the save keys at STATE_VERSION 14 because a key old builds cannot ignore needs a version bump, while an optional key they ignore needs only this pin', () => {
+        const state = fullState();
+        const optionalConfigs = [
+            'attribution',
+            'classicConfig',
+            'composableConfig',
+            'cutStyle',
+            'fractalConfig',
+            'rotationMode',
+            'seed',
+            'trianglesConfig',
+            'wavyConfig',
+        ];
+        const stat = serializeStatic(state);
+        const progress = serializeProgress(state, [0], { scale: 1, offset: { x: 0, y: 0 } });
+        const full = serializeState(state, [0]);
+
+        expect(STATE_VERSION).toBe(14);
+        expect(keysOf(stat)).toEqual(
+            [...optionalConfigs, 'gridSize', 'imageSize', 'imageUrl', 'pieces', 'version'].sort(),
+        );
+        expect(keysOf(progress)).toEqual(
+            ['completed', 'groups', 'seed', 'selection', 'version', 'viewport'].sort(),
+        );
+        expect(keysOf(full)).toEqual(
+            [
+                ...optionalConfigs,
+                'completed',
+                'gridSize',
+                'groups',
+                'imageSize',
+                'imageUrl',
+                'pieces',
+                'selection',
+                'version',
+            ].sort(),
+        );
+        expect(keysOf(stat.pieces[0])).toEqual(['bounds', 'edges', 'id', 'imageOffset']);
+        expect(keysOf(stat.pieces[0].edges[0])).toEqual(['end', 'id', 'mateEdgeId', 'matePieceId', 'path', 'start']);
+        expect(keysOf(progress.groups[0])).toEqual(['id', 'pieces', 'position', 'rotation']);
+    });
+
+    it('pins the declared save keys, so a key written only when its state field is set also needs this pin updated', () => {
+        type StaticKey =
+            | 'attribution'
+            | 'classicConfig'
+            | 'composableConfig'
+            | 'cutStyle'
+            | 'fractalConfig'
+            | 'generatorConfig'
+            | 'gridSize'
+            | 'imageSize'
+            | 'imageUrl'
+            | 'pieces'
+            | 'rotationMode'
+            | 'seed'
+            | 'trianglesConfig'
+            | 'version'
+            | 'wavyConfig';
+        expectTypeOf<keyof SerializedStaticState>().toEqualTypeOf<StaticKey>();
+        expectTypeOf<keyof SerializedGameState>().toEqualTypeOf<StaticKey | 'completed' | 'groups' | 'selection'>();
+        expectTypeOf<keyof SerializedProgress>().toEqualTypeOf<
+            'completed' | 'groups' | 'seed' | 'selection' | 'version' | 'viewport'
+        >();
+        expectTypeOf<keyof SerializedPiece>().toEqualTypeOf<'bounds' | 'edges' | 'id' | 'imageOffset' | 'shape'>();
+        expectTypeOf<keyof SerializedEdge>().toEqualTypeOf<
+            'curvePoints' | 'end' | 'id' | 'mateEdgeId' | 'matePieceId' | 'path' | 'start'
+        >();
+        expectTypeOf<keyof SerializedPieceGroup>().toEqualTypeOf<'id' | 'pieces' | 'position' | 'rotation'>();
     });
 });
