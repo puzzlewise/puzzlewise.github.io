@@ -529,6 +529,23 @@ describe('saveProgress cross-tab guard (#404)', () => {
         });
     }
 
+    for (const [label, geometry] of [
+        ['seedless', '{"version":11}'],
+        ['unreadable', '{not valid json!!!'],
+    ] as const) {
+        it(`records no seed token for ${label} geometry because a sentinel would blind the takeover check`, () => {
+            const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+            localStorage.setItem(STORAGE_KEY, geometry);
+
+            saveProgress(makeGameState({ seed: 7 }), [1]);
+            const second = saveProgress(makeGameState({ seed: 8 }), [1]);
+            warnSpy.mockRestore();
+
+            expect(localStorage.getItem(GEOMETRY_SEED_KEY)).toBeNull();
+            expect(second).toBe('ok');
+        });
+    }
+
     it('writes when either side has no seed (only a confirmed mismatch skips)', () => {
         saveNewPuzzle(makeGameState({ seed: 5 }), []);
         const result = saveProgress(makeGameState(), [1]);
