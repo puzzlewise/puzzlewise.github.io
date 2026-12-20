@@ -1279,6 +1279,23 @@ describe('blank puzzles', () => {
         expect(recombine(s, serializeProgress(state)).imageUrl).toBeNull();
     });
 
+    it('collapses a hand-edited data: URL to null at the current version because it is the only guard before the image href', () => {
+        const serialized = serializeState(makeGameState());
+        serialized.imageUrl = 'data:image/svg+xml;base64,' + 'A'.repeat(64);
+
+        expect(serialized.version).toBe(STATE_VERSION);
+        expect(deserializeState(serialized).imageUrl).toBeNull();
+    });
+
+    it('collapses a hand-edited data: URL to null in a current-version static blob because it is the only guard before the image href', () => {
+        const state = makeGameState();
+        const s = serializeStatic(state);
+        s.imageUrl = 'data:image/svg+xml;base64,' + 'A'.repeat(64);
+
+        expect(s.version).toBe(STATE_VERSION);
+        expect(recombine(s, serializeProgress(state)).imageUrl).toBeNull();
+    });
+
     it('leaves a real image URL on an old save alone', () => {
         const serialized = serializeState(makeGameState());
         serialized.version = 12;
