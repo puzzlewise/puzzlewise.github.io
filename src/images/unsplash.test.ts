@@ -14,7 +14,7 @@ import {
 } from './unsplash.js';
 import { getPageCount, setPageCount } from './page-count-cache.js';
 import { isBlockedPhotographerUrl } from './blocked-photographers.js';
-import { addCredits, resolveUpstream } from '../worker/image-proxy.js';
+import { addCredits, handleRequest, resolveUpstream } from '../worker/image-proxy.js';
 import { creditsEqual, fallbackCredit } from './credit.js';
 import { diagnostics } from '../diagnostics.js';
 
@@ -403,6 +403,28 @@ describe('client/Worker route contract', () => {
         const upstream = new URL((resolved as { url: string }).url);
         expect(upstream.pathname).toBe('/photos/abc123/download');
         expect(upstream.searchParams.get('ixid')).toBe('xyz');
+    });
+
+    it('sends the Worker only request headers its preflight reply allows, because any other header would fail every fetch', async () => {
+        const preflight = await handleRequest(new Request(`${PROXY}/random`, { method: 'OPTIONS' }), {});
+        const allowed = (preflight.headers.get('access-control-allow-headers') ?? '')
+            .split(',')
+            .map((name) => name.trim().toLowerCase())
+            .filter((name) => name !== '');
+
+        const fetchFn = vi.fn(async (_url: string, _init?: RequestInit) =>
+            new Response(JSON.stringify({ total: 30, total_pages: 1, results: [] }), {
+                status: 200,
+                headers: { 'content-type': 'application/json' },
+            }));
+
+        await fetchRandomPhotos(REGULAR, 4, fetchFn as unknown as typeof fetch, 'q', 'landscape', PICKER_CTX);
+        await triggerPhotoDownload('https://api.unsplash.com/photos/abc123/download', PROXY, fetchFn as unknown as typeof fetch);
+
+        expect(fetchFn.mock.calls.length).toBeGreaterThanOrEqual(2);
+        for (const [, init] of fetchFn.mock.calls) {
+            for (const name of new Headers(init?.headers).keys()) expect(allowed).toContain(name);
+        }
     });
 
 });
