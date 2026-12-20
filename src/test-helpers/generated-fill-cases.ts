@@ -9,7 +9,7 @@ import {
     outlineGroups,
     SPIKY_MIN_POINTS,
 } from '../renderer/webgl/piece-mesh.js';
-import { DISPLAY_WIDTH } from '../images/unsplash-display-image.js';
+import { UNSPLASH_REGULAR_WIDTH_PX } from '../images/unsplash-display-image.js';
 import { orientationForViewport, orientGridSize } from '../app/orientation.js';
 import { registerTabGenerator } from '../puzzle/topology/generator-registry.js';
 import { tracedTabGenerator } from '../puzzle/topology/traced-tab-generator.js';
@@ -51,7 +51,7 @@ function composable(slider: Partial<ComposableSliderPreference>, traceSetVersion
 }
 
 function photo(aspect: number): Size {
-    return { width: DISPLAY_WIDTH, height: Math.round(DISPLAY_WIDTH * aspect) };
+    return { width: UNSPLASH_REGULAR_WIDTH_PX, height: Math.round(UNSPLASH_REGULAR_WIDTH_PX * aspect) };
 }
 
 const LANDSCAPE = photo(2 / 3);
