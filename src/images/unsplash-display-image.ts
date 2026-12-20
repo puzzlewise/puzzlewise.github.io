@@ -27,15 +27,15 @@ export interface CandidateFetchResult {
 
 export const CANDIDATE_COUNT = 4;
 
-export const DISPLAY_WIDTH = 1080;
+export const UNSPLASH_REGULAR_WIDTH_PX = 1080;
 
 export function toDisplayImage(result: UnsplashImageResult): DisplayImage {
     const aspectRatio = result.height / result.width;
     const image: DisplayImage = {
         imageUrl: result.imageUrl,
         imageSize: {
-            width: DISPLAY_WIDTH,
-            height: Math.round(DISPLAY_WIDTH * aspectRatio),
+            width: UNSPLASH_REGULAR_WIDTH_PX,
+            height: Math.round(UNSPLASH_REGULAR_WIDTH_PX * aspectRatio),
         },
         attribution: {
             photographerName: result.photographerName,
