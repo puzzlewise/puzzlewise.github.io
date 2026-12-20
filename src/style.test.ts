@@ -127,6 +127,22 @@ describe('overlay stacking', () => {
     });
 });
 
+describe('rotate pair fade-out', () => {
+    it.each(['.rotate-button', '.rotate-handle'])(
+        'makes %s--fade-out-quick ignore pointer events so a dismissed pair absorbs no stray click',
+        (base) => {
+            expect(declarationsFor(styleCss, `${base}--fade-out-quick`)).toMatch(/pointer-events:\s*none/);
+        },
+    );
+
+    it.each(['.rotate-button', '.rotate-handle'])(
+        'keeps %s--fade-out-slow pointer-enabled so an idle-timeout pair can still be rescued by tapping',
+        (base) => {
+            expect(declarationsFor(styleCss, `${base}--fade-out-slow`)).not.toMatch(/pointer-events:\s*none/);
+        },
+    );
+});
+
 function mediaBody(query: string): string {
     const start = styleCss.indexOf(`@media ${query}`);
     expect(start, query).toBeGreaterThanOrEqual(0);
