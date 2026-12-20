@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeAll } from 'vitest';
 import styleCss from './style.css?raw';
 import { DEFAULT_COLOR_ID } from './ui/background-color.js';
 
@@ -139,6 +139,32 @@ describe('rotate pair fade-out', () => {
         'keeps %s--fade-out-slow pointer-enabled so an idle-timeout pair can still be rescued by tapping',
         (base) => {
             expect(declarationsFor(styleCss, `${base}--fade-out-slow`)).not.toMatch(/pointer-events:\s*none/);
+        },
+    );
+});
+
+describe('modal panels under the light UI scheme', () => {
+    const uiVariables = (body: string): Map<string, string> =>
+        new Map([...body.matchAll(/(--ui-[\w-]+):\s*([^;]+);/g)].map(([, name, value]) => [name, value.trim()]));
+    let dark: Map<string, string>;
+    let overridden: string[];
+    beforeAll(() => {
+        dark = uiVariables(declarationsFor(styleCss, ':root'));
+        overridden = [...uiVariables(declarationsFor(styleCss, '[data-ui-scheme="light"]')).keys()]
+            .filter((name) => !name.startsWith('--ui-control-scrim'));
+    });
+
+    it('overrides some --ui-* variables in the light scheme', () => {
+        expect(overridden.length).toBeGreaterThan(0);
+    });
+
+    it.each(['.size-picker-dialog', '.info-modal', '.swatch-grid'])(
+        'defines every light-overridden --ui-* variable with its dark value on %s because modal backgrounds stay dark under the light scheme',
+        (selector) => {
+            const modal = uiVariables(declarationsFor(styleCss, selector));
+            for (const name of overridden) {
+                expect(modal.get(name), `${selector} ${name}`).toBe(dark.get(name));
+            }
         },
     );
 });
