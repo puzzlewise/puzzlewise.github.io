@@ -532,6 +532,38 @@ describe('handleRequest', () => {
         expect(response.headers.get('vary')).toBe('Origin');
     });
 
+    it.each([
+        ['no Origin header', undefined],
+        ['a disallowed origin', 'https://evil.example'],
+        ['an allowed origin', ALLOWED],
+    ])('marks every kind of response vary: Origin and no-store because the one without an allow-origin header is the one that would poison a shared cache (%s)', async (_label, origin) => {
+        const init = origin === undefined ? {} : { headers: { Origin: origin } };
+        const upstreamCaching = { 'content-type': 'application/json', 'cache-control': 'public, max-age=3600', vary: 'Accept-Encoding' };
+        const kinds: ReadonlyArray<readonly [string, Promise<Response>]> = [
+            ['success', handleRequest(get('/random', origin), ENV, stubFetch(new Response('{}', { status: 200, headers: upstreamCaching })))],
+            ['upstream error', handleRequest(get('/random', origin), ENV, stubFetch(new Response('{}', { status: 403, headers: upstreamCaching })))],
+            ['unrouted path', handleRequest(get('/nope', origin), ENV, stubFetch())],
+            ['wrong method', handleRequest(new Request('https://proxy.example/random', { method: 'POST', ...init }), ENV, stubFetch())],
+            ['unconfigured', handleRequest(get('/random', origin), {}, stubFetch())],
+            ['unreachable upstream', handleRequest(get('/random', origin), ENV, vi.fn<typeof fetch>().mockRejectedValue(new Error('down')))],
+            ['preflight', handleRequest(new Request('https://proxy.example/random', { method: 'OPTIONS', ...init }), ENV, stubFetch())],
+        ];
+
+        const seen = Object.fromEntries(
+            await Promise.all(
+                kinds.map(async ([kind, pending]) => {
+                    const response = await pending;
+
+                    return [kind, [response.headers.get('vary'), response.headers.get('cache-control')]];
+                }),
+            ),
+        );
+
+        expect(seen).toEqual(
+            Object.fromEntries(kinds.map(([kind]) => [kind, ['Origin', 'no-store']])),
+        );
+    });
+
     it('states its own content type rather than reflecting upstream', async () => {
         const fetchFn = stubFetch(
             new Response('<html>Bad Gateway</html>', {
