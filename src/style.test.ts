@@ -169,6 +169,12 @@ describe('modal panels under the light UI scheme', () => {
     );
 });
 
+describe('photographer credit', () => {
+    it('uses no theme variable because it always sits on the photo scrim, never on the UI surface', () => {
+        expect(declarationsFor(styleCss, '.image-picker-credit')).not.toMatch(/var\(--(ui|color)-/);
+    });
+});
+
 function mediaBody(query: string): string {
     const start = styleCss.indexOf(`@media ${query}`);
     expect(start, query).toBeGreaterThanOrEqual(0);
