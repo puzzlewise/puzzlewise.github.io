@@ -1275,6 +1275,18 @@ describe('geometry seed token: re-anchored on load (#490)', () => {
         warnSpy.mockRestore();
     });
 
+    it('anchors to the geometry on a torn write because the token describes the geometry blob alone', () => {
+        const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        saveGeometry(makeGameState({ seed: 490046 }));
+        localStorage.setItem(GEOMETRY_SEED_KEY, '490047');
+
+        const outcome = loadSavedGame();
+        warnSpy.mockRestore();
+
+        expect(outcome).toMatchObject({ status: 'unreadable', reason: 'torn-write' });
+        expect(localStorage.getItem(GEOMETRY_SEED_KEY)).toBe('490046');
+    });
+
     it('costs no extra decode — the load already decoded the geometry', () => {
         saveNewPuzzle(makeGameState({ seed: 490048 }), []);
         const spy = vi.spyOn(compression, 'decompressFromStorage');
