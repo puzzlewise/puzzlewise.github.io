@@ -1227,6 +1227,24 @@ describe('viewport persistence', () => {
         } as unknown as ReturnType<typeof serializeProgress>;
         expect(readViewport(data)).toBeUndefined();
     });
+
+    for (const [label, storedViewport] of [
+        ['a null viewport', 'null'],
+        ['an infinite scale', '{"scale":1e999,"offset":{"x":0,"y":0}}'],
+        ['a null offset', '{"scale":1,"offset":null}'],
+        ['a missing offset', '{"scale":1}'],
+        ['an infinite offset x', '{"scale":1,"offset":{"x":1e999,"y":0}}'],
+        ['an infinite offset y', '{"scale":1,"offset":{"x":0,"y":1e999}}'],
+    ] as const) {
+        it(`readViewport returns undefined for ${label} without throwing because a malformed viewport must only cost the default view`, () => {
+            const data = {
+                ...serializeProgress(makeGameState(), []),
+                viewport: JSON.parse(storedViewport),
+            } as unknown as ReturnType<typeof serializeProgress>;
+
+            expect(readViewport(data)).toBeUndefined();
+        });
+    }
 });
 
 describe('blank puzzles', () => {
