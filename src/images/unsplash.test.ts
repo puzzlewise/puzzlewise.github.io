@@ -621,6 +621,12 @@ describe('fetchRandomPhotos', () => {
         );
     });
 
+    it('rejects on a 200 body that is not JSON, so the caller treats it as a failed fetch rather than an error status', async () => {
+        const fetchFn = vi.fn(async () => new Response('<html>', { status: 200 })) as unknown as typeof fetch;
+
+        await expect(fetchRandomPhotos(REGULAR, 4, fetchFn, 'q', 'landscape', CTX)).rejects.toThrow(SyntaxError);
+    });
+
     it("returns 'blocked' when every photo on the page is by a blocked photographer", async () => {
         const fetchFn = respond(200, searchBody(3, 2, { blocked: 3 }));
 
