@@ -1339,3 +1339,42 @@ describe('v13 saves', () => {
         expect(localStorage.getItem(PROGRESS_KEY)).toBe(progressJson);
     });
 });
+
+describe('legacy single-key saves resumed after a progress save', () => {
+    beforeEach(() => localStorage.clear());
+
+    function loadResumeAndReload(legacy: object): [GameState, GameState] {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(legacy));
+        const first = expectLoaded().state;
+        expect(saveProgress(first, [])).toBe('ok');
+        return [first, expectLoaded().state];
+    }
+
+    const legacyGroups = [
+        { id: 0, pieces: [[0, { x: 0, y: 0 }]], position: { x: 0, y: 0 } },
+        { id: 1, pieces: [[1, { x: 0, y: 0 }]], position: { x: 100, y: 0 } },
+    ];
+
+    it('keeps the 8×6 default grid of a v2 save on the reload that recombines it with progress', () => {
+        const [, reloaded] = loadResumeAndReload({
+            version: 2,
+            pieces: [makeRectPiece({ id: 0 }), makeRectPiece({ id: 1 })],
+            groups: legacyGroups,
+            imageUrl: 'v2-image.jpg',
+            imageSize: { width: 800, height: 600 },
+            completed: false,
+        });
+        expect(reloaded.gridSize).toEqual({ cols: 8, rows: 6 });
+    });
+
+    it('derives the same image size for a v1 save on the reload that recombines it with progress', () => {
+        const [first, reloaded] = loadResumeAndReload({
+            version: 1,
+            pieces: [makeRectPiece({ id: 0 }), makeRectPiece({ id: 1 })].map(({ bounds: _bounds, ...rest }) => rest),
+            groups: legacyGroups,
+            imageUrl: 'v1-image.jpg',
+            completed: false,
+        });
+        expect(reloaded.imageSize).toEqual(first.imageSize);
+    });
+});
