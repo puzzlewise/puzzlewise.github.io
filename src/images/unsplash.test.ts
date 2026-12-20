@@ -750,6 +750,19 @@ describe('fetchRandomPhotos', () => {
         expect(onDraw).toHaveBeenLastCalledWith({ page: 251, knownPages: 500, sourceKind: 'topic', topic: 'nature' });
     });
 
+    it('reports the draw before requesting the page, so a rejected fetch still names the page it asked for', async () => {
+        setPageCount('topic:nature|portrait', 500);
+        const onDraw = vi.fn();
+        const fetchFn = vi.fn(async () => { throw new TypeError('Failed to fetch'); }) as unknown as typeof fetch;
+
+        await expect(fetchRandomPhotos(REGULAR, 4, fetchFn, undefined, 'portrait', CTX, {
+            random: (() => { const draws = [0, 0.5]; return () => draws.shift() ?? 0; })(),
+            onDraw,
+        })).rejects.toThrow('Failed to fetch');
+
+        expect(onDraw).toHaveBeenLastCalledWith({ page: 251, knownPages: 500, sourceKind: 'topic', topic: 'nature' });
+    });
+
     it('reports the retry page as the last draw after an empty deep page', async () => {
         setPageCount('search:q|landscape', 166);
         const onDraw = vi.fn();
