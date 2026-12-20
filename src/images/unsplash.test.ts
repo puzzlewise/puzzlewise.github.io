@@ -816,3 +816,34 @@ describe('fetchRandomPhotos', () => {
         expect(result).toHaveLength(4);
     });
 });
+
+const clientSources = import.meta.glob<string>(
+    ['../**/*.ts', '!../**/*.test.ts', '!../worker/**'],
+    { query: '?raw', import: 'default', eager: true },
+);
+
+describe('Unsplash API key', () => {
+    it('is referenced by no client source because a static site would inline it into the bundle for every visitor', () => {
+        const offending = Object.entries(clientSources)
+            .filter(([, source]) => /ACCESS_KEY|UNSPLASH_(?:API_)?KEY|Client[-_]ID/i.test(source))
+            .map(([path]) => path);
+
+        expect(Object.keys(clientSources).length).toBeGreaterThan(10);
+        expect(offending).toEqual([]);
+    });
+
+    it('can only reach the client through the build-time env names listed here, so a key added under any name must be listed on purpose', () => {
+        const names = new Set(Object.values(clientSources).flatMap((source) =>
+            [...source.matchAll(/import\.meta\.env(?:\.(\w+))?/g)].map(([, name]) => name ?? 'import.meta.env')));
+
+        expect(names).toEqual(new Set([
+            'BASE_URL',
+            'DEV',
+            'VITE_APP_VERSION',
+            'VITE_IMAGE_PROXY_URL',
+            'VITE_MOVED_FROM',
+            'VITE_UMAMI_SCRIPT_URL',
+            'VITE_UMAMI_WEBSITE_ID',
+        ]));
+    });
+});
