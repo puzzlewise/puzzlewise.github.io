@@ -1,7 +1,8 @@
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect, expectTypeOf, beforeAll } from 'vitest';
 import type { GameState, Piece, PieceGroup } from '../model/types.js';
 import { deriveMatePath, formatEdgePath, parseEdgePath } from '../model/edge-path.js';
 import { buildPiecesById } from '../model/helpers.js';
+import type { ViewportState } from '../interaction/viewport-transform.js';
 import { createNewGame } from '../game/init.js';
 import { registerTabGenerator } from '../puzzle/topology/generator-registry.js';
 import { tracedTabGenerator } from '../puzzle/topology/traced-tab-generator.js';
@@ -28,6 +29,7 @@ import {
     type SerializedPieceGroup,
     type SerializedStaticState,
     type SerializedProgress,
+    type SerializedViewport,
 } from './serialization.js';
 import {
     makeRectPiece,
@@ -1149,6 +1151,10 @@ describe('v≤11 piece migration', () => {
 
 describe('viewport persistence', () => {
     const VP = { scale: 1.5, offset: { x: 30, y: -40 } };
+
+    it('keeps SerializedViewport identical to the runtime ViewportState because save and restore assign between them with no conversion', () => {
+        expectTypeOf<SerializedViewport>().toEqualTypeOf<ViewportState>();
+    });
 
     it('serializeProgress includes the viewport when passed', () => {
         const p = serializeProgress(makeGameState(), [], VP);

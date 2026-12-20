@@ -17,7 +17,6 @@ import { sealPieceGeometry } from '../model/seal-geometry.js';
 import { DEFAULT_COLS, DEFAULT_ROWS } from '../game/init.js';
 import { legacyDisableTabsToTabGenerator } from '../game/composable-config.js';
 import { isDataUrl } from '../sharing/safe-url.js';
-import type { ViewportState } from '../interaction/viewport-transform.js';
 
 export const STATE_VERSION = 14;
 
@@ -92,11 +91,6 @@ export interface SerializedViewport {
     scale: number;
     offset: Point;
 }
-
-declare function __assertViewportContract(
-    toDisk: ViewportState extends SerializedViewport ? true : never,
-    fromDisk: SerializedViewport extends ViewportState ? true : never,
-): void;
 
 export function serializeState(
     state: GameState,
