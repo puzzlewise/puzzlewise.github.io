@@ -189,6 +189,22 @@ describe('share-link codec — tf/clf block shape (#491)', () => {
         expect(decoded?.tf).toEqual({ tv: CURRENT_TRACE_SET_VERSION });
     });
 
+    it.each([
+        ['an unusable tv', { tv: 'x' }],
+        ['no tv', {}],
+    ])('normalizes a clf block with %s on a triangles link because the clamp must run whatever the cut style says', (_label, clf) => {
+        const decoded = decodePayload(encodeRaw({ ...base, c: 'triangles', clf }));
+        expect(decoded).not.toBeNull();
+        expect(decoded?.clf).toBeUndefined();
+    });
+
+    it('caps a clf block carrying a valid tv on a triangles link instead of dropping it', () => {
+        const decoded = decodePayload(encodeRaw({
+            ...base, c: 'triangles', clf: { tv: 9999 },
+        }));
+        expect(decoded?.clf).toEqual({ tv: CURRENT_TRACE_SET_VERSION });
+    });
+
     it('still accepts a well-formed block', () => {
         const valid = decodePayload(encodeRaw({
             ...base, c: 'classic', clf: { tv: CURRENT_TRACE_SET_VERSION },
