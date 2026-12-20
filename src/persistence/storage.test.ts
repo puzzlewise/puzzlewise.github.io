@@ -515,6 +515,20 @@ describe('saveProgress cross-tab guard (#404)', () => {
         expect(localStorage.getItem(PROGRESS_KEY)).not.toBeNull();
     });
 
+    for (const [label, geometry] of [
+        ['has no seed', '{"version":11}'],
+        ['has a non-numeric seed', '{"version":11,"seed":"abc"}'],
+    ] as const) {
+        it(`writes progress when the stored geometry ${label} because the owner lookup must never block a save`, () => {
+            localStorage.setItem(STORAGE_KEY, geometry);
+
+            const result = saveProgress(makeGameState({ seed: 7 }), [1]);
+
+            expect(result).toBe('ok');
+            expect(localStorage.getItem(PROGRESS_KEY)).not.toBeNull();
+        });
+    }
+
     it('writes when either side has no seed (only a confirmed mismatch skips)', () => {
         saveNewPuzzle(makeGameState({ seed: 5 }), []);
         const result = saveProgress(makeGameState(), [1]);
