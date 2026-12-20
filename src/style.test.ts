@@ -192,6 +192,16 @@ describe('photographer credit', () => {
     it('uses no theme variable because it always sits on the photo scrim, never on the UI surface', () => {
         expect(declarationsFor(styleCss, '.image-picker-credit')).not.toMatch(/var\(--(ui|color)-/);
     });
+
+    it('is never hidden by CSS because Unsplash requires the credit wherever a photo thumbnail is shown', () => {
+        const bodies = [...styleCss.matchAll(/([^{}]*)\{([^{}]*)\}/g)]
+            .filter(([, selector]) => selector.includes('.image-picker-credit'))
+            .map(([, , body]) => body);
+        expect(bodies.length).toBeGreaterThan(0);
+        for (const body of bodies) {
+            expect(body).not.toMatch(/display:\s*none|visibility:\s*hidden|opacity:\s*0(?![.\d])/);
+        }
+    });
 });
 
 describe('loading overlay cancel button', () => {
