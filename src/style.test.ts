@@ -194,6 +194,14 @@ describe('photographer credit', () => {
     });
 });
 
+describe('loading overlay cancel button', () => {
+    it('takes its text from --color-gray-lighter because --color-gray-light darkens to #adadad and fails AA contrast on the always-dark backdrop', () => {
+        expect(declarationsFor(styleCss, '.loading-overlay__cancel')).toMatch(
+            /(^|[\s;])color:\s*var\(--color-gray-lighter\)\s*;/,
+        );
+    });
+});
+
 function mediaBody(query: string): string {
     const start = styleCss.indexOf(`@media ${query}`);
     expect(start, query).toBeGreaterThanOrEqual(0);
