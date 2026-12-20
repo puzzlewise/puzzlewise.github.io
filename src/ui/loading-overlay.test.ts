@@ -7,6 +7,7 @@ import {
     hideLoadingOverlay,
     yieldForPaint,
 } from './loading-overlay.js';
+import indexHtml from '../../index.html?raw';
 
 describe('loading-overlay', () => {
     beforeEach(() => {
@@ -14,6 +15,18 @@ describe('loading-overlay', () => {
     });
     afterEach(() => {
         document.body.replaceChildren();
+    });
+
+    it('matches the overlay markup in index.html, with the status role on the text element only, so a Cancel button never sits inside the live region', () => {
+        showLoadingOverlay();
+        const built = document.body.querySelector('.loading-overlay')!.outerHTML;
+        const shipped = new DOMParser()
+            .parseFromString(indexHtml, 'text/html')
+            .querySelector('.loading-overlay')!
+            .outerHTML.replace(/>\s+</g, '><');
+        expect(shipped).toBe(built);
+        expect(document.body.querySelectorAll('.loading-overlay [role="status"]')).toHaveLength(1);
+        expect(document.body.querySelector('.loading-overlay')!.hasAttribute('role')).toBe(false);
     });
 
     it('showLoadingOverlay appends an overlay with the given text', () => {
