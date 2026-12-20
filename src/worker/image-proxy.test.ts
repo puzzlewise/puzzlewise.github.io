@@ -411,14 +411,12 @@ describe('handleRequest', () => {
         timeout.mockRestore();
     });
 
-    it('passes an upstream rate-limit status through unchanged', async () => {
-        const fetchFn = stubFetch(
-            new Response('{"errors":["Rate Limit Exceeded"]}', { status: 403 }),
-        );
+    it.each([400, 401, 403, 404, 429, 500, 503])('passes an upstream %i through unchanged because the client records the status it receives', async (status) => {
+        const fetchFn = stubFetch(new Response('{}', { status }));
 
         const response = await handleRequest(get('/random'), ENV, fetchFn);
 
-        expect(response.status).toBe(403);
+        expect(response.status).toBe(status);
     });
 
     it('forwards the rate-limit headers and exposes them to the browser', async () => {
