@@ -712,6 +712,11 @@ describe('share-link codec — rejection paths', () => {
         expect(decodePayload(encodeRaw(bad))).toBeNull();
     });
 
+    it.each(['toString', 'constructor', '__proto__'])('rejects the inherited Object property %s as a rotation mode because membership must not see the prototype chain', (inherited) => {
+        const bad = { v: 1, i: 'x', is: [1, 1], g: [2, 2], c: 'classic', s: 0, r: inherited };
+        expect(decodePayload(encodeRaw(bad))).toBeNull();
+    });
+
     it('rejects a non-string cut style that stringifies to a known one', () => {
         const bad = { v: 1, i: 'x', is: [1, 1], g: [2, 2], c: ['classic'], s: 0, r: 'none' };
         expect(decodePayload(encodeRaw(bad))).toBeNull();
