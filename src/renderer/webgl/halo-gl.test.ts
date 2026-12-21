@@ -601,6 +601,22 @@ describe('HaloAtlas', () => {
         expect(scratchBytes({ w, h })).toBe(w * h * perTexel);
     });
 
+    test('a context lost while building halo programs yields null, and every program created before it is deleted', () => {
+        const { gl, calls } = fakeGl();
+        let shaders = 0;
+        const lossy = new Proxy(gl, {
+            get(target, name) {
+                if (name === 'createShader') return () => (++shaders > 4 ? null : (Reflect.get(target, name) as () => unknown)());
+                if (name === 'isContextLost') return () => shaders > 4;
+                return Reflect.get(target, name);
+            },
+        });
+        expect(createHaloPrograms(lossy)).toBeNull();
+        const created = calls.filter((c) => c.name === 'createProgram').length;
+        expect(created).toBe(3);
+        expect(calls.filter((c) => c.name === 'deleteProgram')).toHaveLength(created);
+    });
+
     test('a halo program that fails to build throws, and the programs built before it are deleted', () => {
         const { gl, calls } = fakeGl((source) => source === BLUR_Y_FS);
         let error: unknown;
