@@ -303,6 +303,22 @@ describe('WebGlRenderer', () => {
             expect(before.slice(unitAt).find((c) => c.name === 'bindTexture')?.args[1]).toBe(uploaded[0]);
         });
 
+        test('are uploaded as 4 floats per texel, because a clip tail tag is a texel offset into the texture', () => {
+            const sliver = makeOutlinePiece(0, [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 0, y: 30 }], 3);
+            const { host, fake, renderer } = setup();
+            renderer.renderState(makeGameState({ pieces: [sliver], groups: [group(0, 0)], imageUrl: null }));
+            host.runFrame();
+
+            const { data, texels } = renderer['game']!.store.clipRecords();
+            expect(texels).toBeGreaterThan(0);
+            const storage = fake.calls.findIndex((c, i) => c.name === 'texStorage2D'
+                && fake.calls.slice(0, i).findLast((p) => p.name === 'activeTexture')?.args[0] === CLIP_TEXTURE_UNIT);
+            const upload = fake.calls.slice(storage).find((c) => c.name === 'texSubImage2D')!.args.at(-1) as Float32Array;
+            const [, , , width, height] = fake.calls[storage].args as number[];
+            expect(upload).toHaveLength(width * height * 4);
+            expect(Array.from(upload.subarray(0, texels * 4))).toEqual(Array.from(data));
+        });
+
         test('are uploaded again into a restored context', () => {
             const { host, fake, renderer, canvas } = setup();
             renderer.renderState(twoPieceGame());
