@@ -2,15 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { generateTopologyPuzzle } from './generator.js';
 import type { TopologyGeneratorConfig } from './generator.js';
 import { buildShape } from '../../test-helpers/build-shape.js';
-
-function digest(s: string): string {
-    let h = 0x811c9dc5;
-    for (let i = 0; i < s.length; i++) {
-        h ^= s.charCodeAt(i);
-        h = Math.imul(h, 0x01000193);
-    }
-    return (h >>> 0).toString(16).padStart(8, '0');
-}
+import { digest } from '../../test-helpers/digest.js';
 
 function seededRandom(seed: number): () => number {
     let s = seed;
