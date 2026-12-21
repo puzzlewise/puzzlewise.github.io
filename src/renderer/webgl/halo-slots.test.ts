@@ -190,6 +190,22 @@ describe('HaloSlots', () => {
         expect(slots.quad(slot)!.x0).toBeLessThan(selected!.x0);
     });
 
+    test('slotsOf lists the retiring halo before the current one, which is the order they draw', () => {
+        const groups = new Map([[1, { refPiece: 10, fills: square(100) }]]);
+        const { slots } = setup(groups);
+        slots.request(1, 'selected', 'k');
+        finish(slots);
+        const [first] = slots.slotsOf(1);
+        groups.set(1, { refPiece: 10, fills: square(300) });
+        slots.request(1, 'selected', 'k');
+        const [retiring, current] = slots.slotsOf(1);
+        expect(slots.slotsOf(1)).toHaveLength(2);
+        expect(retiring).toBe(first);
+        expect(current).not.toBe(first);
+        expect(slots.quad(retiring)).not.toBeNull();
+        expect(slots.quad(current)).toBeNull();
+    });
+
     test('hiding stops drawing at once, and the same halo comes back without a rebuild', () => {
         const { slots } = setup(new Map([[1, { refPiece: 10, fills: square(100) }]]));
         slots.request(1, 'selected', 'k');
