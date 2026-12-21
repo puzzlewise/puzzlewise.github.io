@@ -2,6 +2,8 @@
  * @vitest-environment jsdom
  */
 
+import viteConfigSource from '../../../vite.config.ts?raw';
+import loaderSource from './traced-tab-loader.ts?raw';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 const trackMock = vi.fn();
@@ -277,6 +279,18 @@ describe('detectCacheState classification', () => {
     it('reports cold when the full body was transferred', async () => {
         expect(await cacheStateFor({ name, transferSize: 16500, encodedBodySize: 16000 }))
             .toBe('cold');
+    });
+
+    it('recognizes the chunk named after the module the loader imports because a renamed module would otherwise report unknown forever', async () => {
+        const specifier = [...loaderSource.matchAll(/import\('\.\/([\w-]+)\.js'\)/g)];
+        expect(specifier).toHaveLength(1);
+        const chunkName = `http://localhost/assets/${specifier[0][1]}-abc123.js`;
+        expect(await cacheStateFor({ name: chunkName, transferSize: 0, encodedBodySize: 16000 }))
+            .toBe('warm');
+    });
+
+    it('keeps Vite chunk naming at its module-name default because the detector finds the traced chunk by that name', () => {
+        expect(viteConfigSource).not.toMatch(/chunkFileNames|manualChunks|codeSplitting|advancedChunks|inlineDynamicImports/);
     });
 
     it('reports unknown when no matching entry exists', async () => {
