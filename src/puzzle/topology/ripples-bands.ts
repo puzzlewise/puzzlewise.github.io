@@ -150,8 +150,8 @@ export function planRipples(
 const SAMPLE_STEP = 0.004;
 const JOIN_TOLERANCE_PX = 0.5;
 const RING_END_MARGIN_PX = ENDPOINT_ON_CURVE_TOLERANCE;
-const FRAME_CUT_MIN = 0.35;
-const FRAME_CUT_MAX = 0.88;
+const FRAME_CUT_MIN_BAND_WIDTHS = 0.35;
+const FRAME_CUT_MAX_BAND_WIDTHS = 0.88;
 const CUT_CLEARANCE = 0.25;
 const KNOB_EDGE_PX = minTabEdgeLength(DEFAULT_TAB_PLACEMENT) + 2;
 const KNOB_CLEARANCE_MAX = 0.4;
@@ -209,8 +209,8 @@ function regionView(centers: readonly Point[], rings: Rings, center: number, w: 
 
 function cutEndFor(k: number, w: number, rho: number, kind: EdgeKind, capped: boolean): CutEnd | undefined {
     if (!capped && rho >= (k + 1) * w + RING_END_MARGIN_PX) return { endRadius: (k + 1) * w, endsOnFrame: false };
-    const reachesFrame = kind === 'frame' && rho >= (k + FRAME_CUT_MIN) * w;
-    if (reachesFrame && (capped || rho <= (k + FRAME_CUT_MAX) * w)) return { endRadius: rho, endsOnFrame: true };
+    const reachesFrame = kind === 'frame' && rho >= (k + FRAME_CUT_MIN_BAND_WIDTHS) * w;
+    if (reachesFrame && (capped || rho <= (k + FRAME_CUT_MAX_BAND_WIDTHS) * w)) return { endRadius: rho, endsOnFrame: true };
     return undefined;
 }
 
