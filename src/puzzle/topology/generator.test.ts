@@ -1,11 +1,13 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { generateTopologyPuzzle } from './generator.js';
+import { computeOuterLoopArea, generateTopologyPuzzle } from './generator.js';
 import type { TopologyGeneratorConfig } from './generator.js';
 import { getBaseCutGenerator, registerBaseCutGenerator, registerTabGenerator } from './generator-registry.js';
 import type { BaseCutGenerator, TabGenerator } from './plugin-types.js';
 import { Curve } from './curve.js';
 import { diagnostics } from '../../diagnostics.js';
 import { buildShape } from '../../test-helpers/build-shape.js';
+import { CHAIN_EPSILON } from '../../model/path-format.js';
+import type { EdgeDefinition } from '../composable/types.js';
 
 function seededRandom(seed: number): () => number {
     let s = seed;
@@ -228,6 +230,40 @@ describe('generateTopologyPuzzle minPieceArea unit', () => {
 
     it('leaves 200x200 px pieces alone when minPieceArea is just below 40000 because it is in square pixels', () => {
         expect(autoGroupCount(39000)).toBe(0);
+    });
+});
+
+describe('computeOuterLoopArea chain break threshold', () => {
+    function edge(id: number, start: [number, number], end: [number, number]): EdgeDefinition {
+        return {
+            id,
+            start: { x: start[0], y: start[1] },
+            end: { x: end[0], y: end[1] },
+            mateEdgeId: -1,
+            matePieceId: -1,
+        };
+    }
+
+    function outerSquare(secondEdgeStartOffset: number): EdgeDefinition[] {
+        return [
+            edge(0, [0, 0], [100, 0]),
+            edge(1, [100, secondEdgeStartOffset], [100, 100]),
+            edge(2, [100, 100], [0, 100]),
+            edge(3, [0, 100], [0, 0]),
+        ];
+    }
+
+    it('keeps an edge whose start is within CHAIN_EPSILON of the previous end in the outer loop, as the renderer does', () => {
+        expect(computeOuterLoopArea(outerSquare(CHAIN_EPSILON * 0.9))).toBe(10000);
+    });
+
+    it('stops the outer loop at a gap beyond CHAIN_EPSILON so the hole loop after it adds no area, as the renderer does', () => {
+        const hole = [
+            edge(4, [CHAIN_EPSILON * 1.1, 0], [50, 0]),
+            edge(5, [50, 0], [50, 50]),
+            edge(6, [50, 50], [CHAIN_EPSILON * 1.1, 0]),
+        ];
+        expect(computeOuterLoopArea([...outerSquare(0), ...hole])).toBe(10000);
     });
 });
 
