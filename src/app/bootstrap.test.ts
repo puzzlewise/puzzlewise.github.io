@@ -404,6 +404,26 @@ describe('bootstrap', () => {
         }
     });
 
+    it('gathers the groups a shared puzzle was reconstructed with apart, because progress places them all at the origin', () => {
+        bootstrap(root);
+        const { loadShared } = vi.mocked(createShareLinkLoader).mock.calls[0][0];
+        void loadShared({} as SharePayload, undefined);
+        const sharedDeps = vi.mocked(loadSharedPuzzle).mock.calls.at(-1)![2];
+        const pieces = [makeRectPiece({ id: 0 }), makeRectPiece({ id: 1 }), makeRectPiece({ id: 2 })];
+        const groups: PieceGroup[] = pieces.map((p) => ({
+            id: p.id,
+            pieces: new Map([[p.id, { x: 0, y: 0 }]]),
+            position: { x: 0, y: 0 },
+            rotation: 0,
+        }));
+        const state = makeGameState({ pieces, groups });
+
+        sharedDeps.fitView(state);
+
+        const positions = new Set(state.groups.map((g) => `${g.position.x},${g.position.y}`));
+        expect(positions.size).toBe(state.groups.length);
+    });
+
     it("reports the installed puzzle's photo load for a fresh, a shared and a resumed puzzle", async () => {
         const photoSettled = vi.spyOn(WebGlRenderer.prototype, 'photoSettled').mockResolvedValue('loaded');
         onTestFinished(() => photoSettled.mockRestore());
