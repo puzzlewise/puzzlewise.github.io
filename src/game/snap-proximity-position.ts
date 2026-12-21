@@ -8,7 +8,7 @@ import {
 
 export const SNAP_EPSILON_PX = 1e-6;
 
-export function computeSnapProximityPosition(
+export function computeSnapProximityTranslation(
     state: GameState,
     ctx: ProximityContext,
 ): Point | null {

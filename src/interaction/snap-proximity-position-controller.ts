@@ -5,7 +5,7 @@ import {
     type ProximityContext,
     type SnapTolerances,
 } from '../game/snap-proximity-context.js';
-import { computeSnapProximityPosition } from '../game/snap-proximity-position.js';
+import { computeSnapProximityTranslation } from '../game/snap-proximity-position.js';
 
 export interface SnapProximityPositionOptions {
     getState: () => GameState | undefined;
@@ -41,7 +41,7 @@ export class SnapProximityPositionController {
         this.gated = true;
         this.scheduleFrame(() => { this.gated = false; });
 
-        const delta = computeSnapProximityPosition(state, this.ctx);
+        const delta = computeSnapProximityTranslation(state, this.ctx);
         if (delta === null) return;
 
         const group = tryGetGroup(state, this.ctx.groupId);
