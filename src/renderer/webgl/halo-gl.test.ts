@@ -227,6 +227,17 @@ describe('HaloAtlas', () => {
         expect(at.mip).toEqual([...sources, ...sources, ...sources]);
     });
 
+    test('each vertical blur pass uploads its step color premultiplied by the step alpha', () => {
+        const { atlas, calls } = setup(new Map([[1, { refPiece: 10, fills: square(100) }]]));
+        atlas.slots.request(1, 'selected', 'k');
+        finish(atlas);
+        const tints = calls.filter((c) => c.name === 'uniform4f' && c.args[0] === 'u_color').map((c) => String(c.args.slice(1)));
+        const steps = haloSteps('selected', 'outline', [1, 0, 0, 1]);
+        expect(steps.some(({ alpha }) => alpha < 1)).toBe(true);
+        const premultiplied = steps.map(({ color: [r, g, b], alpha }) => String([r * alpha, g * alpha, b * alpha, alpha]));
+        expect(new Set(tints)).toEqual(new Set(premultiplied));
+    });
+
     test('a build is committed only after its pixels and mips are written into the atlas', () => {
         const groups = new Map([1, 2, 3].map((id) => [id, { refPiece: id * 10, fills: square(100) }] as const));
         const { atlas, calls } = setup(groups);
