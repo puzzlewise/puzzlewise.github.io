@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { tracedTabGenerator } from './traced-tab-generator.js';
 import { Curve } from './curve.js';
 import { createSeededRandom } from '../seeded-random.js';
@@ -153,5 +153,33 @@ describe('tracedTabGenerator trace-set version', () => {
         const edge = Curve.line({ x: 0, y: 0 }, { x: 240, y: 0 });
         tracedTabGenerator.generate(edge, counting, { traceSetVersion: 1 });
         expect(calls).toBe(3);
+    });
+});
+
+describe('tracedTabGenerator.generateVariants null slots', () => {
+    afterEach(() => {
+        vi.doUnmock('../composable/tab-shapes-traced.js');
+        vi.resetModules();
+    });
+
+    async function loadWithTemplateWiderThanTheMargins() {
+        vi.resetModules();
+        vi.doMock('../composable/tab-shapes-traced.js', async importOriginal => ({
+            ...(await importOriginal<typeof import('../composable/tab-shapes-traced.js')>()),
+            createTracedTabTemplate: () => ({
+                name: 'too-wide-at-full-size',
+                generate: () => [
+                    { x: 0.05, y: 0 }, { x: 0.2, y: 0.4 }, { x: 0.8, y: 0.4 }, { x: 0.95, y: 0 },
+                ],
+            }),
+        }));
+        return (await import('./traced-tab-generator.js')).tracedTabGenerator;
+    }
+
+    it('yields a null for each rung whose tab does not fit so the rung index stays the slot position', async () => {
+        const generator = await loadWithTemplateWiderThanTheMargins();
+        const edge = Curve.line({ x: 0, y: 0 }, { x: 240, y: 0 });
+        const slots = [...generator.generateVariants!(edge, createSeededRandom(7), {})];
+        expect(slots.map(slot => slot === null)).toEqual([true, true, false, false]);
     });
 });
