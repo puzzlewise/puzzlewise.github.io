@@ -354,6 +354,17 @@ describe('HaloSlots', () => {
         expect(roomAfter(true)).toBe(roomAfter(false));
     });
 
+    test('an unbuilt slot dropped for a larger one that cannot be placed bumps the layout revision', () => {
+        const groups = eightLargeGroups();
+        const { slots } = setup(groups);
+        expect(slots.slotsOf(0)).toHaveLength(1);
+        const before = slots.layoutRevision;
+        groups.set(0, WIDE);
+        slots.request(0, 'selected', 'big');
+        expect(slots.slotsOf(0)).toEqual([]);
+        expect(slots.layoutRevision).toBeGreaterThan(before);
+    });
+
     test('groups requested while a repack is planned get one slot each once it is adopted', () => {
         const groups = eightLargeGroups();
         const { slots, remove } = setup(groups);
