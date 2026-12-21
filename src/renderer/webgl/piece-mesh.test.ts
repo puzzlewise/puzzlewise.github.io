@@ -91,7 +91,7 @@ describe('buildPieceFill and buildPieceStrokes', () => {
         expect(mesh.pieceId).toBe(7);
         expect(mesh.bounds).toEqual({ minX: 10, minY: 20, maxX: 110, maxY: 120 });
         expect(mesh.loops).toHaveLength(1);
-        expect(triangleArea(mesh.fillVertices, mesh.fillIndices)).toBeCloseTo(10000, 3);
+        expect(triangleArea(mesh.fillVerticesLocal, mesh.fillIndices)).toBeCloseTo(10000, 3);
     });
 
     test('bounds contain every loop vertex, including legacy-Classic tabs outside piece.bounds', () => {
@@ -129,20 +129,20 @@ describe('buildPieceFill and buildPieceStrokes', () => {
         for (const mesh of holed) {
             const areas = mesh.loops.map(polygonArea).sort((a, b) => b - a);
             const expected = areas[0] - areas.slice(1).reduce((s, a) => s + a, 0);
-            expect(triangleArea(mesh.fillVertices, mesh.fillIndices)).toBeCloseTo(expected, 1);
+            expect(triangleArea(mesh.fillVerticesLocal, mesh.fillIndices)).toBeCloseTo(expected, 1);
         }
     });
 
     test.each([true, false])('hole is uncovered whichever way the loops wind (outer cw=%s)', (cw) => {
         const piece = pieceFromLoops([square(0, 0, 100, cw), square(25, 25, 50, !cw)]);
         const mesh = buildPieceFill(piece, TOL);
-        expect(triangleArea(mesh.fillVertices, mesh.fillIndices)).toBeCloseTo(10000 - 2500, 3);
+        expect(triangleArea(mesh.fillVerticesLocal, mesh.fillIndices)).toBeCloseTo(10000 - 2500, 3);
     });
 
     test('nested island inside a hole is filled (even-odd)', () => {
         const piece = pieceFromLoops([square(0, 0, 100), square(10, 10, 80), square(30, 30, 40)]);
         const mesh = buildPieceFill(piece, TOL);
-        expect(triangleArea(mesh.fillVertices, mesh.fillIndices)).toBeCloseTo(10000 - 6400 + 1600, 3);
+        expect(triangleArea(mesh.fillVerticesLocal, mesh.fillIndices)).toBeCloseTo(10000 - 6400 + 1600, 3);
     });
 
     test.each([[4, 3], [8, 6]])('fractal %i×%i fill area matches even-odd area of its loops', (cols, rows) => {
@@ -163,7 +163,7 @@ describe('buildPieceFill and buildPieceStrokes', () => {
                         if (insideEvenOdd(p, mesh.loops)) sampled += cell;
                     }
                 }
-                const triangles = triangleArea(mesh.fillVertices, mesh.fillIndices);
+                const triangles = triangleArea(mesh.fillVerticesLocal, mesh.fillIndices);
                 expect(Math.abs(triangles - sampled)).toBeLessThan(0.03 * (maxX - minX) * (maxY - minY));
             }
         }
@@ -179,7 +179,7 @@ describe('buildPieceFill and buildPieceStrokes', () => {
         const strokes = buildPieceStrokes(mesh);
         expect(strokes.has(99)).toBe(false);
         expect(strokes.size).toBe(4);
-        expect(triangleArea(mesh.fillVertices, mesh.fillIndices)).toBeCloseTo(10000, 3);
+        expect(triangleArea(mesh.fillVerticesLocal, mesh.fillIndices)).toBeCloseTo(10000, 3);
     });
 
     test('edge strokes are simplified while the fill keeps every flattened point', () => {
@@ -330,7 +330,7 @@ describe('pathological outlines', () => {
         expect(earcut).not.toHaveBeenCalled();
         expect(mesh.fillOmitted).toBe(true);
         expect(mesh.fillIndices).toHaveLength(0);
-        expect(mesh.fillVertices).toHaveLength(0);
+        expect(mesh.fillVerticesLocal).toHaveLength(0);
         expect(mesh.loops).toEqual([outline]);
         expect(mesh.edgeOutlines).toHaveLength(4);
         expect(mesh.bounds).toEqual({ minX: 0, minY: -2, maxX: 600, maxY: 20 });
@@ -382,7 +382,7 @@ describe('pathological outlines', () => {
         expect(outline.length).toBeLessThanOrEqual(1024);
         const mesh = buildPieceFill(makeOutlinePiece(3, outline), TOL);
         expect(mesh.fillOmitted).toBe(false);
-        expect(triangleArea(mesh.fillVertices, mesh.fillIndices)).toBeCloseTo(polygonArea(outline), 3);
+        expect(triangleArea(mesh.fillVerticesLocal, mesh.fillIndices)).toBeCloseTo(polygonArea(outline), 3);
     });
 
     test('an outline over 1,024 points is filled just under the spikiness limit and not just over it', () => {
@@ -391,7 +391,7 @@ describe('pathological outlines', () => {
         expect(compactness(under)).toBeLessThan(64);
         expect(compactness(over)).toBeGreaterThan(64);
         const filled = buildPieceFill(makeOutlinePiece(3, under), TOL);
-        expect(triangleArea(filled.fillVertices, filled.fillIndices)).toBeCloseTo(polygonArea(under), 1);
+        expect(triangleArea(filled.fillVerticesLocal, filled.fillIndices)).toBeCloseTo(polygonArea(under), 1);
         expect(filled.fillOmitted).toBe(false);
         const omitted = buildPieceFill(makeOutlinePiece(4, over), TOL);
         expect(omitted.fillOmitted).toBe(true);
@@ -411,7 +411,7 @@ describe('pathological outlines', () => {
 
         const under = buildPieceFill(pieceFromLoops([outer, hole(95)]), TOL);
         expect(under.fillOmitted).toBe(false);
-        expect(triangleArea(under.fillVertices, under.fillIndices)).toBeCloseTo(polygonArea(outer) - polygonArea(hole(95)), 0);
+        expect(triangleArea(under.fillVerticesLocal, under.fillIndices)).toBeCloseTo(polygonArea(outer) - polygonArea(hole(95)), 0);
         expect(buildPieceFill(pieceFromLoops([outer, hole(97)]), TOL).fillOmitted).toBe(true);
 
         const flat = Array.from({ length: 1100 }, (_, i) => ({ x: i < 550 ? i : 1099 - i, y: 0 }));
@@ -421,7 +421,7 @@ describe('pathological outlines', () => {
     test('a long compact outline of 3,000 points is filled, one point more is not', () => {
         const long = circle(3000, 500);
         const filled = buildPieceFill(makeOutlinePiece(3, long), TOL);
-        expect(triangleArea(filled.fillVertices, filled.fillIndices)).toBeCloseTo(polygonArea(long), 0);
+        expect(triangleArea(filled.fillVerticesLocal, filled.fillIndices)).toBeCloseTo(polygonArea(long), 0);
 
         vi.mocked(earcut).mockClear();
         const tooLong = buildPieceFill(makeOutlinePiece(4, circle(3001, 500)), TOL);
@@ -440,7 +440,7 @@ describe('pathological outlines', () => {
         expect(mesh.fillError).toBe(error);
         expect(mesh.fillOmitted).toBe(true);
         expect(mesh.fillIndices).toHaveLength(0);
-        expect(mesh.fillVertices).toHaveLength(0);
+        expect(mesh.fillVerticesLocal).toHaveLength(0);
         expect(mesh.loops).toHaveLength(1);
         expect(buildPieceStrokes(mesh).size).toBe(4);
     });

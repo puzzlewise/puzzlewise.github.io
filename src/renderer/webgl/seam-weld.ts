@@ -14,8 +14,8 @@ const inGrid = (v: number): boolean => Math.abs(v) < (CELL_RANGE - 1) * CELL;
 
 export function weldSeams(pieces: readonly Piece[], meshes: readonly PieceMesh[]): Map<number, Float32Array> {
     const piecesById = new Map(pieces.map((piece) => [piece.id, piece]));
-    const ordered = meshes.filter((mesh) => mesh.fillVertices.length > 0).sort((a, b) => a.pieceId - b.pieceId);
-    const capacity = ordered.reduce((sum, mesh) => sum + mesh.fillVertices.length / 2, 0);
+    const ordered = meshes.filter((mesh) => mesh.fillVerticesLocal.length > 0).sort((a, b) => a.pieceId - b.pieceId);
+    const capacity = ordered.reduce((sum, mesh) => sum + mesh.fillVerticesLocal.length / 2, 0);
     const xs = new Float64Array(capacity);
     const ys = new Float64Array(capacity);
     const owners = new Int32Array(capacity);
@@ -54,7 +54,7 @@ export function weldSeams(pieces: readonly Piece[], meshes: readonly PieceMesh[]
         const piece = piecesById.get(mesh.pieceId);
         if (!piece) continue;
         const { x: ox, y: oy } = piece.imageOffset;
-        const v = mesh.fillVertices;
+        const v = mesh.fillVerticesLocal;
         const positions = new Float32Array(v.length);
         for (let i = 0; i < v.length; i += 2) {
             const x = v[i] - ox;

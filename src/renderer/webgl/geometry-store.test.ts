@@ -68,10 +68,10 @@ describe('GeometryStore', () => {
         store.addFill(meshes[1]);
 
         const mesh = meshes[1];
-        expect(vertexCount(store)).toBe(mesh.fillVertices.length / 2);
+        expect(vertexCount(store)).toBe(mesh.fillVerticesLocal.length / 2);
         for (let i = 0; i < vertexCount(store); i++) {
-            const x = mesh.fillVertices[2 * i];
-            const y = mesh.fillVertices[2 * i + 1];
+            const x = mesh.fillVerticesLocal[2 * i];
+            const y = mesh.fillVerticesLocal[2 * i + 1];
             expect(vertex(store, i)).toEqual({
                 position: [x + 100, y],
                 normal: [0, 0],
@@ -86,7 +86,7 @@ describe('GeometryStore', () => {
     test('fill vertices take the given image-frame positions when provided', () => {
         const { pieces, meshes } = twoPieces();
         const store = new GeometryStore(pieces, (id) => id);
-        const positions = Float32Array.from(meshes[1].fillVertices, (_, i) => 1000 + i);
+        const positions = Float32Array.from(meshes[1].fillVerticesLocal, (_, i) => 1000 + i);
         store.addFill(meshes[1], positions);
 
         for (let i = 0; i < vertexCount(store); i++) {
@@ -122,7 +122,7 @@ describe('GeometryStore', () => {
         store.addFill(meshes[0]);
         store.addFill(meshes[1]);
 
-        const base = meshes[0].fillVertices.length / 2;
+        const base = meshes[0].fillVerticesLocal.length / 2;
         expect(Array.from(store.fillIndices(0)!)).toEqual(Array.from(meshes[0].fillIndices));
         expect(Array.from(store.fillIndices(1)!)).toEqual(Array.from(meshes[1].fillIndices, (i) => i + base));
     });
