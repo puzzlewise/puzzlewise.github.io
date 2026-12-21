@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { CLIP_MAX_POINTS, CLIP_SEGMENT_EPSILON, CLIP_TEXTURE_WIDTH } from './corner-clip.js';
 import { CLIP_DEPTH_EXTENTS, CLIP_LIMIT_EXTENTS } from './inner-tails.js';
+import { GeometryStore } from './geometry-store.js';
 import * as shaders from './shaders.js';
 
 describe('shaders', () => {
@@ -38,6 +39,18 @@ describe('shaders', () => {
     test('the main vertex shader maps world to screen as world * scale + offset, the convention hit-testing and the debug overlay invert and apply', () => {
         const { scale, offset, viewportSize } = shaders.MAIN_UNIFORMS;
         expect(shaders.MAIN_VS).toContain(`(world * ${scale} + ${offset}) / ${viewportSize}`);
+    });
+
+    test('the vertex shader reads the halo atlas layer from the normal component writeHalo stores it in', () => {
+        const store = new GeometryStore([], () => undefined, 1);
+        store.writeHalo(0, { refSlot: 7, x0: 1, y0: 2, x1: 3, y1: 4, u0: 0.5, v0: 0.25, u1: 0.75, v1: 0.125, layer: 2 });
+        const vertex = store.vertices().subarray(0, shaders.MAIN_VERTEX_FLOATS);
+        const { normal, imagePosition } = shaders.MAIN_ATTRIBUTES;
+        const layerAt = [0, 1].find((k) => vertex[normal.offsetFloats + k] === 2)!;
+        expect(vertex[normal.offsetFloats + 1 - layerAt]).toBe(0);
+        expect(shaders.MAIN_VS).toContain(`v_layer = ${normal.name}.${'xy'[layerAt]};`);
+        expect(shaders.MAIN_VS).toContain(`v_imagePosition = ${imagePosition.name} + offset;`);
+        expect(shaders.MAIN_FS).toContain(`texture(${shaders.MAIN_UNIFORMS.halo}, vec3(v_imagePosition, v_layer))`);
     });
 
     test('the vertex and fragment shaders take the stroke extent from one function', () => {
