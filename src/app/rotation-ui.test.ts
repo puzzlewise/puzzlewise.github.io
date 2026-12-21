@@ -467,6 +467,26 @@ describe('createRotationUi', () => {
             expect(save).toHaveBeenCalledWith(state);
         });
 
+        it.each([
+            ['distance', { x: 175, y: 50 }, 0],
+            ['rotation', { x: 150, y: 50 }, 15],
+        ])('merges on the player\'s active %s tolerance, not processDrop\'s default', (_, center, rotation) => {
+            const { piece0, piece1 } = makeMatedPiecePair();
+            state = makeGameState({
+                pieces: [piece0, piece1],
+                groups: [
+                    makeCenteredGroup(10, 0, { x: 50, y: 50 }),
+                    makeCenteredGroup(11, 1, center, rotation),
+                ],
+                rotationMode: 'free',
+            });
+            make();
+
+            handleOptions().onCommit(11);
+
+            expect(applyMerge).toHaveBeenCalledTimes(1);
+        });
+
         it('saves without a merge when the drop lands nowhere', () => {
             make();
 
