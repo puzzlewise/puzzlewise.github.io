@@ -318,6 +318,25 @@ describe('createRotationUi', () => {
             expect(snapStart).toHaveBeenCalledWith(11, 1);
         });
 
+        it('slides toward the mate on the player\'s active tolerances, not the default merge distance and rotation', () => {
+            const { piece0, piece1 } = makeMatedPiecePair();
+            state = makeGameState({
+                pieces: [piece0, piece1],
+                groups: [
+                    makeCenteredGroup(10, 0, { x: 50, y: 50 }),
+                    makeCenteredGroup(11, 1, { x: 175, y: 50 }, 15),
+                ],
+                rotationMode: 'free',
+            });
+            make();
+
+            handleOptions().onRotateStart(11);
+            handleOptions().onRotate(11, -5);
+
+            const center = getWorldPosition({ x: 50, y: 50 }, 1, getGroup(state!, 11));
+            expect(center.x).toBeLessThan(170);
+        });
+
         it('declines a rotate start with no game, without opening a gesture', () => {
             make();
             state = undefined;
