@@ -221,6 +221,22 @@ describe('tracedTabGeneratorStub delegation', () => {
         expect(yielded).toEqual(fakeVariants);
     });
 
+    it('offers a loaded generator without generateVariants as a single candidate, or none when it returns null, so the retry ladder still sees a variant-capable generator', async () => {
+        let produced: unknown = 'only-candidate';
+        vi.doMock('./traced-tab-generator.js', () => ({
+            tracedTabGenerator: { id: 'traced', generate: () => produced },
+        }));
+        const mod = await import('./traced-tab-loader.js');
+        await mod.preloadTracedTabGenerator();
+        const variantsOf = () => [...mod.tracedTabGeneratorStub.generateVariants!(
+            null as never, () => 0.5, {},
+        )];
+
+        expect(variantsOf()).toEqual(['only-candidate']);
+        produced = null;
+        expect(variantsOf()).toEqual([]);
+    });
+
     it('throws from generateVariants before preload', async () => {
         vi.doMock('./traced-tab-generator.js', () => ({
             tracedTabGenerator: {
