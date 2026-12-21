@@ -15,6 +15,7 @@ describe('resolveRipplesConfig', () => {
         [{ spacing: 8 }, { spacing: 9 }],
         [{ spacing: 9.9 }, { spacing: 9 }],
         [{ spacing: 2 }, { spacing: 3 }],
+        [{ spacing: 1 }, { spacing: 3 }],
         [{ spacing: 99 }, { spacing: 15 }],
         [{ proportion: 0 }, { proportion: 1 }],
         [{ proportion: 50 }, { proportion: 3 }],
