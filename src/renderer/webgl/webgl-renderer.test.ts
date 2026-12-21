@@ -11,7 +11,7 @@ import { combOutline, makeGameState, makeOutlinePiece, makeRectPiece } from '../
 import { CONTEXT_RESTORE_TIMEOUT_MS } from './context-loss.js';
 import { ShaderBuildError } from './gl-context.js';
 import { ATLAS_LAYER_SIZE, ATLAS_LEVELS, AtlasTooLargeError, ShelfPacker } from './halo-atlas-plan.js';
-import { CLIP_TEXTURE_UNIT, KIND_DEBUG_STROKE, KIND_HALO, KIND_MATELESS, MAIN_ATTRIBUTES, MAIN_VERTEX_FLOATS, SILHOUETTE_FS, TRANSFORM_TEXTURE_UNIT } from './shaders.js';
+import { CLIP_TEXTURE_UNIT, KIND_DEBUG_STROKE, KIND_FILL, KIND_HALO, KIND_MATELESS, MAIN_ATTRIBUTES, MAIN_VERTEX_FLOATS, SILHOUETTE_FS, TRANSFORM_TEXTURE_UNIT } from './shaders.js';
 import { SETTLE_GRACE_MS, VIEWPORT_TRANSITION_MS } from '../types.js';
 import { WebGlRenderer, type WebGlRendererOptions } from './webgl-renderer.js';
 import { insideEvenOdd, outlineGroups, type PieceMesh } from './piece-mesh.js';
@@ -314,6 +314,30 @@ describe('WebGlRenderer', () => {
 
             expect(clipTextures(fake.calls)).toHaveLength(2);
         });
+    });
+
+    test('fill vertices on both sides of a seam are uploaded as bit-identical image positions, even where the stored mate geometry differs by a path quantum', () => {
+        const left = makeOutlinePiece(0, [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 100 }, { x: 0, y: 100 }]);
+        const right = {
+            ...makeOutlinePiece(1, [{ x: 0.01, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 100 }, { x: 0.01, y: 100 }]),
+            imageOffset: { x: -100, y: 0 },
+        };
+        const { host, fake, renderer } = setup();
+        renderer.renderState(makeGameState({ pieces: [left, right], groups: [group(0, 0), group(1, 200)], imageUrl: null }));
+        host.runFrame();
+
+        const uploads = fake.calls
+            .filter((call) => call.name === 'bufferData' && call.args[1] instanceof Float32Array)
+            .map((call) => call.args[1] as Float32Array)
+            .filter((data) => data.length % MAIN_VERTEX_FLOATS === 0);
+        const vertices = uploads.reduce((largest, data) => (data.length > largest.length ? data : largest));
+        const { imagePosition, kind } = MAIN_ATTRIBUTES;
+        const seam: number[][] = [];
+        for (let o = 0; o < vertices.length; o += MAIN_VERTEX_FLOATS) {
+            const x = vertices[o + imagePosition.offsetFloats];
+            if (vertices[o + kind.offsetFloats] === KIND_FILL && Math.abs(x - 100) < 0.1) seam.push([x, vertices[o + imagePosition.offsetFloats + 1]]);
+        }
+        expect(seam.map(([x]) => x)).toEqual([100, 100, 100, 100]);
     });
 
     test('a shader failure on restore is reported once, and no give-up follows', () => {
