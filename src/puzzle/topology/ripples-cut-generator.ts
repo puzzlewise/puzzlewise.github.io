@@ -5,7 +5,7 @@ import type { BaseCutGenerator } from './plugin-types.js';
 import { planRipples, type RipplesPlan } from './ripples-bands.js';
 import { resolveRipplesConfig } from './ripples-config.js';
 import { arcCurve, pointOnRing, TAU } from './ripples-geometry.js';
-import { chooseLayout, HAZARD_ALLOWED_PX, layoutHazard } from './ripples-layout.js';
+import { chooseLayout, HAZARD_ALLOWED_PX, layoutHazardPx } from './ripples-layout.js';
 
 export const MAX_TARGET_PIECES = 400;
 
@@ -36,7 +36,7 @@ export function generateRipples(frame: Size, random: () => number, config: unkno
         const local = createSeededRandom(subSeed);
         const { centers } = chooseLayout({ frame, w, count, spacing }, local);
         const plan = planRipples(centers, frame, { w, s: proportion * w, seam }, local, MAX_RINGS_PER_CENTER);
-        const safe = layoutHazard(centers, w, frame) <= HAZARD_ALLOWED_PX;
+        const safe = layoutHazardPx(centers, w, frame) <= HAZARD_ALLOWED_PX;
         const miss = Math.abs(plan.pieceCount - target);
         if (!best || (safe && !best.safe) || (safe === best.safe && miss < best.miss)) {
             best = { plan, centers, w, safe, miss };
