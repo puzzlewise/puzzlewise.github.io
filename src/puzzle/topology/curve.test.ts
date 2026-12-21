@@ -122,6 +122,29 @@ describe('pointAt', () => {
     });
 });
 
+describe('curve parameter t', () => {
+    it('is spread uniformly across segments, so the join of a 1:4 two-segment curve sits at t = 0.5, because t is not arc length', () => {
+        const curve = twoSegmentLine(0, 100, 500);
+        expectClose(curve.pointAt(0.5).x, 100);
+        expectClose(curve.pointAt(0.25).x, 50);
+        expectClose(curve.pointAt(0.75).x, 300);
+    });
+
+    it('is converted from arc length by arcLengthToT, which differs from t on unequal segments', () => {
+        const curve = twoSegmentLine(0, 100, 500);
+        expectClose(curve.arcLengthToT(0.5), 0.6875, 1e-3);
+        expectClose(curve.pointAt(curve.arcLengthToT(0.5)).x, 250, 0.1);
+    });
+
+    it('is reported by intersect as segment index plus local t over the segment count, because t is not arc length', () => {
+        const curve = twoSegmentLine(0, 100, 500);
+        const crossing = Curve.line({ x: 300, y: -10 }, { x: 300, y: 10 });
+        const [hit] = curve.intersect(crossing);
+        expectClose(hit.tSelf, 0.75);
+        expectClose(curve.pointAt(hit.tSelf).x, 300);
+    });
+});
+
 describe('tangentAt', () => {
     it('returns horizontal tangent for horizontal line', () => {
         const c = Curve.line({ x: 0, y: 0 }, { x: 10, y: 0 });
