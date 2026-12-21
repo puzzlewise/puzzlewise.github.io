@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import type { GameState, PieceGroup, Point } from '../model/types.js';
 import { makeCenteredGroup, makeGameState, makeMatedPiecePair, makePiece, makeTwoMatedEndsRow, makeWideRowScenario } from '../test-helpers/fixtures.js';
 import { buildProximityContext, type ProximityContext } from './snap-proximity-context.js';
-import { computeSnapProximityPosition } from './snap-proximity-position.js';
+import { computeSnapProximityTranslation } from './snap-proximity-position.js';
 import { getGroup, moveGroup, rotatePoint } from '../model/helpers.js';
 
 const D = 40;
@@ -31,25 +31,25 @@ function makeSetup(center: Point, rotation: number): { state: GameState; ctx: Pr
     return { state, ctx };
 }
 
-describe('computeSnapProximityPosition', () => {
+describe('computeSnapProximityTranslation', () => {
     it('returns null when the group is beyond the snap distance', () => {
         const { state, ctx } = makeSetup({ x: 150 + D + 5, y: 50 }, 5);
-        expect(computeSnapProximityPosition(state, ctx)).toBeNull();
+        expect(computeSnapProximityTranslation(state, ctx)).toBeNull();
     });
 
     it('returns null when the context targets an unknown group', () => {
         const { state, ctx } = makeSetup({ x: 170, y: 50 }, 5);
-        expect(computeSnapProximityPosition(state, { ...ctx, groupId: 999 })).toBeNull();
+        expect(computeSnapProximityTranslation(state, { ...ctx, groupId: 999 })).toBeNull();
     });
 
     it('returns null near the distance boundary at the rotation edge (no jump on entry)', () => {
         const { state, ctx } = makeSetup({ x: 150 + D - 1, y: 50 }, T);
-        expect(computeSnapProximityPosition(state, ctx)).toBeNull();
+        expect(computeSnapProximityTranslation(state, ctx)).toBeNull();
     });
 
     it('translates diagonally when the misalignment is not axis-aligned', () => {
         const { state, ctx } = makeSetup({ x: 150 + 12, y: 50 + 16 }, 5);
-        const delta = computeSnapProximityPosition(state, ctx);
+        const delta = computeSnapProximityTranslation(state, ctx);
         expect(delta).not.toBeNull();
         expect(delta!.x).toBeCloseTo(-6);
         expect(delta!.y).toBeCloseTo(-8);
@@ -57,17 +57,17 @@ describe('computeSnapProximityPosition', () => {
 
     it('returns null when the rotation is beyond the rotation tolerance', () => {
         const { state, ctx } = makeSetup({ x: 170, y: 50 }, T + 5);
-        expect(computeSnapProximityPosition(state, ctx)).toBeNull();
+        expect(computeSnapProximityTranslation(state, ctx)).toBeNull();
     });
 
     it('returns null at the rotation-tolerance edge (no jump on entry)', () => {
         const { state, ctx } = makeSetup({ x: 170, y: 50 }, T);
-        expect(computeSnapProximityPosition(state, ctx)).toBeNull();
+        expect(computeSnapProximityTranslation(state, ctx)).toBeNull();
     });
 
     it('translates toward the placement as rotation improves, tracking the cap', () => {
         const { state, ctx } = makeSetup({ x: 170, y: 50 }, 5);
-        const delta = computeSnapProximityPosition(state, ctx);
+        const delta = computeSnapProximityTranslation(state, ctx);
         expect(delta).not.toBeNull();
         expect(delta!.x).toBeCloseTo(-10);
         expect(delta!.y).toBeCloseTo(0);
@@ -75,7 +75,7 @@ describe('computeSnapProximityPosition', () => {
 
     it('applies the full snapDelta at exactly-correct rotation (θ = 0)', () => {
         const { state, ctx } = makeSetup({ x: 170, y: 50 }, 0);
-        const delta = computeSnapProximityPosition(state, ctx);
+        const delta = computeSnapProximityTranslation(state, ctx);
         expect(delta).not.toBeNull();
         expect(delta!.x).toBeCloseTo(-20);
         expect(delta!.y).toBeCloseTo(0);
@@ -83,21 +83,21 @@ describe('computeSnapProximityPosition', () => {
 
     it('is idempotent at rest: re-evaluating after applying the delta returns null', () => {
         const { state, ctx } = makeSetup({ x: 170, y: 50 }, 5);
-        const delta = computeSnapProximityPosition(state, ctx)!;
+        const delta = computeSnapProximityTranslation(state, ctx)!;
         moveGroup(getGroup(state, 11), delta);
-        expect(computeSnapProximityPosition(state, ctx)).toBeNull();
+        expect(computeSnapProximityTranslation(state, ctx)).toBeNull();
     });
 
     it('never moves back as the rotation worsens again (one-way ratchet)', () => {
         const { state, ctx } = makeSetup({ x: 170, y: 50 }, 5);
         const group = getGroup(state, 11);
         const initialX = 170 - rotatePoint({ x: 50, y: 50 }, 5).x;
-        moveGroup(group, computeSnapProximityPosition(state, ctx)!);
+        moveGroup(group, computeSnapProximityTranslation(state, ctx)!);
         const heldX = group.position.x;
         expect(heldX).toBeCloseTo(initialX - 10);
 
         group.rotation = 10;
-        expect(computeSnapProximityPosition(state, ctx)).toBeNull();
+        expect(computeSnapProximityTranslation(state, ctx)).toBeNull();
         expect(group.position.x).toBeCloseTo(heldX);
     });
 
@@ -105,7 +105,7 @@ describe('computeSnapProximityPosition', () => {
         'the closest qualifying mate wins (%s mate closest)',
         (closest) => {
             const { state, ctx } = makeRowState(closest);
-            const delta = computeSnapProximityPosition(state, ctx);
+            const delta = computeSnapProximityTranslation(state, ctx);
             expect(delta).not.toBeNull();
             expect(delta!.x).toBeCloseTo(closest === 'left' ? -8 : 8);
             expect(delta!.y).toBeCloseTo(0);
@@ -148,12 +148,12 @@ describe('multi-piece groups (piece-anchored measurement)', () => {
         );
         expect(ctx).not.toBeNull();
 
-        const delta = computeSnapProximityPosition(state, ctx!);
+        const delta = computeSnapProximityTranslation(state, ctx!);
         expect(delta!.x).toBeCloseTo(-6.4);
         expect(delta!.y).toBeCloseTo(0);
 
         moveGroup(getGroup(state, 11), delta!);
-        expect(computeSnapProximityPosition(state, ctx!)).toBeNull();
+        expect(computeSnapProximityTranslation(state, ctx!)).toBeNull();
     });
 });
 
@@ -169,26 +169,26 @@ describe('sticky winner latch', () => {
 
     it('slides toward the latched mate, not a closer one that appears mid-gesture', () => {
         const { state, ctx } = makeCtx();
-        expect(computeSnapProximityPosition(state, ctx)).toBeNull();
+        expect(computeSnapProximityTranslation(state, ctx)).toBeNull();
 
         const group = getGroup(state, 11);
         group.position = { ...group.position, x: group.position.x + 7.5 };
 
-        const delta = computeSnapProximityPosition(state, ctx)!;
+        const delta = computeSnapProximityTranslation(state, ctx)!;
         expect(delta.x).toBeCloseTo(-0.3);
         expect(delta.y).toBeCloseTo(0);
     });
 
     it('re-latches only when the latched mate stops qualifying', () => {
         const { state, ctx } = makeCtx();
-        expect(computeSnapProximityPosition(state, ctx)).toBeNull();
+        expect(computeSnapProximityTranslation(state, ctx)).toBeNull();
 
         const group = getGroup(state, 11);
         group.position = { ...group.position, x: group.position.x + 12 };
-        expect(computeSnapProximityPosition(state, ctx)).toBeNull();
+        expect(computeSnapProximityTranslation(state, ctx)).toBeNull();
 
         group.position = { ...group.position, x: group.position.x - 16 };
-        const delta = computeSnapProximityPosition(state, ctx)!;
+        const delta = computeSnapProximityTranslation(state, ctx)!;
         expect(delta.x).toBeCloseTo(0.4);
         expect(delta.y).toBeCloseTo(0);
     });
