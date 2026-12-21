@@ -436,16 +436,38 @@ describe('generateTopologyPuzzle deep-resolution gating', () => {
         expect((sink.config as { deepResolve?: unknown }).deepResolve).toBe(true);
     });
 
-    it('does not set deepResolve for a non-triangular base cut', () => {
-        const sink: { config?: unknown } = {};
-        registerTabGenerator(recordingTabGenerator('test-record-sine', sink));
-        generateTopologyPuzzle(6, 6, { width: 600, height: 600 }, seededRandom(42), {
-            baseCutGeneratorId: 'sine',
-            baseCutConfig: { ha: 0.15, hf: 1.5, va: 0.15, vf: 1.5 },
-            tabGeneratorId: 'test-record-sine',
-        });
-        expect((sink.config as { deepResolve?: unknown } | undefined)?.deepResolve).not.toBe(true);
-    });
+    const VENN_CONFIG = {
+        leftCenter: { x: 220, y: 300 }, leftRadius: 150,
+        rightCenter: { x: 380, y: 300 }, rightRadius: 150,
+    };
+
+    it.each([
+        ['sine', undefined],
+        ['venn', VENN_CONFIG],
+        ['ripples', undefined],
+    ])(
+        'does not set deepResolve for the %s base cut because only triangular opts into the deep ladder',
+        (baseCutId, baseCutConfig) => {
+            const seen: unknown[] = [];
+            registerTabGenerator({
+                id: 'test-record-' + baseCutId,
+                generate: () => null,
+                generateVariants: (_edge, _random, config) => {
+                    seen.push(config);
+                    return [];
+                },
+            });
+            generateTopologyPuzzle(6, 6, { width: 600, height: 600 }, seededRandom(42), {
+                baseCutGeneratorId: baseCutId,
+                baseCutConfig,
+                tabGeneratorId: 'test-record-' + baseCutId,
+            });
+            expect(seen.length).toBeGreaterThan(0);
+            for (const config of seen) {
+                expect((config as { deepResolve?: unknown } | undefined)?.deepResolve).not.toBe(true);
+            }
+        },
+    );
 });
 
 describe('generateTopologyPuzzle piece-count invariant', () => {
