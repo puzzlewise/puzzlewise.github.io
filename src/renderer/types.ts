@@ -28,7 +28,7 @@ export interface Renderer {
 
     setAppearance(appearance: RendererAppearance): void;
 
-    pieceIdAtPoint(point: Point): number | null;
+    pieceIdAtPoint(clientPoint: Point): number | null;
 
     photoSettled(): Promise<'loaded' | 'failed'>;
 

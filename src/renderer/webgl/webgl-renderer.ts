@@ -276,9 +276,9 @@ export class WebGlRenderer implements Renderer {
         this.markDirty(dirt);
     }
 
-    pieceIdAtPoint(point: Point): number | null {
+    pieceIdAtPoint(clientPoint: Point): number | null {
         if (!this.game || !this.canvas) return null;
-        const local = clientToCanvas(point, this.canvas.getBoundingClientRect(), this.cssSize);
+        const local = clientToCanvas(clientPoint, this.canvas.getBoundingClientRect(), this.cssSize);
         return hitTest(this.game.scene, local, this.viewport);
     }
 
