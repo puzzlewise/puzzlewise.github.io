@@ -401,6 +401,30 @@ describe('facesToPieceDefinitions: piece with hole', () => {
     });
 });
 
+describe('facesToPieceDefinitions: loops in the flat edge list', () => {
+    function framePieceWithHole(): PieceDefinition {
+        const W = 600, H = 400;
+        const pieces = buildPipeline([
+            Curve.line({ x: 0, y: 0 }, { x: W, y: 0 }),
+            Curve.line({ x: W, y: 0 }, { x: W, y: H }),
+            Curve.line({ x: W, y: H }, { x: 0, y: H }),
+            Curve.line({ x: 0, y: H }, { x: 0, y: 0 }),
+            Curve.circle({ x: 300, y: 200 }, 50),
+        ]);
+        return pieces.find(p => p.edges.length > 4)!;
+    }
+
+    it('expresses the hole loop in the same piece-local frame as the outer loop', () => {
+        const piece = framePieceWithHole();
+        const hole = piece.edges.slice(4);
+        const xs = hole.flatMap(e => [e.start.x, e.end.x]);
+        const ys = hole.flatMap(e => [e.start.y, e.end.y]);
+
+        expect((Math.min(...xs) + Math.max(...xs)) / 2).toBeCloseTo(300, 6);
+        expect((Math.min(...ys) + Math.max(...ys)) / 2).toBeCloseTo(200, 6);
+    });
+});
+
 describe('facesToPieceDefinitions: edge paths end at the end vertex', () => {
     beforeAll(() => {
         registerTabGenerator(tracedTabGenerator);
