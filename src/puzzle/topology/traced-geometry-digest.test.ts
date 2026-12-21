@@ -7,15 +7,7 @@ import { CURRENT_TRACE_SET_VERSION, normalizeTraceSetVersion } from '../composab
 import { getTracedTemplates } from '../composable/traces/index.js';
 import type { TracedTemplate } from '../composable/traces/index.js';
 import { setTracedTabChoiceRecorder } from '../composable/traced-tab-recorder.js';
-
-function digest(s: string): string {
-    let h = 0x811c9dc5;
-    for (let i = 0; i < s.length; i++) {
-        h ^= s.charCodeAt(i);
-        h = Math.imul(h, 0x01000193);
-    }
-    return (h >>> 0).toString(16).padStart(8, '0');
-}
+import { digest } from '../../test-helpers/digest.js';
 
 interface Case {
     label: string;
