@@ -42,6 +42,11 @@ describe('traced template library', () => {
                 expect(template.landmarks.neck.center_x).toBeLessThanOrEqual(1);
             });
 
+            it('protrudes toward +Y because the apex must lie above the y=0 baseline', () => {
+                const ys = template.path.map(p => p.y);
+                expect(Math.max(...ys)).toBeGreaterThan(Math.abs(Math.min(...ys)));
+            });
+
             it('has neck below head', () => {
                 expect(template.landmarks.neck.y).toBeLessThan(template.landmarks.head.y);
             });
