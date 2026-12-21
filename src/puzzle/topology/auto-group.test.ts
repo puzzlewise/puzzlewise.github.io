@@ -46,6 +46,46 @@ describe('autoGroupSmallPieces', () => {
         const groups = autoGroupSmallPieces(ctx, 50);
         expect(groups).toHaveLength(2);
     });
+
+    it('processes pieces in ascending area order so a tiny piece joins before a bigger small piece picks', () => {
+        const ctx = makeCtx(
+            [{ id: 0, area: 20 }, { id: 1, area: 10 }, { id: 2, area: 100 }],
+            [[0, 1], [0, 2]],
+        );
+        const groups = autoGroupSmallPieces(ctx, 25);
+        expect(groups.map(g => g.pieceIds).sort((x, y) => x[0] - y[0])).toEqual([[0, 1], [2]]);
+    });
+
+    it('processes equal-area pieces in ascending id order whatever order they arrive in, so a regenerated share link or save groups its small pieces the same way', () => {
+        const ctx = makeCtx(
+            [{ id: 3, area: 100 }, { id: 2, area: 10 }, { id: 1, area: 10 }, { id: 0, area: 100 }],
+            [[0, 1], [1, 2], [2, 3]],
+        );
+        const groups = autoGroupSmallPieces(ctx, 50);
+        expect(groups.map(g => g.pieceIds).sort((x, y) => x[0] - y[0])).toEqual([[0, 1, 2], [3]]);
+    });
+
+    it('names each group by its lowest piece id because the lowest root wins every union', () => {
+        const ctx = makeCtx(
+            [{ id: 0, area: 100 }, { id: 1, area: 5 }, { id: 2, area: 200 }],
+            [[0, 1], [1, 2]],
+        );
+        const groups = autoGroupSmallPieces(ctx, 50);
+        expect(groups.map(g => g.id).sort((x, y) => x - y)).toEqual([0, 1]);
+        expect(groups.find(g => g.pieceIds.includes(2))!.id).toBe(1);
+    });
+
+    it('lists each group\'s piece ids ascending whatever order the pieces arrive in', () => {
+        const ctx = makeCtx(
+            [{ id: 3, area: 100 }, { id: 2, area: 5 }, { id: 1, area: 5 }, { id: 0, area: 100 }],
+            [[0, 1], [1, 2], [2, 3]],
+        );
+        const groups = autoGroupSmallPieces(ctx, 50);
+        for (const g of groups) {
+            expect(g.pieceIds).toEqual([...g.pieceIds].sort((x, y) => x - y));
+        }
+        expect(groups.some(g => g.pieceIds.length > 1)).toBe(true);
+    });
 });
 
 function makeCtx(
