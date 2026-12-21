@@ -35,6 +35,11 @@ describe('shaders', () => {
         expect(literal(/float limit = extent \* header\.z \+ ([^ ]+) \* extent;/)).toBe(CLIP_LIMIT_EXTENTS);
     });
 
+    test('the main vertex shader maps world to screen as world * scale + offset, the convention hit-testing and the debug overlay invert and apply', () => {
+        const { scale, offset, viewportSize } = shaders.MAIN_UNIFORMS;
+        expect(shaders.MAIN_VS).toContain(`(world * ${scale} + ${offset}) / ${viewportSize}`);
+    });
+
     test('the vertex and fragment shaders take the stroke extent from one function', () => {
         const definition = (source: string) => source.match(/float strokeExtent\(\) \{[^}]*\}/)?.[0];
         expect(definition(shaders.MAIN_VS)).toBeDefined();
