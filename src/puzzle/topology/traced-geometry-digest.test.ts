@@ -3,6 +3,10 @@ import { generateComposablePuzzle } from '../composable-generator.js';
 import type { ComposableConfig } from '../composable-generator.js';
 import { preloadTracedTabGenerator } from './traced-tab-loader.js';
 import { buildShape } from '../../test-helpers/build-shape.js';
+import { CURRENT_TRACE_SET_VERSION, normalizeTraceSetVersion } from '../composable/traces/trace-set-version.js';
+import { getTracedTemplates } from '../composable/traces/index.js';
+import type { TracedTemplate } from '../composable/traces/index.js';
+import { setTracedTabChoiceRecorder } from '../composable/traced-tab-recorder.js';
 
 function digest(s: string): string {
     let h = 0x811c9dc5;
@@ -66,6 +70,33 @@ describe('traced-tab geometry byte-identity (#574)', () => {
     beforeAll(async () => {
         await preloadTracedTabGenerator();
     });
+
+    it('has a case for every shipped trace-set version so an edited trace in any released set fails a digest', () => {
+        const covered = new Set(cases.map(c => c.config.tabConfig?.traceSetVersion));
+        for (let version = 1; version <= CURRENT_TRACE_SET_VERSION; version++) {
+            expect(covered.has(version), `trace set v${version}`).toBe(true);
+        }
+    });
+
+    it('draws every template of every shipped trace set so an edited trace fails a digest', () => {
+        const drawn = new Set<TracedTemplate>();
+        try {
+            for (const c of cases) {
+                const templates = getTracedTemplates(normalizeTraceSetVersion(c.config.tabConfig?.traceSetVersion) ?? 1);
+                setTracedTabChoiceRecorder((choice) => drawn.add(templates[choice.templateIdx]!));
+                generateComposablePuzzle(
+                    c.cols, c.rows, { width: c.width, height: c.height },
+                    c.seed, c.config,
+                );
+            }
+        } finally {
+            setTracedTabChoiceRecorder(null);
+        }
+        for (let version = 1; version <= CURRENT_TRACE_SET_VERSION; version++) {
+            const undrawn = getTracedTemplates(version).filter(t => !drawn.has(t)).map(t => t.id);
+            expect(undrawn, `trace set v${version}`).toEqual([]);
+        }
+    }, 120000);
 
     it.each(cases)('$label produces identical geometry', (c) => {
         const { pieces } = generateComposablePuzzle(
