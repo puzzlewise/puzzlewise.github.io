@@ -1113,6 +1113,20 @@ describe('free-mode rotation encoding', () => {
         expect(payload.pr?.mr).toEqual([0]);
     });
 
+    it('keeps a solo-piece sr rotation of 359.6 within 0..359 because the decoder reads sr as degrees in [0, 360)', () => {
+        const state = buildState({
+            rotationMode: 'free',
+            groups: [
+                { id: 0, pieces: new Map([[0, { x: 0, y: 0 }], [1, { x: 100, y: 0 }]]),
+                  position: { x: 0, y: 0 }, rotation: 0 },
+                { id: 2, pieces: new Map([[2, { x: 0, y: 0 }]]),
+                  position: { x: 0, y: 0 }, rotation: 359.6 },
+            ],
+        });
+        const payload = gameStateToPayload(state, { includeProgress: true });
+        expect(payload.pr?.sr).toEqual([2, 0]);
+    });
+
     it('encodes free-mode solo-piece rotations as integer 0..359 in sr, omitting zeros', () => {
         const state = buildState({
             rotationMode: 'free',
