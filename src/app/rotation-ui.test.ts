@@ -387,6 +387,22 @@ describe('createRotationUi', () => {
             expect(center.y).toBeCloseTo(50);
         });
 
+        it('keeps the pivot picked at drag start when another mate becomes closer mid-gesture because re-picking would move the pivot under the pointer', () => {
+            state = makeTwoMatedEndsRow(1).state;
+            make();
+
+            handleOptions().onRotateStart(11);
+            const group = getGroup(state!, 11);
+            group.position = { ...group.position, x: group.position.x + 12 };
+
+            const before = getWorldPosition({ x: 50, y: 50 }, 1, group);
+            handleOptions().onRotate(11, 30);
+            const after = getWorldPosition({ x: 50, y: 50 }, 1, group);
+
+            expect(after.x).toBeCloseTo(before.x);
+            expect(after.y).toBeCloseTo(before.y);
+        });
+
         it('never applies the latch to a group it was not computed for', () => {
             state = makeTwoMatedEndsRow(5).state;
             make();
