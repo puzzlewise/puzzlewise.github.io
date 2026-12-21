@@ -158,6 +158,15 @@ describe('alignLegacyMates', () => {
         expect(after[0].edges[0].path).toBe('L 10 0');
     });
 
+    it('keeps the unformatted bytes of a stored path that already ends at its vertex because only new games are reformatted', () => {
+        const stored = [
+            { id: 0, imageOffset: { x: 0, y: 0 }, edges: [edge(1, -1, -1, 'L 10.0 0.50', { x: 0, y: 0 }, { x: 10, y: 0.5 })] },
+        ];
+
+        expect(alignLegacyMates(stored)[0].edges[0].path).toBe('L 10.0 0.50');
+        expect(alignMatePaths(stored)[0].edges[0].path).toBe('L 10 0.50');
+    });
+
     for (const [name, change] of [
         ['a null end', { end: null }],
         ['a stored-NaN end', { end: { x: null, y: null } }],
