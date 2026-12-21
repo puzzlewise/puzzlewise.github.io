@@ -86,11 +86,14 @@ describe('saveSizePreference / loadSizePreference', () => {
         expect(loadSizePreference()).toBe(DEFAULT_SIZE_ID);
     });
 
-    it('migrates legacy integer indices to ids', () => {
-        localStorage.setItem(SIZE_PREFERENCE_KEY, '0');
-        expect(loadSizePreference()).toBe('24');
-        localStorage.setItem(SIZE_PREFERENCE_KEY, '2');
-        expect(loadSizePreference()).toBe('96');
+    it.each([
+        ['0', '24'],
+        ['1', '48'],
+        ['2', '96'],
+        ['3', '192'],
+    ])('migrates legacy integer %s to size id %s because preferences stored before ids used this order', (stored, id) => {
+        localStorage.setItem(SIZE_PREFERENCE_KEY, stored);
+        expect(loadSizePreference()).toBe(id);
     });
 
     it('returns default for unknown stored values', () => {
