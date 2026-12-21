@@ -9,7 +9,7 @@ import { SelectionManager } from './selection-manager.js';
 import { RotationFocus } from './rotation-focus.js';
 import type { Renderer } from '../renderer/types.js';
 import type { GameState, PieceGroup } from '../model/types.js';
-import { makeCenteredGroup, makeGameState, makeMatedPiecePair } from '../test-helpers/fixtures.js';
+import { makeCenteredGroup, makeGameState, makeMatedPiecePair, makeRectPiece } from '../test-helpers/fixtures.js';
 import { ROTATION_COMPLETE_AT_FRACTION as F } from '../game/snap-proximity-rotation.js';
 import { loadOffsetDragPreference } from '../ui/offset-drag.js';
 import { markPuzzleTable } from '../renderer/puzzle-table.js';
@@ -726,6 +726,55 @@ describe('snap proximity rotation', () => {
 
         expect(state.groupsById.get(8)!.rotation).toBeCloseTo(18);
     });
+
+    it.each(['pointerup', 'pointercancel'] as const)(
+        'drops the snap-proximity context when a single-group drag ends with %s, so a later multi-selection drag is never assisted by it',
+        (ending) => {
+            const container = createFakeContainer();
+            const { piece0, piece1 } = makeMatedPiecePair();
+            const state = makeGameState({
+                pieces: [piece0, piece1, makeRectPiece({ id: 2 })],
+                groups: [
+                    makeCenteredGroup(7, 0, { x: 50, y: 50 }),
+                    makeCenteredGroup(8, 1, { x: 150 + D, y: 50 }, 18),
+                    makeCenteredGroup(9, 2, { x: 500, y: 400 }),
+                ],
+                rotationMode: 'free',
+            });
+            const selectionManager = new SelectionManager();
+            const pendingFrames: FrameRequestCallback[] = [];
+            globalThis.requestAnimationFrame = vi.fn((cb: FrameRequestCallback) => pendingFrames.push(cb));
+
+            setupInteraction({
+                container: container as unknown as HTMLElement,
+                renderer: createFakeRenderer(() => 1),
+                viewportTransform: new ViewportTransform(),
+                getState: () => state,
+                onStateChanged: vi.fn(),
+                onDrop: vi.fn(),
+                onViewportChanged: vi.fn(),
+                selectionManager,
+                getSnapTolerances,
+            });
+
+            dragPieceOne(container, toXMidpoint);
+            expect(state.groupsById.get(8)!.rotation).toBeCloseTo(10);
+            container.fire(ending, fakePointerEvent({ pointerId: 1, clientX: toXMidpoint, clientY: 300 }));
+            pendingFrames.splice(0).forEach((frame) => frame(0));
+            const rotationAfterEnd = state.groupsById.get(8)!.rotation;
+
+            selectionManager.toolActive = true;
+            selectionManager.select(8);
+            selectionManager.select(9);
+            const tableTarget = container as unknown as EventTarget;
+            container.fire('pointerdown', fakePointerEvent({ target: tableTarget, pointerId: 1, clientX: 300, clientY: 300 }));
+            container.fire('pointermove', fakePointerEvent({ pointerId: 1, clientX: 320, clientY: 300 }));
+            pendingFrames.splice(0).forEach((frame) => frame(0));
+            container.fire('pointermove', fakePointerEvent({ pointerId: 1, clientX: 286, clientY: 300 }));
+
+            expect(state.groupsById.get(8)!.rotation).toBeCloseTo(rotationAfterEnd);
+        },
+    );
 
     it('does not rotate during a multi-selection drag', () => {
         const container = createFakeContainer();
