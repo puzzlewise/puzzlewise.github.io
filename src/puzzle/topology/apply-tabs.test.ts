@@ -18,6 +18,27 @@ describe('applyTabs', () => {
         expect(graph.faces).toHaveLength(facesBefore);
     });
 
+    it('leaves vertices, faces and half-edge links untouched when tabs are committed because only curves may change', () => {
+        const graph = buildDCEL({ curves: simpleGridCurves(2, 2) });
+        const links = (): unknown[] => [
+            ...graph.vertices.map(v => [v, v.position, v.outgoing]),
+            ...graph.faces.map(f => [f, f.outerEdge, f.isOuter, f.innerBoundaries]),
+            ...graph.halfEdges.map(he => [he, he.origin, he.twin, he.next, he.prev, he.face]),
+        ];
+        const before = links();
+        const curvesBefore = graph.halfEdges.map(he => he.curve);
+
+        applyTabs(graph, { id: 'bump', generate: edge => makePerpBump(edge, 1) }, makeSeededRandom(1));
+
+        const after = links();
+        expect(after).toHaveLength(before.length);
+        after.forEach((entry, i) => {
+            const was = before[i] as unknown[];
+            (entry as unknown[]).forEach((value, j) => expect(value).toBe(was[j]));
+        });
+        expect(graph.halfEdges.some((he, i) => he.curve !== curvesBefore[i])).toBe(true);
+    });
+
     it('skips border edges (no tab applied where one side is the outer face)', () => {
         const graph = buildDCEL({ curves: simpleGridCurves(2, 2) });
         let calls = 0;
