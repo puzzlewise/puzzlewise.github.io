@@ -53,6 +53,10 @@ describe('shaders', () => {
         expect(shaders.MAIN_FS).toContain(`texture(${shaders.MAIN_UNIFORMS.halo}, vec3(v_imagePosition, v_layer))`);
     });
 
+    test('the vertical blur pass tints its coverage with the premultiplied color it is blended under the halo with', () => {
+        expect(shaders.BLUR_Y_FS).toContain(`fragColor = ${shaders.PASS_UNIFORMS.color} * sum;`);
+    });
+
     test('the vertex and fragment shaders take the stroke extent from one function', () => {
         const definition = (source: string) => source.match(/float strokeExtent\(\) \{[^}]*\}/)?.[0];
         expect(definition(shaders.MAIN_VS)).toBeDefined();
