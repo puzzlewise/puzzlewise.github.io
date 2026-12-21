@@ -184,6 +184,14 @@ describe('ShelfPacker', () => {
         expect(packer.alloc(2048, 256)).not.toBeNull();
     });
 
+    test('rects freed out of order rejoin into one free span, so the layer returns whole', () => {
+        const packer = new ShelfPacker(1);
+        const rects = Array.from({ length: 4 }, () => packer.alloc(512, 256)!);
+        expect(rects.map((r) => r.y)).toEqual([0, 0, 0, 0]);
+        for (const index of [2, 0, 3, 1]) packer.free(rects[index]);
+        expect(packer.alloc(2048, 2048)).toMatchObject({ layer: 0, x: 0, y: 0 });
+    });
+
     test('rects and positions stay aligned to 8 texels', () => {
         const packer = new ShelfPacker(1);
         for (const [w, h] of [[13, 7], [100, 33], [9, 250]]) {
