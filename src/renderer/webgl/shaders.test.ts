@@ -64,4 +64,9 @@ describe('shaders', () => {
         expect(shaders.MAIN_VS).toContain('extent = strokeExtent();');
         expect(shaders.MAIN_FS).toContain('float extent = strokeExtent();');
     });
+
+    test('the fragment shader passes each clip tag to outsideCorner as the texel offset GeometryStore stores, and cuts at the extent it draws while the records reach as far as the largest one', () => {
+        expect(shaders.MAIN_FS).toContain('outsideCorner(int(v_clip.x + 0.5), v_imagePosition, extent)');
+        expect(shaders.MAIN_FS).toContain('outsideCorner(int(v_clip.y + 0.5), v_imagePosition, extent)');
+    });
 });
