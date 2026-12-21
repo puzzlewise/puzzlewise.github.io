@@ -1,7 +1,10 @@
 import { describe, it, expect, afterEach, beforeAll } from 'vitest';
 import { TabDebugSession } from './tab-debug.js';
 import { generateComposablePuzzle } from '../composable-generator.js';
-import { setTracedTabChoiceRecorder } from '../composable/traced-tab-recorder.js';
+import { recordTracedTabChoice, setTracedTabChoiceRecorder, type TracedTabChoice } from '../composable/traced-tab-recorder.js';
+import { buildDCEL, type HalfEdge, type TopologyGraph } from './dcel.js';
+import { Curve } from './curve.js';
+import { arcCurve, TAU } from './ripples-geometry.js';
 import { preloadTracedTabGenerator } from './traced-tab-loader.js';
 
 describe('TabDebugSession', () => {
@@ -111,3 +114,51 @@ describe('TabDebugSession', () => {
         }
     });
 });
+
+describe('TabDebugSession against a built graph', () => {
+    const choice: TracedTabChoice = { templateIdx: 3, templateId: '03-tab-x', flip: false, scalex: 0.1, scaley: 1, mid: 0.5, neckScale: 1 };
+
+    afterEach(() => {
+        setTracedTabChoiceRecorder(null);
+    });
+
+    function holedGraph(): TopologyGraph {
+        const [width, height] = [600, 400];
+        return buildDCEL({
+            curves: [
+                Curve.line({ x: 0, y: 0 }, { x: width, y: 0 }),
+                Curve.line({ x: width, y: 0 }, { x: width, y: height }),
+                Curve.line({ x: width, y: height }, { x: 0, y: height }),
+                Curve.line({ x: 0, y: height }, { x: 0, y: 0 }),
+                Curve.line({ x: 300, y: 0 }, { x: 300, y: height }),
+                Curve.line({ x: 300, y: 200 }, { x: width, y: 200 }),
+                arcCurve({ x: 150, y: 200 }, 80, 0, TAU),
+            ],
+        });
+    }
+
+    function candidateEdges(graph: TopologyGraph): HalfEdge[] {
+        return graph.halfEdges.filter(he => he.id < he.twin.id && he.face && !he.face.isOuter && he.twin.face && !he.twin.face.isOuter);
+    }
+
+    function entriesFor(report: ReturnType<TabDebugSession['finish']>, halfEdgeId: number) {
+        return Object.values(report).flat().filter(e => e.halfEdgeId === halfEdgeId);
+    }
+
+    it('credits each recorded choice to the next candidate and gives a candidate with none traced null, because an edge too short for a tab records no choice', () => {
+        const graph = holedGraph();
+        const [first, second, third] = candidateEdges(graph);
+        const later: TracedTabChoice = { ...choice, templateIdx: 4, templateId: '04-tab-y' };
+        const session = new TabDebugSession();
+        recordTracedTabChoice(choice);
+        session.onCandidate(first, true);
+        session.onCandidate(second, false);
+        recordTracedTabChoice(later);
+        session.onCandidate(third, true);
+        const report = session.finish(graph);
+        expect(entriesFor(report, first.id).map(e => e.traced)).toEqual([choice, choice]);
+        expect(entriesFor(report, second.id).map(e => e.traced)).toEqual([null, null]);
+        expect(entriesFor(report, third.id).map(e => e.traced)).toEqual([later, later]);
+    });
+});
+
