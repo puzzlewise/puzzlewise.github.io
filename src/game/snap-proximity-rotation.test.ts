@@ -1,8 +1,17 @@
 import { describe, it, expect } from 'vitest';
 import type { GameState, PieceGroup, Point } from '../model/types.js';
-import { makeCenteredGroup, makeGameState, makeMatedPiecePair, makePiece, makeTwoMatedEndsRow, makeWideRowScenario } from '../test-helpers/fixtures.js';
+import {
+    makeCenteredGroup,
+    makeGameState,
+    makeLegacyClassicMateScenarios,
+    makeMatedPiecePair,
+    makePiece,
+    makeTwoMatedEndsRow,
+    makeWideRowScenario,
+} from '../test-helpers/fixtures.js';
+import { measureEdgeAlignment } from './merge-detection.js';
 import { buildProximityContext, computeSnapProximityRotation, ROTATION_COMPLETE_AT_FRACTION as F, type ProximityContext } from './snap-proximity-rotation.js';
-import { getGroup, getPiece } from '../model/helpers.js';
+import { getBorderEdges, getGroup, getPiece } from '../model/helpers.js';
 import { rotateGroup } from './rotate-group.js';
 
 const D = 40;
@@ -295,5 +304,33 @@ describe('sticky winner latch', () => {
 
         group.position = { ...group.position, x: group.position.x - 12 };
         expect(computeSnapProximityRotation(state, ctx)!.pivotLocal.x).toBeCloseTo(450);
+    });
+});
+
+describe('computeSnapProximityRotation on legacy-Classic geometry', () => {
+    it('leaves every mate distance unchanged after the applied rotation because the pivot is the tab-inclusive piece center that measurement simulates', () => {
+        const scenarios = makeLegacyClassicMateScenarios(8, { x: 2, y: -1.5 });
+        expect(scenarios.length).toBeGreaterThan(30);
+
+        let worstShift = 0;
+        for (const s of scenarios) {
+            const ctx = buildProximityContext(s.state, s.movedGroup.id, WIDE_TOL);
+            expect(ctx).not.toBeNull();
+            const distances = () => getBorderEdges(s.movedGroup, s.state).map((c) =>
+                measureEdgeAlignment(
+                    c.piece, c.edge, s.movedGroup, c.matePiece, c.mateEdge, c.mateGroup,
+                ).distance);
+            const before = distances();
+
+            const result = computeSnapProximityRotation(s.state, ctx!);
+            expect(result).not.toBeNull();
+            rotateGroup(s.movedGroup, s.state.piecesById, result!.deltaDeg, result!.pivotLocal);
+
+            const after = distances();
+            before.forEach((d, i) => {
+                worstShift = Math.max(worstShift, Math.abs(d - after[i]));
+            });
+        }
+        expect(worstShift).toBeLessThan(1e-6);
     });
 });
