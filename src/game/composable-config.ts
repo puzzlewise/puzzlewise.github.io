@@ -14,6 +14,7 @@ export type ComposableBaseCut = 'sine' | 'triangular' | 'ripples';
 export const DEFAULT_BASE_CUT: ComposableBaseCut = 'sine';
 
 export const DEFAULT_JITTER = 0.15;
+export const JITTER_MAX = 0.5;
 
 export function legacyDisableTabsToTabGenerator(
     rawDisableTabs: unknown,
@@ -66,7 +67,7 @@ function parseComposableConfig(
         config.baseCut === 'triangular' || config.baseCut === 'ripples' ? config.baseCut : DEFAULT_BASE_CUT;
     const jitterRaw = Number(config.jitter);
     const jitter = Number.isFinite(jitterRaw)
-        ? Math.min(0.5, Math.max(0, jitterRaw))
+        ? Math.min(JITTER_MAX, Math.max(0, jitterRaw))
         : DEFAULT_JITTER;
     const smooth = config.smooth === true;
     const ripples = resolveRipplesConfig({
