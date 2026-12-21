@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildDCEL, getFaceVertices, countFaceEdges, curveBroadPhasePairs, VertexPool } from './dcel.js';
+import { buildDCEL, getFaceVertices, countFaceEdges, curveBroadPhasePairs, VertexPool, ENDPOINT_ON_CURVE_TOLERANCE } from './dcel.js';
 import type { Face } from './dcel.js';
 import type { BoundingBox } from './curve.js';
 import { Curve } from './curve.js';
@@ -254,6 +254,21 @@ describe('DCEL: nonIntersectingGroups', () => {
         });
 
         expect(innerFaces(withHints)).toHaveLength(innerFaces(withoutHints).length);
+    });
+});
+
+describe('DCEL: T-junction broad phase', () => {
+    it('still pairs small curves whose endpoint ends just inside ENDPOINT_ON_CURVE_TOLERANCE of another, because the broad-phase margin must reach T-junctions', () => {
+        const gap = ENDPOINT_ON_CURVE_TOLERANCE - 0.1;
+        const result = buildDCEL({
+            curves: [
+                Curve.line({ x: 5, y: 0 }, { x: 5, y: 8 }),
+                Curve.line({ x: 5 + gap, y: 4 }, { x: 13 + gap, y: 4 }),
+            ],
+        });
+
+        expect(result.vertices).toHaveLength(5);
+        expect(result.vertices.some(v => v.position.x === 5 && Math.abs(v.position.y - 4) < 1e-6)).toBe(true);
     });
 });
 
