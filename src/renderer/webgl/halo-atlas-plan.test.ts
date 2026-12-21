@@ -4,6 +4,7 @@ import {
     ATLAS_GUTTER,
     ATLAS_LAYER_BYTES,
     ATLAS_LAYER_SIZE,
+    ATLAS_LEVELS,
     type AtlasRect,
     AtlasTooLargeError,
     haloLayout,
@@ -106,6 +107,10 @@ describe('slotSize', () => {
 });
 
 describe('haloRegion', () => {
+    test('leaves at least one gutter texel at the coarsest mip level, so neighboring halos never bleed into each other there', () => {
+        expect(ATLAS_GUTTER >> (ATLAS_LEVELS - 1)).toBeGreaterThanOrEqual(1);
+    });
+
     test('is the image plus gutters, aligned to 8', () => {
         expect(haloRegion({ width: 91, height: 33 })).toEqual({ w: 112, h: 56 });
         expect(haloRegion({ width: 96, height: 1 })).toEqual({ w: 112, h: 24 });
