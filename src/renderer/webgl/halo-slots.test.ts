@@ -319,6 +319,41 @@ describe('HaloSlots', () => {
         expect(roomAfter(true)).toBe(roomAfter(false));
     });
 
+    test('a group released while its slot awaits a repack move frees the region the packer holds, not the one it still sits in', () => {
+        const roomAfter = (releaseWhileMoving: boolean): number => {
+            const groups = eightLargeGroups();
+            const { slots, remove } = setup(groups);
+            for (const id of groups.keys()) slots.request(id, 'selected', 'k');
+            finish(slots);
+            for (const id of [1, 3, 5]) remove(id);
+            groups.set(0, WIDE);
+            slots.request(0, 'selected', 'big');
+            slots.placeWaitingSlots();
+            while (slots.planStep(Infinity));
+            const awaiting = slots['repackSteps'].find(({ step }) => step.kind === 'move')!.slot;
+            expect(awaiting.rect).not.toEqual(awaiting.reserved);
+            const owner = slots.groupIds().find((id) => slots.slotsOf(id).includes(awaiting.index))!;
+            if (releaseWhileMoving) remove(owner);
+            finish(slots);
+            if (!releaseWhileMoving) remove(owner);
+
+            let placed = 0;
+            for (let id = 100; ; id++) {
+                groups.set(id, { refPiece: id, fills: square(1500) });
+                slots.request(id, 'selected', 'k');
+                if (slots.slotsOf(id).length === 0) break;
+                placed++;
+            }
+            const held = [...slots['slots'].values()].map((slot) => slot.reserved);
+            const overlapping = held.flatMap((a, i) => held.slice(i + 1).filter((b) =>
+                a.layer === b.layer && a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h));
+            expect(overlapping).toEqual([]);
+            return placed;
+        };
+        expect(roomAfter(false)).toBeGreaterThan(0);
+        expect(roomAfter(true)).toBe(roomAfter(false));
+    });
+
     test('groups requested while a repack is planned get one slot each once it is adopted', () => {
         const groups = eightLargeGroups();
         const { slots, remove } = setup(groups);
