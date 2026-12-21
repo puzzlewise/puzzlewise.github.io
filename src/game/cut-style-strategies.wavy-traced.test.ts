@@ -19,6 +19,20 @@ beforeAll(() => {
 const grid = { cols: 6, rows: 4 };
 const size = { width: 1080, height: 720 };
 
+describe('wavy strategy minPieceArea', () => {
+    it.each([false, true])(
+        'is a quarter of the area per requested cell when borderless is %s because share links regenerate with that threshold',
+        (borderless) => {
+            vi.mocked(generateComposablePuzzle).mockClear();
+            getCutStyleStrategy('wavy').generatePieces(grid, size, 12345, {
+                wavyConfig: { borderless },
+            });
+            const config = vi.mocked(generateComposablePuzzle).mock.calls[0]?.[4];
+            expect(config?.minPieceArea).toBe((size.width * size.height) / (grid.cols * grid.rows) / 4);
+        },
+    );
+});
+
 describe('wavy strategy tab generator selection', () => {
     it('uses classic tabs when no traceSetVersion is set (legacy reproduction)', () => {
         vi.mocked(generateComposablePuzzle).mockClear();
