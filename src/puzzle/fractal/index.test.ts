@@ -306,24 +306,27 @@ describe('scaleFractalGrid', () => {
         expect(Math.abs(cols - rows)).toBeLessThanOrEqual(2);
     });
 
-    test('framed grid effective aspect (cols-1)/(rows-1) matches image aspect closely', () => {
-        for (const target of [24, 48, 96, 192]) {
-            for (const imageAspect of [1.0, 4 / 3, 3 / 2, 16 / 9, 2 / 3]) {
+    const ASPECT_TARGETS = [12, 24, 48, 96, 192, 300];
+    const ASPECTS = [0.5, 2 / 3, 0.75, 1, 4 / 3, 3 / 2, 16 / 9, 2];
+
+    test('framed grid effective aspect (cols-1)/(rows-1) stays within 2.5% of the image aspect because the search weights aspect error far above piece-count error', () => {
+        for (const target of ASPECT_TARGETS) {
+            for (const imageAspect of ASPECTS) {
                 const { cols, rows } = scaleFractalGrid(target, imageAspect, false);
                 const actualAspect = (cols - 1) / (rows - 1);
                 const relErr = Math.abs(actualAspect - imageAspect) / imageAspect;
-                expect(relErr).toBeLessThan(0.05);
+                expect(relErr, `target ${target} aspect ${imageAspect}`).toBeLessThan(0.025);
             }
         }
     });
 
-    test('borderless grid aspect cols/rows matches image aspect closely', () => {
-        for (const target of [24, 48, 96, 192]) {
-            for (const imageAspect of [1.0, 4 / 3, 3 / 2, 16 / 9, 2 / 3]) {
+    test('borderless grid aspect cols/rows stays within 2.5% of the image aspect because the search weights aspect error far above piece-count error', () => {
+        for (const target of ASPECT_TARGETS) {
+            for (const imageAspect of ASPECTS) {
                 const { cols, rows } = scaleFractalGrid(target, imageAspect, true);
                 const actualAspect = cols / rows;
                 const relErr = Math.abs(actualAspect - imageAspect) / imageAspect;
-                expect(relErr).toBeLessThan(0.05);
+                expect(relErr, `target ${target} aspect ${imageAspect}`).toBeLessThan(0.025);
             }
         }
     });
