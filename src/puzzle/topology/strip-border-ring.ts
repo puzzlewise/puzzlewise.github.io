@@ -33,7 +33,7 @@ export function stripBorderRing(
     const reconciled: AutoGroup[] = [];
     for (const group of autoGroups) {
         const pieceIds = group.pieceIds.filter((id) => !removedIds.has(id));
-        if (pieceIds.length >= 2) reconciled.push({ ...group, pieceIds });
+        if (pieceIds.length > 0) reconciled.push({ ...group, pieceIds });
     }
 
     return { pieces: survivors, autoGroups: reconciled };

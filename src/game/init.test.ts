@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, afterEach, beforeAll } from 'vitest';
 vi.mock('./cut-style-strategies.js', async (importOriginal) => {
     const actual = await importOriginal<typeof import('./cut-style-strategies.js')>();
     return { ...actual, getCutStyleStrategy: vi.fn(actual.getCutStyleStrategy) };
@@ -19,6 +19,8 @@ import type { GridSize, Piece, Size } from '../model/types.js';
 import type { AutoGroup } from '../puzzle/topology/auto-group.js';
 import type { PieceCountMismatch } from '../puzzle/topology/generator.js';
 import { computePieceBounds } from '../model/derive.js';
+import { preloadTracedTabGenerator } from '../puzzle/topology/traced-tab-loader.js';
+import { styles, SEED, imageSize as styleImageSize, type StyleCase } from '../test-helpers/generation-style-cases.js';
 
 const realGetCutStyleStrategy = vi.mocked(getCutStyleStrategy).getMockImplementation()!;
 
@@ -157,6 +159,34 @@ describe('createNewGame', () => {
                 expect(offset).toEqual({ x: 0, y: 0 });
             }
         }
+    });
+});
+
+describe('createNewGame starting groups', () => {
+    beforeAll(async () => {
+        await preloadTracedTabGenerator();
+    });
+
+    const startCases: (StyleCase & { merges?: true })[] = [
+        ...styles,
+        {
+            name: 'wavy borderless',
+            grid: { cols: 8, rows: 6 },
+            options: { cutStyle: 'wavy', wavyConfig: { borderless: true }, seed: 1 },
+            merges: true,
+        },
+        {
+            name: 'fractal borderless',
+            grid: { cols: 6, rows: 4 },
+            options: { cutStyle: 'fractal', fractalConfig: { borderless: true } },
+        },
+    ];
+
+    it.each(startCases)('puts every piece of a $name puzzle in exactly one group', (c) => {
+        const state = createNewGame(null, styleImageSize, VIEWPORT, c.grid, { seed: SEED, ...c.options });
+        const grouped = state.groups.flatMap((g) => [...g.pieces.keys()]).sort((a, b) => a - b);
+        expect(grouped).toEqual(state.pieces.map((p) => p.id).sort((a, b) => a - b));
+        if (c.merges) expect(state.groups.length).toBeLessThan(state.pieces.length);
     });
 });
 
