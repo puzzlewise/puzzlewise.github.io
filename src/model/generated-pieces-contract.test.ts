@@ -40,6 +40,13 @@ describe('generated pieces', () => {
                 }
                 expect(borderEdges).toBeGreaterThan(0);
             });
+
+            it('keeps every piece in its own local frame because edge coordinates are piece-local, not world or image coordinates', () => {
+                for (const { id, bounds } of state.pieces) {
+                    expect(Math.abs(bounds.minX), `piece ${id}`).toBeLessThan((bounds.maxX - bounds.minX) / 4);
+                    expect(Math.abs(bounds.minY), `piece ${id}`).toBeLessThan((bounds.maxY - bounds.minY) / 4);
+                }
+            });
         });
     }
 });
