@@ -5,7 +5,7 @@ import type { Curve } from './curve.js';
 import { buildDCEL } from './dcel.js';
 import { getBaseCutGenerator } from './generator-registry.js';
 import { generateRipples, MAX_TARGET_PIECES, ripplesCutGenerator } from './ripples-cut-generator.js';
-import { HAZARD_ALLOWED_PX, layoutHazard } from './ripples-layout.js';
+import { HAZARD_ALLOWED_PX, layoutHazardPx } from './ripples-layout.js';
 import { PUZZLE_SIZE_OPTIONS } from '../../game/puzzle-sizes.js';
 
 const FRAME = { width: 1600, height: 1200 };
@@ -79,7 +79,7 @@ describe('ripplesCutGenerator', () => {
         [{ width: 1080, height: 135 }, 387146578, { cols: 12, rows: 8, centers: 3 }],
     ])('settles on a layout whose rings stay clear of region corners (%j, seed %i)', (frame, seed, config) => {
         const { centers, bandWidth } = generateRipples(frame, seeded(seed), config);
-        expect(layoutHazard(centers, bandWidth, frame)).toBeLessThanOrEqual(HAZARD_ALLOWED_PX);
+        expect(layoutHazardPx(centers, bandWidth, frame)).toBeLessThanOrEqual(HAZARD_ALLOWED_PX);
     });
 
     it('lands near the requested count', () => {

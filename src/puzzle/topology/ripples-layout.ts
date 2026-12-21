@@ -47,7 +47,7 @@ export function layoutPenalty(centers: readonly Point[], w: number, frame: Size)
     return worst;
 }
 
-export function layoutHazard(centers: readonly Point[], w: number, frame: Size): number {
+export function layoutHazardPx(centers: readonly Point[], w: number, frame: Size): number {
     let worst = -Infinity;
     buildCells(centers, frame).forEach((cell, i) => {
         cell.forEach((edge, e) => {
@@ -72,7 +72,7 @@ function searchLayout(req: LayoutRequest, rng: () => number): Found | undefined 
     for (let attempt = 0; attempt < LAYOUT_TRIES; attempt++) {
         const layout = candidate(req, rng);
         if (!layout) continue;
-        const hazard = Math.max(0, layoutHazard(layout.centers, req.w, req.frame));
+        const hazard = Math.max(0, layoutHazardPx(layout.centers, req.w, req.frame));
         const penalty = layoutPenalty(layout.centers, req.w, req.frame);
         if (!best || hazard < best.hazard || (hazard === best.hazard && penalty < bestPenalty)) {
             best = { layout, hazard };
