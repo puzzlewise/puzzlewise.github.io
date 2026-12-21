@@ -1,6 +1,8 @@
 import { describe, test, expect } from 'vitest';
 import { generateFractalPuzzle, scaleFractalGrid } from './index.js';
 import { buildShape } from '../../test-helpers/build-shape.js';
+import { PUZZLE_SIZE_OPTIONS } from '../../game/puzzle-sizes.js';
+import { getCutStyleStrategy } from '../../game/cut-style-strategies.js';
 
 describe('generateFractalPuzzle', () => {
     const imageSize = { width: 400, height: 300 };
@@ -352,5 +354,46 @@ describe('scaleFractalGrid', () => {
             expect(avg).toBeGreaterThan(target * 0.75);
             expect(avg).toBeLessThan(target * 1.25);
         }
+    });
+
+    test('keeps each size preset\'s tile grid unchanged because a share link regenerates its fractal puzzle through this scaling', () => {
+        const imageSizes: Record<string, { width: number; height: number }> = {
+            '4:3': { width: 4, height: 3 }, '3:2': { width: 3, height: 2 },
+            '16:9': { width: 16, height: 9 }, '1:1': { width: 1, height: 1 },
+            '3:4': { width: 3, height: 4 }, '2:3': { width: 2, height: 3 },
+            '9:16': { width: 9, height: 16 }, '1080x2400': { width: 1080, height: 2400 },
+            '2400x1080': { width: 2400, height: 1080 },
+        };
+        const fractal = getCutStyleStrategy('fractal');
+        const expected: Record<string, string> = {
+            'bordered 4:3': '13x10 17x13 25x19 37x28',
+            'bordered 3:2': '13x9 19x13 25x17 37x25',
+            'bordered 16:9': '15x9 19x11 28x16 40x23',
+            'bordered 1:1': '11x11 15x15 22x22 31x31',
+            'bordered 3:4': '10x13 13x17 19x25 28x37',
+            'bordered 2:3': '9x13 13x19 17x25 25x37',
+            'bordered 9:16': '9x15 11x19 16x28 23x40',
+            'bordered 1080x2400': '7x14 10x21 15x32 21x45',
+            'bordered 2400x1080': '14x7 21x10 32x15 45x21',
+            'borderless 4:3': '12x9 16x12 24x18 36x27',
+            'borderless 3:2': '12x8 18x12 27x18 39x26',
+            'borderless 16:9': '14x8 21x12 30x17 41x23',
+            'borderless 1:1': '11x11 15x15 22x22 31x31',
+            'borderless 3:4': '9x12 12x16 18x24 27x36',
+            'borderless 2:3': '8x12 12x18 18x27 26x39',
+            'borderless 9:16': '8x14 12x21 17x30 23x41',
+            'borderless 1080x2400': '7x16 10x22 14x31 21x47',
+            'borderless 2400x1080': '16x7 22x10 31x14 47x21',
+        };
+        const actual: Record<string, string> = {};
+        for (const borderless of [false, true]) {
+            for (const [label, imageSize] of Object.entries(imageSizes)) {
+                actual[`${borderless ? 'borderless' : 'bordered'} ${label}`] = PUZZLE_SIZE_OPTIONS
+                    .map((option) => fractal.scaleGrid(option, imageSize, { fractalConfig: { borderless } }))
+                    .map(({ cols, rows }) => `${cols}x${rows}`)
+                    .join(' ');
+            }
+        }
+        expect(actual).toEqual(expected);
     });
 });
