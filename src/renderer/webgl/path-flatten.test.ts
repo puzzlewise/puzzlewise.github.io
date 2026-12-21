@@ -82,6 +82,13 @@ describe('flattenPath', () => {
         },
     );
 
+    test('reversing a cubic whose endpoints share an x gives bit-identical points, so a vertical mate edge flattens the same from either piece', () => {
+        const [fwd] = flattenPath('M10 0 C37.3 21.7 -13.1 58.9 10 80', TOL);
+        const [rev] = flattenPath('M10 80 C-13.1 58.9 37.3 21.7 10 0', TOL);
+        expect(fwd.length).toBeGreaterThan(3);
+        expect(rev).toEqual([...fwd].reverse());
+    });
+
     test('reversing a closed-endpoint cubic gives bit-identical points', () => {
         const [fwd] = flattenPath('M0 0 C30 40 -30 40 0 0', TOL);
         const [rev] = flattenPath('M0 0 C-30 40 30 40 0 0', TOL);
