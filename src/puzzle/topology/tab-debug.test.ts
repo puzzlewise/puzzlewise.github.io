@@ -160,5 +160,17 @@ describe('TabDebugSession against a built graph', () => {
         expect(entriesFor(report, second.id).map(e => e.traced)).toEqual([null, null]);
         expect(entriesFor(report, third.id).map(e => e.traced)).toEqual([later, later]);
     });
+
+    it('stops receiving choices once finish has run because a finished session must restore the no-op recorder', () => {
+        const graph = holedGraph();
+        const [first, second] = candidateEdges(graph);
+        const session = new TabDebugSession();
+        session.onCandidate(first, true);
+        session.finish(graph);
+        recordTracedTabChoice(choice);
+        session.onCandidate(second, true);
+        const report = session.finish(graph);
+        expect(entriesFor(report, second.id).every(e => e.traced === null)).toBe(true);
+    });
 });
 
