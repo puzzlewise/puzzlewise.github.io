@@ -919,12 +919,12 @@ describe('WebGlRenderer', () => {
         const drawnKinds = (calls: Call[]): Set<number> => {
             const vertices = lastUpload(calls, Float32Array);
             const indices = lastUpload(calls, Uint32Array);
-            return new Set(Array.from(indices, (i) => vertices[i * MAIN_VERTEX_FLOATS + MAIN_ATTRIBUTES.kind.offset]));
+            return new Set(Array.from(indices, (i) => vertices[i * MAIN_VERTEX_FLOATS + MAIN_ATTRIBUTES.kind.offsetFloats]));
         };
         const uploadedKinds = (calls: Call[]): Set<number> => {
             const vertices = lastUpload(calls, Float32Array);
             const kinds = new Set<number>();
-            for (let i = MAIN_ATTRIBUTES.kind.offset; i < vertices.length; i += MAIN_VERTEX_FLOATS) kinds.add(vertices[i]);
+            for (let i = MAIN_ATTRIBUTES.kind.offsetFloats; i < vertices.length; i += MAIN_VERTEX_FLOATS) kinds.add(vertices[i]);
             return kinds;
         };
         const debugUniform = (calls: Call[]): unknown => {

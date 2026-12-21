@@ -183,9 +183,9 @@ export class HaloAtlas {
         this.silhouetteVao = gl.createVertexArray();
         gl.bindVertexArray(this.silhouetteVao);
         gl.bindBuffer(gl.ARRAY_BUFFER, options.vertexBuffer);
-        for (const { location, size, offset } of Object.values(MAIN_ATTRIBUTES)) {
+        for (const { location, size, offsetFloats } of Object.values(MAIN_ATTRIBUTES)) {
             gl.enableVertexAttribArray(location);
-            gl.vertexAttribPointer(location, size, gl.FLOAT, false, MAIN_VERTEX_FLOATS * 4, offset * 4);
+            gl.vertexAttribPointer(location, size, gl.FLOAT, false, MAIN_VERTEX_FLOATS * 4, offsetFloats * 4);
         }
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.indexBuffer);
         this.passVao = gl.createVertexArray();
