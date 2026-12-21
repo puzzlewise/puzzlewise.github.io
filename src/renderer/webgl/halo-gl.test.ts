@@ -4,7 +4,7 @@ import { ATLAS_GUTTER, ATLAS_LAYER_SIZE, type AtlasRect, type Bounds, planAtlas,
 import { ShaderBuildError } from './gl-context.js';
 import { createHaloPrograms, HaloAtlas, type HaloAtlasOptions } from './halo-gl.js';
 import type { HaloSource } from './halo-slots.js';
-import { BLUR_Y_FS } from './shaders.js';
+import { BLUR_Y_FS, TRANSFORM_TEXTURE_UNIT } from './shaders.js';
 import { haloSteps } from './halo-recipe.js';
 
 function fakeGl(fails: (source: string) => boolean = () => false) {
@@ -588,6 +588,49 @@ describe('HaloAtlas', () => {
         }
         expect(passes(programs.mip)).toHaveLength(6);
         for (const draw of passes(programs.mip)) expect([draw.target, draw.blend, draw.scissor]).toEqual(['atlas', false, false]);
+    });
+
+    test('the silhouette pass reads piece vertices from the vertex buffer the atlas is given', () => {
+        const vertexBuffer = {} as WebGLBuffer;
+        const { calls } = setup(new Map([[1, { refPiece: 10, fills: square(100) }]]), 1, { vertexBuffer });
+        let bound: unknown;
+        const sources = new Set<unknown>();
+        for (const { name, args } of calls) {
+            if (name === 'bindBuffer' && args[0] === 'ARRAY_BUFFER') bound = args[1];
+            if (name === 'vertexAttribPointer') sources.add(bound);
+        }
+        expect([...sources]).toEqual([vertexBuffer]);
+    });
+
+    test('halo builds and repack moves never bind a texture on the transform unit the caller leaves active and holding the transform texture', () => {
+        const groups = new Map(Array.from({ length: 17 }, (_, i) => [i, { refPiece: i, fills: square(1500) }] as const));
+        const { atlas, calls, pieceGroup } = setup(groups, 2);
+        const build = atlas.buildPending.bind(atlas);
+        atlas.buildPending = (budgetMs) => {
+            calls.push({ name: 'callerActivatesTransformUnit', args: [] });
+            build(budgetMs);
+        };
+        for (const id of groups.keys()) atlas.slots.request(id, 'selected', 'k');
+        finish(atlas);
+        for (const id of [1, 3, 5]) {
+            groups.delete(id);
+            pieceGroup.delete(id);
+            atlas.slots.release(id);
+        }
+        groups.set(0, { refPiece: 0, fills: { minX: 0, minY: 0, maxX: 3000, maxY: 1500 } });
+        atlas.slots.request(0, 'selected', 'big');
+        finish(atlas);
+
+        const unitOf = (texture: unknown) => Number(String(texture).slice('TEXTURE'.length));
+        let activeUnit: number | undefined;
+        const bindings: unknown[] = [];
+        for (const { name, args } of calls) {
+            if (name === 'callerActivatesTransformUnit') activeUnit = TRANSFORM_TEXTURE_UNIT;
+            if (name === 'activeTexture') activeUnit = unitOf(args[0]);
+            if (name === 'bindTexture' && activeUnit === TRANSFORM_TEXTURE_UNIT) bindings.push(args);
+        }
+        expect(calls.some((c) => c.name === 'copyTexSubImage2D')).toBe(true);
+        expect(bindings).toEqual([]);
     });
 
     test('scratchBytes counts the R8 silhouette, RGBA8 halo and R8 blur targets the atlas allocates', () => {
