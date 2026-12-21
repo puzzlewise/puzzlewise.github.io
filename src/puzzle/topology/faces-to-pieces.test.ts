@@ -425,6 +425,43 @@ describe('facesToPieceDefinitions: loops in the flat edge list', () => {
     });
 });
 
+describe('facesToPieceDefinitions: curvePoints meet the shared vertices exactly', () => {
+    function bentGrid(): Curve[] {
+        const W = 400, H = 300;
+        const curves: Curve[] = [
+            Curve.line({ x: 0, y: 0 }, { x: W, y: 0 }),
+            Curve.line({ x: W, y: 0 }, { x: W, y: H }),
+            Curve.line({ x: W, y: H }, { x: 0, y: H }),
+            Curve.line({ x: 0, y: H }, { x: 0, y: 0 }),
+        ];
+        for (const y of [100, 200]) {
+            curves.push(Curve.fromBezierPath([
+                { x: 0, y }, { x: W / 3, y: y + 23 }, { x: (2 * W) / 3, y: y - 17 }, { x: W, y },
+            ]));
+        }
+        for (const x of [130, 270]) {
+            curves.push(Curve.fromBezierPath([
+                { x, y: 0 }, { x: x + 19, y: H / 3 }, { x: x - 29, y: (2 * H) / 3 }, { x, y: H },
+            ]));
+        }
+        return curves;
+    }
+
+    it('starts and ends every curved edge exactly on its start and end vertices because vertex merging leaves curve ends off', () => {
+        const pieces = buildPipeline(bentGrid());
+        let curved = 0;
+        for (const piece of pieces) {
+            for (const edge of piece.edges) {
+                if (!edge.curvePoints) continue;
+                curved++;
+                expect(edge.curvePoints[0]).toEqual(edge.start);
+                expect(edge.curvePoints[edge.curvePoints.length - 1]).toEqual(edge.end);
+            }
+        }
+        expect(curved).toBeGreaterThan(0);
+    });
+});
+
 describe('facesToPieceDefinitions: edge paths end at the end vertex', () => {
     beforeAll(() => {
         registerTabGenerator(tracedTabGenerator);
