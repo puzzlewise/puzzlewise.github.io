@@ -127,18 +127,18 @@ export function checkEdgeAlignment(
     targetPiece: Piece,
     targetEdge: Edge,
     targetGroup: PieceGroup,
-    tolerance: number = MERGE_TOLERANCE_PX,
-    rotationTolerance: number = MERGE_ROTATION_TOLERANCE_DEG,
+    tolerancePx: number = MERGE_TOLERANCE_PX,
+    rotationToleranceDeg: number = MERGE_ROTATION_TOLERANCE_DEG,
 ): { aligned: boolean; snapDelta: Point } {
     const m = measureEdgeAlignment(
         movedPiece, movedEdge, movedGroup,
         targetPiece, targetEdge, targetGroup,
     );
 
-    if (Math.abs(m.rotationDelta) > rotationTolerance) {
+    if (Math.abs(m.rotationDelta) > rotationToleranceDeg) {
         return { aligned: false, snapDelta: { x: 0, y: 0 } };
     }
-    if (m.distance > tolerance) {
+    if (m.distance > tolerancePx) {
         return { aligned: false, snapDelta: { x: 0, y: 0 } };
     }
     return { aligned: true, snapDelta: m.snapDelta };
@@ -147,8 +147,8 @@ export function checkEdgeAlignment(
 export function detectMerges(
     movedGroupId: number,
     state: GameState,
-    tolerance: number = MERGE_TOLERANCE_PX,
-    rotationTolerance: number = MERGE_ROTATION_TOLERANCE_DEG,
+    tolerancePx: number = MERGE_TOLERANCE_PX,
+    rotationToleranceDeg: number = MERGE_ROTATION_TOLERANCE_DEG,
 ): MergeCandidate[] {
     const movedGroup = tryGetGroup(state, movedGroupId);
     if (!movedGroup) {
@@ -166,8 +166,8 @@ export function detectMerges(
             border.matePiece,
             border.mateEdge,
             border.mateGroup,
-            tolerance,
-            rotationTolerance,
+            tolerancePx,
+            rotationToleranceDeg,
         );
 
         if (result.aligned) {
