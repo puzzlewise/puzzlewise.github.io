@@ -390,9 +390,21 @@ describe('pathological outlines', () => {
         expect(triangleArea(mesh.fillVerticesLocal, mesh.fillIndices)).toBeCloseTo(polygonArea(outline), 3);
     });
 
+    test('a spiky outline of 1,024 points is still filled and one of 1,025 points is not, because earcut turns quadratic on spiky outlines past that size', () => {
+        const spiky = (points: number): Point[] => sampledRect(1000, 1, points);
+        expect(compactness(spiky(1024))).toBeGreaterThan(64);
+        expect(compactness(spiky(1025))).toBeGreaterThan(64);
+        const kept = buildPieceFill(makeOutlinePiece(3, spiky(1024)), TOL);
+        expect(kept.fillOmitted).toBe(false);
+        expect(triangleArea(kept.fillVerticesLocal, kept.fillIndices)).toBeCloseTo(polygonArea(spiky(1024)), 1);
+        const omitted = buildPieceFill(makeOutlinePiece(4, spiky(1025)), TOL);
+        expect(omitted.fillOmitted).toBe(true);
+        expect(omitted.fillIndices).toHaveLength(0);
+    });
+
     test('an outline over 1,024 points is filled just under the spikiness limit and not just over it', () => {
-        const under = sampledRect(180, 1, 1100);
-        const over = sampledRect(220, 1, 1100);
+        const under = sampledRect(199, 1, 1100);
+        const over = sampledRect(200, 1, 1100);
         expect(compactness(under)).toBeLessThan(64);
         expect(compactness(over)).toBeGreaterThan(64);
         const filled = buildPieceFill(makeOutlinePiece(3, under), TOL);
