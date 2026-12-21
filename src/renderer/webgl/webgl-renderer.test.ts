@@ -195,6 +195,21 @@ describe('WebGlRenderer', () => {
         expect(drawFrames().length).toBe(before + 1);
     });
 
+    test('viewport changes from several input tasks draw once on the next frame, because input-driven changes wait for the frame instead of drawing after each task', () => {
+        const { host, renderer, drawFrames } = setup();
+        renderer.renderState(twoPieceGame());
+        host.runFrame();
+        const before = drawFrames().length;
+
+        host.runTask(() => renderer.setViewportTransform(1, 5, 5));
+        host.runTask(() => renderer.setViewportTransform(1, 10, 10));
+        host.runTask(() => renderer.setViewportTransform(1, 15, 15));
+        expect(drawFrames().length).toBe(before);
+        host.runFrame();
+
+        expect(drawFrames().length).toBe(before + 1);
+    });
+
     test('init registers no webglcontextcreationerror listener on any target, because its status message carries GPU vendor and driver ids the app does not collect without consent', () => {
         const added: string[] = [];
         const original = EventTarget.prototype.addEventListener;
