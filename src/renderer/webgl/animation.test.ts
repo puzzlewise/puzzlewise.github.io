@@ -107,6 +107,19 @@ describe('TransitionController', () => {
         expect(done.settled).toBe(true);
     });
 
+    test('the completion zoom and the completion spin both follow cubic-bezier(.42,0,.58,1) rather than linear progress at a quarter of the duration', () => {
+        const eased = cubicBezierEase(0.42, 0, 0.58, 1)(0.25);
+        const { viewport, rotation, transitions } = controller();
+        void transitions.transitionViewport(FROM, TO, 0);
+        void transitions.animateGroupRotation(4, 0, 90, { x: 0, y: 0 }, 0);
+
+        transitions.tick(VIEWPORT_TRANSITION_MS / 4);
+
+        expect(viewport.mock.lastCall![0].scale).toBeCloseTo(1 + 2 * eased, 6);
+        expect(rotation.mock.lastCall![1]).toBeCloseTo(90 * eased, 6);
+        expect(eased).toBeLessThan(0.15);
+    });
+
     test('setViewportTransform during a viewport tween cancels it and resolves its promise', async () => {
         const { viewport, transitions } = controller();
         const done = settledFlag(transitions.transitionViewport(FROM, TO, 1000));
