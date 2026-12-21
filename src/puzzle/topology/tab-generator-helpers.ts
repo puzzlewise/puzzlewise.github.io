@@ -223,7 +223,7 @@ export const smoothedTabSplicer: TabSplicer = {
     },
 };
 
-const SPLICE_SMOOTHING_RAMP: ReadonlyArray<readonly [number, number]> = [
+const SPLICE_SMOOTHING_RAMP_DEG_TO_CHORD_FRACTION: ReadonlyArray<readonly [number, number]> = [
     [10, 0.0],
     [30, 0.05],
     [60, 0.15],
@@ -232,7 +232,7 @@ const SPLICE_SMOOTHING_RAMP: ReadonlyArray<readonly [number, number]> = [
 
 export function spliceSmoothingChordFraction(thetaRadians: number): number {
     const deg = (thetaRadians * 180) / Math.PI;
-    const ramp = SPLICE_SMOOTHING_RAMP;
+    const ramp = SPLICE_SMOOTHING_RAMP_DEG_TO_CHORD_FRACTION;
     if (deg <= ramp[0][0]) return 0;
     const last = ramp[ramp.length - 1];
     if (deg >= last[0]) return last[1];
