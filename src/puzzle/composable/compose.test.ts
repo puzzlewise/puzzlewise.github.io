@@ -150,6 +150,12 @@ describe('composePuzzle', () => {
             }
         });
 
+        it('draws no random numbers when tabs are disabled so stripping the border ring afterwards cannot perturb the seeded stream', () => {
+            let draws = 0;
+            composePuzzle(pieceDefs, null, () => { draws++; return 0.5; }, { disableTabs: true });
+            expect(draws).toBe(0);
+        });
+
         it('mate relationships are preserved when tabs disabled', () => {
             const pieces = composePuzzle(pieceDefs, template, createSeededRandom(42), { disableTabs: true });
             const p0 = pieces.find(p => p.id === 0)!;
