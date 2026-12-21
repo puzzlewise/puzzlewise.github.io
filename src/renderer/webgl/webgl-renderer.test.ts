@@ -147,6 +147,21 @@ describe('WebGlRenderer', () => {
         expect(renderer.pieceIdAtPoint({ x: 50, y: 50 })).toBe(0);
     });
 
+    test('a draw uploads the viewport scale and screen-pixel offset as set, because the vertex shader computes world * scale + offset as hit-testing does', () => {
+        const { host, fake, renderer } = setup();
+        renderer.renderState(twoPieceGame());
+        host.runFrame();
+        renderer.setViewportTransform(2, 30, 40);
+        host.runFrame();
+
+        const lastUpload = (method: string, uniform: string) => {
+            const locations = new Set(fake.calls.filter((c) => c.name === 'getUniformLocation' && c.args[1] === uniform).map((c) => c.result));
+            return fake.calls.findLast((c) => c.name === method && locations.has(c.args[0]))?.args.slice(1);
+        };
+        expect(lastUpload('uniform1f', 'u_scale')).toEqual([2]);
+        expect(lastUpload('uniform2f', 'u_offset')).toEqual([30, 40]);
+    });
+
     test('a frame draws nothing when an after-task draw already drew the change, because both paths fire for one change', () => {
         const { host, renderer, drawFrames } = setup();
         const game = twoPieceGame();
