@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
+import type { Point, Size } from '../../model/types.js';
 import { createSeededRandom as seeded } from '../seeded-random.js';
+import type { Curve } from './curve.js';
 import { buildDCEL } from './dcel.js';
 import { getBaseCutGenerator } from './generator-registry.js';
 import { generateRipples, MAX_TARGET_PIECES, ripplesCutGenerator } from './ripples-cut-generator.js';
@@ -83,6 +85,41 @@ describe('ripplesCutGenerator', () => {
     it('lands near the requested count', () => {
         const { pieceCount } = generateRipples(FRAME, seeded(1), { cols: 12, rows: 8, centers: 2 });
         expect(Math.abs(pieceCount - 96)).toBeLessThanOrEqual(10);
+    });
+});
+
+describe('ripples ring arcs and radial cuts', () => {
+    function isStraight(curve: Curve): boolean {
+        const [first] = curve.segments;
+        const length = Math.hypot(first.p3.x - first.p0.x, first.p3.y - first.p0.y);
+        const offLine = (p: Point) =>
+            Math.abs((first.p3.x - first.p0.x) * (p.y - first.p0.y) - (first.p3.y - first.p0.y) * (p.x - first.p0.x)) / length;
+        return curve.segments.length === 1 && offLine(first.cp1) < 1e-9 && offLine(first.cp2) < 1e-9;
+    }
+
+    function onFrame(p: Point, frame: Size): boolean {
+        const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
+        return near(p.x, 0) || near(p.x, frame.width) || near(p.y, 0) || near(p.y, frame.height);
+    }
+
+    it.each([
+        { cols: 12, rows: 8, centers: 1 },
+        { cols: 12, rows: 8, centers: 2 },
+        { cols: 16, rows: 12, centers: 3 },
+    ])('ends every radial cut that stops inside the frame exactly on a ring arc endpoint for %j', (config) => {
+        for (const seed of [1, 2, 3, 4, 5]) {
+            const curves = ripplesCutGenerator.generate(FRAME, seeded(seed), config).slice(4);
+            const cuts = curves.filter(isStraight);
+            const arcEnds = curves.filter(curve => !isStraight(curve)).flatMap(curve => [curve.start, curve.end]);
+            expect(cuts.length).toBeGreaterThan(0);
+            for (const cut of cuts) {
+                for (const end of [cut.start, cut.end]) {
+                    if (onFrame(end, FRAME)) continue;
+                    const shared = arcEnds.some(arcEnd => Math.hypot(arcEnd.x - end.x, arcEnd.y - end.y) < 1e-6);
+                    expect(shared, `seed ${seed}: cut end (${end.x}, ${end.y}) has no arc endpoint`).toBe(true);
+                }
+            }
+        }
     });
 });
 
