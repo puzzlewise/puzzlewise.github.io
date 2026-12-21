@@ -499,6 +499,15 @@ describe('buildStrokeMesh fragment-clip tails', () => {
         }
     });
 
+    test('a corner measuring 89.005° at either end of an edge stays unclipped, because the stroke\'s own direction reaches cornerCut and cornerClip as a unit vector', () => {
+        const edge = [{ x: 0, y: 0 }, { x: 30, y: 0 }];
+        const start = buildStrokeMesh(edge, false, 1, { start: straightCorner(0, 89.005) });
+        const end = buildStrokeMesh(edge, false, 1, { end: straightCorner(180, 90.995, { x: 30, y: 0 }) });
+        for (const mesh of [start, end]) {
+            expect([mesh.startInnerTail.length, mesh.endInnerTail.length, mesh.startClip, mesh.endClip, mesh.clipTail.length]).toEqual([0, 0, null, null, 0]);
+        }
+    });
+
     test('both ends sharp: both records, and the clip tail covers the short edge', () => {
         const mesh = buildStrokeMesh([{ x: 0, y: 0 }, { x: 6, y: 0 }], false, 1,
             { start: straightCorner(0, 40), end: straightCorner(180, 140, { x: 6, y: 0 }) });
