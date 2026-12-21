@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
+import { listRepoFiles, readIfPresent } from '../test-helpers/repo-files.js';
 import {
+    addGroup,
     getBorderEdges,
     getGroupForPiece,
     getMateEdge,
@@ -381,5 +383,52 @@ describe('signedAngularDelta', () => {
             expect(Math.abs(turn)).toBeLessThanOrEqual(180);
             expect(target - Math.round(target / 360) * 360).toBeCloseTo(0);
         }
+    });
+});
+
+describe('state.groups growth', () => {
+    const GROUPS_MUTATION =
+        /\.groups\s*(?:\.(?:push|unshift|splice|pop|shift|fill|sort|reverse|copyWithin)\(|\.length\s*=(?!=)|\[[^\]]*\]\s*=(?!=)|=(?![=>]))/;
+
+    function sourceFilesMutatingGroups(): string[] {
+        return listRepoFiles('src')
+            .filter((path) => path.endsWith('.ts') && !path.endsWith('.test.ts') && path !== 'src/model/helpers.ts')
+            .filter((path) => GROUPS_MUTATION.test(readIfPresent(path) ?? ''));
+    }
+
+    it('detects push, unshift, splice, index assignment and reassignment of groups', () => {
+        for (const line of [
+            'state.groups.push(g);',
+            'state.groups.unshift(g);',
+            'state.groups.splice(0, 0, g);',
+            'state.groups[2] = g;',
+            'state.groups = [g];',
+            'state.groups.length = 0;',
+        ]) {
+            expect(GROUPS_MUTATION.test(line), line).toBe(true);
+        }
+        for (const line of ['state.groups.map((g) => g);', 'if (state.groups.length === 1) {}', 'a.groups == b.groups;']) {
+            expect(GROUPS_MUTATION.test(line), line).toBe(false);
+        }
+    });
+
+    it('is mutated outside helpers.ts only by files that rebuild the indexes with buildGroupIndexes so groupsById and pieceToGroup stay in sync', () => {
+        expect(listRepoFiles('src').filter((path) => path.endsWith('.ts')).length).toBeGreaterThan(100);
+        const withoutRebuild = sourceFilesMutatingGroups().filter(
+            (path) => !(readIfPresent(path) ?? '').includes('buildGroupIndexes('),
+        );
+
+        expect(withoutRebuild).toEqual([]);
+    });
+
+    it('keeps the indexes in step when addGroup grows the groups', () => {
+        const state = makeGameState({ groups: [] });
+        const added: PieceGroup = { id: 7, pieces: new Map([[3, { x: 0, y: 0 }]]), position: { x: 0, y: 0 }, rotation: 0 };
+
+        addGroup(state, added);
+
+        expect(state.groups).toEqual([added]);
+        expect(state.groupsById.get(7)).toBe(added);
+        expect(state.pieceToGroup.get(3)).toBe(added);
     });
 });
