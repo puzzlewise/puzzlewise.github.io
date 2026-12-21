@@ -227,6 +227,25 @@ describe('HaloAtlas', () => {
         expect(at.mip).toEqual([...sources, ...sources, ...sources]);
     });
 
+    test('a build is committed only after its pixels and mips are written into the atlas', () => {
+        const groups = new Map([1, 2, 3].map((id) => [id, { refPiece: id * 10, fills: square(100) }] as const));
+        const { atlas, calls } = setup(groups);
+        const commit = atlas.slots.commit.bind(atlas.slots);
+        atlas.slots.commit = (build) => {
+            calls.push({ name: 'commit', args: [] });
+            commit(build);
+        };
+        for (const id of groups.keys()) atlas.slots.request(id, 'selected', 'k');
+        finish(atlas);
+
+        const names = calls.map((c) => c.name);
+        const firstCommit = names.indexOf('commit');
+        expect(names.filter((n) => n === 'commit')).toHaveLength(3);
+        expect(names.slice(firstCommit).filter((n) => n === 'copyTexSubImage3D' || n === 'framebufferTextureLayer' || n === 'drawArrays')).toEqual([]);
+        expect(names.slice(0, firstCommit).filter((n) => n === 'copyTexSubImage3D')).toHaveLength(3);
+        expect(names.slice(0, firstCommit)).toContain('framebufferTextureLayer');
+    });
+
     test('a batch takes every queued build of its state and leaves the others queued', () => {
         const groups = new Map([1, 2, 3].map((id) => [id, { refPiece: id * 10, fills: square(100) }] as const));
         const { atlas } = setup(groups, 1, { now: () => 0 });
