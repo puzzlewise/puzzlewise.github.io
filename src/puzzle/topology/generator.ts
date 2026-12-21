@@ -128,7 +128,7 @@ export function generateTopologyPuzzle(
         autoGroups = autoGroupSmallPieces(
             {
                 pieceIds: pieceDefs.map(d => d.id),
-                areas,
+                areasPx2: areas,
                 neighbours,
             },
             minPieceArea,

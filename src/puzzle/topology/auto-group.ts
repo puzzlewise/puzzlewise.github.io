@@ -1,6 +1,6 @@
 export interface AutoGroupContext {
     pieceIds: number[];
-    areas: Map<number, number>;
+    areasPx2: Map<number, number>;
     neighbours: Map<number, Set<number>>;
 }
 
@@ -11,13 +11,13 @@ export interface AutoGroup {
 
 export function autoGroupSmallPieces(
     ctx: AutoGroupContext,
-    minArea: number,
+    minAreaPx2: number,
 ): AutoGroup[] {
     const parent = new Map<number, number>();
     const groupArea = new Map<number, number>();
     for (const id of ctx.pieceIds) {
         parent.set(id, id);
-        groupArea.set(id, ctx.areas.get(id)!);
+        groupArea.set(id, ctx.areasPx2.get(id)!);
     }
 
     function find(x: number): number {
@@ -35,13 +35,13 @@ export function autoGroupSmallPieces(
     }
 
     const sorted = [...ctx.pieceIds].sort((a, b) => {
-        const da = ctx.areas.get(a)! - ctx.areas.get(b)!;
+        const da = ctx.areasPx2.get(a)! - ctx.areasPx2.get(b)!;
         return da !== 0 ? da : a - b;
     });
 
     for (const id of sorted) {
         const root = find(id);
-        if (groupArea.get(root)! >= minArea) continue;
+        if (groupArea.get(root)! >= minAreaPx2) continue;
         let bestRoot = -1, bestArea = -1;
         for (const nid of ctx.neighbours.get(id) ?? []) {
             const nroot = find(nid);
