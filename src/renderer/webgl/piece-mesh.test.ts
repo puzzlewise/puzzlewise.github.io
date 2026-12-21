@@ -144,6 +144,13 @@ describe('buildPieceFill and buildPieceStrokes', () => {
         expect(triangleArea(mesh.fillVerticesLocal, mesh.fillIndices)).toBeCloseTo(10000 - 2500, 3);
     });
 
+    test('a hole whose first vertices lie on a diagonal edge of its outer loop is still found inside it, because only a vertex clear of the boundary can decide', () => {
+        const outer: Point[] = [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 0, y: 100 }];
+        const hole: Point[] = [{ x: 0.3, y: 99.7 }, { x: 60.3, y: 39.7 }, { x: 20, y: 20 }];
+        const mesh = buildPieceFill(pieceFromLoops([outer, hole]), TOL);
+        expect(triangleArea(mesh.fillVerticesLocal, mesh.fillIndices)).toBeCloseTo(polygonArea(outer) - polygonArea(hole), 3);
+    });
+
     test('nested island inside a hole is filled (even-odd)', () => {
         const piece = pieceFromLoops([square(0, 0, 100), square(10, 10, 80), square(30, 30, 40)]);
         const mesh = buildPieceFill(piece, TOL);
