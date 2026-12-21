@@ -1,8 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { runGeneration, requestNeedsTracedTabs } from './generation-core.js';
 import type { GenerationRequest } from './generation-core.js';
-import type { ComposableConfig } from '../puzzle/composable-generator.js';
 import { buildShape } from '../test-helpers/build-shape.js';
+import type { CutStyle } from './cut-styles.js';
+import { TracedTabLibraryNotLoadedError } from '../puzzle/topology/traced-tab-loader.js';
 
 const IMAGE = { width: 1080, height: 720 };
 
@@ -66,21 +67,49 @@ describe('runGeneration', () => {
     });
 });
 
-describe('requestNeedsTracedTabs', () => {
-    const base = legacyClassicRequest();
-    const composableClassicTabs: ComposableConfig = { tabGenerator: 'classic' };
-    const composableTracedTabs: ComposableConfig = { tabGenerator: 'traced' };
+describe('requestNeedsTracedTabs agrees with runGeneration', () => {
+    const configsByStyle: Record<CutStyle, Partial<GenerationRequest>[]> = {
+        classic: [{}, { classicConfig: {} }, { classicConfig: { traceSetVersion: 1 } }],
+        wavy: [
+            {},
+            { wavyConfig: {} },
+            { wavyConfig: { borderless: true } },
+            { wavyConfig: { traceSetVersion: 1 } },
+        ],
+        triangles: [{}, { trianglesConfig: {} }, { trianglesConfig: { traceSetVersion: 1 } }],
+        fractal: [{}, { fractalConfig: { borderless: true } }],
+        composable: [
+            {},
+            { composableConfig: {} },
+            { composableConfig: { tabGenerator: 'classic' } },
+            { composableConfig: { tabGenerator: 'none' } },
+            { composableConfig: { tabGenerator: 'traced' } },
+        ],
+    };
 
-    it.each<[string, Partial<GenerationRequest>, boolean]>([
-        ['legacy classic', {}, false],
-        ['sine classic', { classicConfig: { traceSetVersion: 1 } }, true],
-        ['wavy legacy tabs', { cutStyle: 'wavy', wavyConfig: { borderless: false } }, false],
-        ['wavy traced', { cutStyle: 'wavy', wavyConfig: { traceSetVersion: 1 } }, true],
-        ['triangles', { cutStyle: 'triangles' }, true],
-        ['fractal', { cutStyle: 'fractal' }, false],
-        ['composable classic tabs', { cutStyle: 'composable', composableConfig: composableClassicTabs }, false],
-        ['composable traced tabs', { cutStyle: 'composable', composableConfig: composableTracedTabs }, true],
-    ])('%s', (_name, overrides, expected) => {
-        expect(requestNeedsTracedTabs({ ...base, ...overrides })).toBe(expected);
+    const reachesTracedLibrary = (request: GenerationRequest): boolean => {
+        try {
+            runGeneration(request);
+            return false;
+        } catch (error) {
+            if (error instanceof TracedTabLibraryNotLoadedError) return true;
+            throw error;
+        }
+    };
+
+    it.each(
+        Object.entries(configsByStyle).flatMap(([cutStyle, overrides]) =>
+            overrides.map((override) => [cutStyle, JSON.stringify(override), override] as const),
+        ),
+    )('%s %s: needs traced tabs exactly when generation reaches the traced tab library, because a miss generates before the lazy chunk loads', (cutStyle, _label, override) => {
+        const request: GenerationRequest = {
+            cutStyle: cutStyle as CutStyle,
+            gridSize: { cols: 4, rows: 3 },
+            imageSize: IMAGE,
+            seed: 12345,
+            tabDebug: false,
+            ...override,
+        };
+        expect(requestNeedsTracedTabs(request)).toBe(reachesTracedLibrary(request));
     });
 });
