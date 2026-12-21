@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { MAX_GRID_DIM, clampGridDim } from './grid-dim.js';
+import { PUZZLE_SIZE_OPTIONS } from '../../game/puzzle-sizes.js';
 
 describe('clampGridDim', () => {
     it('leaves an in-range integer untouched', () => {
@@ -25,6 +26,14 @@ describe('clampGridDim', () => {
         expect(clampGridDim(3.9)).toBe(3);
         expect(clampGridDim(63.99)).toBe(63);
     });
+
+    it.each(PUZZLE_SIZE_OPTIONS.map(option => [option.id, option.cols, option.rows] as const))(
+        'leaves the %s-piece dialog grid (%d×%d) unchanged because clamping must be a no-op for legitimate puzzles',
+        (_id, cols, rows) => {
+            expect(clampGridDim(cols)).toBe(cols);
+            expect(clampGridDim(rows)).toBe(rows);
+        },
+    );
 
     it('keeps the ceiling generously above the UI grid cap (16×12)', () => {
         expect(MAX_GRID_DIM).toBeGreaterThanOrEqual(16);
