@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { Point } from '../../model/types.js';
 import { createSeededRandom as seeded } from '../seeded-random.js';
+import { ENDPOINT_ON_CURVE_TOLERANCE, VERTEX_MERGE_TOLERANCE } from './dcel.js';
 import { chooseLayout, HAZARD_ALLOWED_PX, layoutHazard, layoutPenalty } from './ripples-layout.js';
 
 const FRAME = { width: 1200, height: 900 };
@@ -20,6 +21,14 @@ describe('layoutPenalty', () => {
         const meetingDistance = Math.hypot(200, 250 / 3);
         expect(layoutPenalty(centers, meetingDistance / 2, { width: 1000, height: 600 }))
             .toBeGreaterThanOrEqual(0.19);
+    });
+});
+
+describe('HAZARD_ALLOWED_PX', () => {
+    const BORDER_SPLIT_ERROR_PX = 2;
+    it('keeps an allowed ring crossing farther from a corner than the border-split error plus the vertex merge tolerance', () => {
+        const clearance = ENDPOINT_ON_CURVE_TOLERANCE - HAZARD_ALLOWED_PX;
+        expect(clearance).toBeGreaterThanOrEqual(BORDER_SPLIT_ERROR_PX + VERTEX_MERGE_TOLERANCE);
     });
 });
 
