@@ -869,6 +869,45 @@ describe('WebGlRenderer', () => {
             expect(host.pendingFrames()).toBe(0);
         });
 
+        test('a puzzle too large for the halo atlas is reported once however often it is redrawn, and again for the next puzzle', () => {
+            const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+            const onHalosUnavailable = vi.fn();
+            const { host, renderer } = setup({ onHalosUnavailable });
+            const tooLarge = () => makeGameState({ pieces: [makeRectPiece({ id: 0, width: 9000, height: 9000 })], groups: [group(0, 0)], imageUrl: null });
+            const first = tooLarge();
+            renderer.renderState(first);
+            renderer.setGroupSelected(0, true);
+            runUntilIdle(host);
+            for (const x of [10, 20, 30]) {
+                host.runTask(() => renderer.renderState({ ...first, groups: [group(0, x)] }));
+                runUntilIdle(host);
+            }
+            expect(warn).toHaveBeenCalledTimes(1);
+            expect(onHalosUnavailable).toHaveBeenCalledTimes(1);
+
+            renderer.renderState(tooLarge());
+            renderer.setGroupSelected(0, true);
+            runUntilIdle(host);
+            expect(onHalosUnavailable.mock.calls).toEqual([['halo-atlas'], ['halo-atlas']]);
+        });
+
+        test('a halo shader that fails to build is reported once per renderer, also after the context is restored', () => {
+            vi.spyOn(console, 'error').mockImplementation(() => {});
+            const onHalosUnavailable = vi.fn();
+            const { host, renderer, canvas } = setup({ onHalosUnavailable }, (source) => source === SILHOUETTE_FS);
+            renderer.renderState(twoPieceGame());
+            renderer.setGroupSelected(1, true);
+            runUntilIdle(host);
+            expect(onHalosUnavailable).toHaveBeenCalledTimes(1);
+
+            canvas.dispatchEvent(new Event('webglcontextlost', { cancelable: true }));
+            canvas.dispatchEvent(new Event('webglcontextrestored'));
+            runUntilIdle(host);
+            renderer.renderState({ ...twoPieceGame(), groups: [group(0, 40), group(1, 200)] });
+            runUntilIdle(host);
+            expect(onHalosUnavailable.mock.calls).toEqual([['halo-shader']]);
+        });
+
         test('a planner failure other than a too-large atlas is not taken for one', () => {
             const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
             vi.spyOn(ShelfPacker.prototype, 'alloc').mockImplementation(() => {
