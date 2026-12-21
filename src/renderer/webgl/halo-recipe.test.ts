@@ -1,11 +1,11 @@
 import { describe, expect, test } from 'vitest';
-import type { Rgba } from '../index.js';
+import type { UnitRgba } from '../index.js';
 import { OUTLINE_PRESETS } from './halo-atlas-plan.js';
 import { gaussianKernel, HALO_STATES, haloMargin, haloSteps, haloTexelsPerUnit } from './halo-recipe.js';
 import { MAX_BLUR_TAPS } from './shaders.js';
 
-const GLOW: Rgba = [1, 0.8, 0.2, 1];
-const BLACK: Rgba = [0, 0, 0, 1];
+const GLOW: UnitRgba = [1, 0.8, 0.2, 1];
+const BLACK: UnitRgba = [0, 0, 0, 1];
 
 describe('haloSteps', () => {
     test('idle with outline preset has no halo', () => {

@@ -1,11 +1,11 @@
-import type { Rgba, RendererAppearance } from '../appearance.js';
+import type { UnitRgba, RendererAppearance } from '../appearance.js';
 
 export const HALO_STATES = ['idle', 'selected', 'dragging', 'selected-dragging'] as const;
 export type HaloState = (typeof HALO_STATES)[number];
 
 export interface HaloStep {
     sigma: number;
-    color: Rgba;
+    color: UnitRgba;
     alpha: number;
     prefix?: true;
 }
@@ -21,7 +21,7 @@ const GLOW_LAYERS = [
 export function haloSteps(
     state: HaloState,
     outline: RendererAppearance['outline'],
-    glow: Rgba,
+    glow: UnitRgba,
 ): readonly HaloStep[] {
     const steps: HaloStep[] = [];
     if (state === 'dragging' || state === 'selected-dragging') steps.push(dragShadow());

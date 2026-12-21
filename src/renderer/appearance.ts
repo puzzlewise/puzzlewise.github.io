@@ -1,12 +1,12 @@
-export type Rgba = readonly [number, number, number, number];
+export type UnitRgba = readonly [number, number, number, number];
 
 export interface RendererAppearance {
     outline: 'outline' | 'shadow' | 'none';
-    outlineColor: Rgba;
+    outlineColor: UnitRgba;
     constantWidth: boolean;
     innerOutline: boolean;
-    selectionGlowColor: Rgba;
-    backgroundColor: Rgba;
+    selectionGlowColor: UnitRgba;
+    backgroundColor: UnitRgba;
     pieceOpacity: number;
     debugPieces: boolean;
     matelessEdges: boolean;
