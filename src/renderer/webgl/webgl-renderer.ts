@@ -164,7 +164,7 @@ export class WebGlRenderer implements Renderer {
             this.viewport = value;
             this.markDirty({ frame: true });
         },
-        rotation: (groupId, deg, pivot) => this.overrideRotation(groupId, deg, pivot),
+        rotation: (groupId, deg, pivotLocal) => this.overrideRotation(groupId, deg, pivotLocal),
     });
     private readonly frames = new FrameScheduler(window, {
         draw: (inFrame) => this.drawIfDirty(inFrame),
@@ -369,10 +369,10 @@ export class WebGlRenderer implements Renderer {
         this.markDirty(groupStateDirt(before, game.scene.groupState(groupId), this.appearance));
     }
 
-    private overrideRotation(groupId: number, deg: number, pivot: Point): void {
+    private overrideRotation(groupId: number, deg: number, pivotLocal: Point): void {
         const game = this.game;
         if (!game) return;
-        game.scene.setRotationOverride(groupId, deg, pivot);
+        game.scene.setRotationOverride(groupId, deg, pivotLocal);
         this.markDirty({ transforms: true, frame: true });
     }
 
