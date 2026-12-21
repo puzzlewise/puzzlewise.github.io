@@ -64,8 +64,8 @@ export interface FractalConfig {
 }
 
 export function generateFractalPuzzle(
-    cols: number,
-    rows: number,
+    tileCols: number,
+    tileRows: number,
     imageSize: Size,
     seed: number,
     config?: FractalConfig,
@@ -78,7 +78,7 @@ export function generateFractalPuzzle(
     const rad = 6.0;
     const frameOffset = 0;
 
-    const grid = new CellGrid(cols, rows);
+    const grid = new CellGrid(tileCols, tileRows);
     const pieces: DiagonalConnection[][] = [];
 
     while (grid.nunvisited > 0) {
@@ -100,9 +100,9 @@ export function generateFractalPuzzle(
     while (fillHoles(grid, pieces, false)) {}
     fillHoles(grid, pieces, true);
 
-    adoptOrphanTiles(grid, pieces, cols, rows);
+    adoptOrphanTiles(grid, pieces, tileCols, tileRows);
 
-    fillEmptyCells(grid, pieces, cols, rows);
+    fillEmptyCells(grid, pieces, tileCols, tileRows);
 
     const attached = new Set<string>();
     for (const p of pieces) {
@@ -113,11 +113,11 @@ export function generateFractalPuzzle(
     }
     const orphanDiscs: Array<{ tile: Tile; ownerPieceIdx: number }> = [];
     if (!borderless) {
-        for (let y = 0; y < rows; y++) {
-            for (let x = 0; x < cols; x++) {
+        for (let y = 0; y < tileRows; y++) {
+            for (let x = 0; x < tileCols; x++) {
                 if (attached.has(`${x},${y}`)) continue;
 
-                const ownerPieceIdx = findDiagonalOwner(pieces, x, y, cols, rows);
+                const ownerPieceIdx = findDiagonalOwner(pieces, x, y, tileCols, tileRows);
                 if (ownerPieceIdx === -1) {
                     diagnostics.warn(
                         `[fractal] Orphan tile (${x},${y}) has no adjacent`
@@ -131,7 +131,7 @@ export function generateFractalPuzzle(
     }
 
     return convertToStandardPieces(
-        pieces, orphanDiscs, rad, frameOffset, imageSize, cols, rows, borderless,
+        pieces, orphanDiscs, rad, frameOffset, imageSize, tileCols, tileRows, borderless,
     );
 }
 
