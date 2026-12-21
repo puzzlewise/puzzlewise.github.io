@@ -20,7 +20,7 @@ export interface ProximityContext {
     candidates: GroupBorderEdge[];
     tolerancePx: number;
     rotationToleranceDeg: number;
-    latchedCandidateIndex: number | null;
+    readonly latchedCandidateIndex: number | null;
 }
 
 export function selectStickyWinner(
@@ -55,7 +55,8 @@ export function selectStickyWinner(
             }
         }
     }
-    ctx.latchedCandidateIndex = chosenIndex;
+    const latch: { latchedCandidateIndex: number | null } = ctx;
+    latch.latchedCandidateIndex = chosenIndex;
     if (chosen === null || chosenIndex === null) return null;
     return { measurement: chosen, candidate: ctx.candidates[chosenIndex] };
 }
