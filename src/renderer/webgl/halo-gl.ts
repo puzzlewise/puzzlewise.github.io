@@ -356,7 +356,7 @@ export class HaloAtlas {
             gl.viewport(x, y, region.w, region.h);
             gl.scissor(x, y, region.w, region.h);
             gl.uniform1i(su.refSlot, silhouette.refSlot);
-            gl.uniform2f(su.origin, layout.originX, layout.originY);
+            gl.uniform2f(su.origin, layout.originRefLocalX, layout.originRefLocalY);
             gl.uniform1f(su.texelsPerUnit, layout.texelsPerUnit);
             gl.uniform2f(su.size, region.w, region.h);
             gl.drawElements(gl.TRIANGLES, silhouette.indices.length, gl.UNSIGNED_INT, offsets[i]! * Uint32Array.BYTES_PER_ELEMENT);
