@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, test } from 'vitest';
 import type { Size } from '../model/types.js';
 import {
     buildPieceFill,
-    FLATTEN_TOLERANCE,
+    FLATTEN_TOLERANCE_WORLD,
     MAX_COMPACTNESS,
     MAX_FILL_POINTS,
     measureOutlineGroup,
@@ -138,7 +138,7 @@ export function describeFillMargins(names: readonly string[]): void {
                         for (const seed of small ? seeds : ONE_SEED) {
                             const { pieces } = runGeneration({ ...style, gridSize, imageSize, seed, tabDebug: false });
                             for (const piece of pieces) {
-                                const mesh = buildPieceFill(piece, FLATTEN_TOLERANCE);
+                                const mesh = buildPieceFill(piece, FLATTEN_TOLERANCE_WORLD);
                                 for (const group of outlineGroups(mesh.loops)) {
                                     const { points, compactness } = measureOutlineGroup(group);
                                     if (mesh.fillOmitted

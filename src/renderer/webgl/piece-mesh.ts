@@ -75,7 +75,7 @@ function distanceToLoop(loop: Point[], p: Point): number {
 const BOUNDARY_EPSILON = 1e-4;
 const STROKE_SIMPLIFY_FRACTION = 0.25;
 const DIRECTION_EPSILON = 1e-9;
-export const FLATTEN_TOLERANCE = 0.1;
+export const FLATTEN_TOLERANCE_WORLD = 0.1;
 
 export const SPIKY_MIN_POINTS = 1024;
 export const MAX_COMPACTNESS = 64;

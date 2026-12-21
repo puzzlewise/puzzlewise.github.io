@@ -6,7 +6,7 @@ import { generateProceduralPuzzle } from '../../puzzle/procedural-generator.js';
 import { preloadTracedTabGenerator } from '../../puzzle/topology/traced-tab-loader.js';
 import { GEOMETRY_PRECISION_DECIMALS } from '../../model/quantize-geometry.js';
 import { makePiece } from '../../test-helpers/fixtures.js';
-import { buildPieceFill, FLATTEN_TOLERANCE, type PieceMesh } from './piece-mesh.js';
+import { buildPieceFill, FLATTEN_TOLERANCE_WORLD, type PieceMesh } from './piece-mesh.js';
 import { SEAM_WELD_TOLERANCE, weldSeams } from './seam-weld.js';
 
 type Mates = Record<number, [pieceId: number, edgeId: number]>;
@@ -29,7 +29,7 @@ function shifted(corners: Point[], indexes: number[], dx: number): Point[] {
 }
 
 function meshesOf(pieces: Piece[]): PieceMesh[] {
-    return pieces.map((piece) => buildPieceFill(piece, FLATTEN_TOLERANCE));
+    return pieces.map((piece) => buildPieceFill(piece, FLATTEN_TOLERANCE_WORLD));
 }
 
 function weldedAt(welded: Map<number, Float32Array>, mesh: PieceMesh, local: Point): [number, number] {
@@ -169,7 +169,7 @@ describe('weldSeams', () => {
 
     test('skips pieces without a fill', () => {
         const [a, b] = pair(0.01);
-        const meshes = [buildPieceFill(a, FLATTEN_TOLERANCE), buildPieceFill(b, FLATTEN_TOLERANCE, false)];
+        const meshes = [buildPieceFill(a, FLATTEN_TOLERANCE_WORLD), buildPieceFill(b, FLATTEN_TOLERANCE_WORLD, false)];
         const welded = weldSeams([a, b], meshes);
         expect(welded.has(1)).toBe(false);
         expect(weldedAt(welded, meshes[0], { x: 100, y: 50 })).toEqual([100, 50]);

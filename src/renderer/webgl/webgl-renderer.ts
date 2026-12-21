@@ -32,7 +32,7 @@ import { PhotoLoader } from './photo-loader.js';
 import { watchDevicePixelRatio } from './pixel-ratio.js';
 import { sliceUv, textureSizeFor } from './photo-mapping.js';
 import { CLIP_TEXTURE_WIDTH } from './corner-clip.js';
-import { buildPieceFill, buildPieceStrokes, emptyPieceMesh, FLATTEN_TOLERANCE, type PieceMesh } from './piece-mesh.js';
+import { buildPieceFill, buildPieceStrokes, emptyPieceMesh, FLATTEN_TOLERANCE_WORLD, type PieceMesh } from './piece-mesh.js';
 import {
     appearanceDirt,
     clientToCanvas,
@@ -842,9 +842,9 @@ function buildFills(
     const meshes = pieces.map((piece, index) => {
         if (filledInBudget === pieces.length && now() - start >= FILL_BUDGET_MS) filledInBudget = index;
         try {
-            return buildPieceFill(piece, FLATTEN_TOLERANCE, index < filledInBudget);
+            return buildPieceFill(piece, FLATTEN_TOLERANCE_WORLD, index < filledInBudget);
         } catch (error) {
-            return emptyPieceMesh(piece, FLATTEN_TOLERANCE, error);
+            return emptyPieceMesh(piece, FLATTEN_TOLERANCE_WORLD, error);
         }
     });
     const unfilled = meshes.filter((mesh) => mesh.fillOmitted);
