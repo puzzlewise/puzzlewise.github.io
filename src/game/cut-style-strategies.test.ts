@@ -160,9 +160,8 @@ describe('selectTriangleRows', () => {
             .toBeGreaterThan(selectTriangleRows(192, landscape));
     });
 
-    it('respects the generator row cap on extreme portraits', () => {
-        expect(selectTriangleRows(192, { width: 200, height: 1080 }))
-            .toBeLessThanOrEqual(16);
+    it('reaches 16 rows on an extreme portrait because released Triangles links re-run a search that includes the 16-row cap', () => {
+        expect(selectTriangleRows(192, { width: 200, height: 1080 })).toBe(16);
     });
 });
 
