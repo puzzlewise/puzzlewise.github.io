@@ -3,9 +3,9 @@ import type { BoundingBox } from './curve.js';
 import type { TopologyGraph, HalfEdge } from './dcel.js';
 import type { TabGenerator, TabPolicy, TopologyEdge } from './plugin-types.js';
 
-const ENDPOINT_TOLERANCE = 0.5;
-const CROSSING_ENDPOINT_TOLERANCE = 2;
-const CROSSING_BBOX_MARGIN = 0.5;
+const ENDPOINT_TOLERANCE_PX = 0.5;
+const CROSSING_ENDPOINT_TOLERANCE_PX = 2;
+const CROSSING_BBOX_MARGIN_PX = 0.5;
 
 const BUMP_SAMPLE_COUNT = 60;
 const BUMP_OVERLAP_THRESHOLD = 0.5;
@@ -104,7 +104,7 @@ function isAcceptable(
 function endpointsMatch(candidate: Curve, original: Curve): boolean {
     const ds = pointDist(candidate.start, original.start);
     const de = pointDist(candidate.end, original.end);
-    return ds < ENDPOINT_TOLERANCE && de < ENDPOINT_TOLERANCE;
+    return ds < ENDPOINT_TOLERANCE_PX && de < ENDPOINT_TOLERANCE_PX;
 }
 
 function introducesNewCrossing(
@@ -124,14 +124,14 @@ function introducesNewCrossing(
         seen.add(he.twin.id);
         if (he.id === self.id || he.id === self.twin.id) continue;
 
-        if (!boxesOverlap(candBox, boxOf(he), CROSSING_BBOX_MARGIN)) continue;
+        if (!boxesOverlap(candBox, boxOf(he), CROSSING_BBOX_MARGIN_PX)) continue;
 
         const intersections = candidate.intersect(he.curve);
         for (const ix of intersections) {
             const dStart = pointDist(ix.point, candStart);
             const dEnd = pointDist(ix.point, candEnd);
-            if (dStart < CROSSING_ENDPOINT_TOLERANCE) continue;
-            if (dEnd < CROSSING_ENDPOINT_TOLERANCE) continue;
+            if (dStart < CROSSING_ENDPOINT_TOLERANCE_PX) continue;
+            if (dEnd < CROSSING_ENDPOINT_TOLERANCE_PX) continue;
             return true;
         }
     }
