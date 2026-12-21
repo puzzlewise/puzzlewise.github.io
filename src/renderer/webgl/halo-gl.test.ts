@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import type { RendererAppearance } from '../appearance.js';
-import { ATLAS_GUTTER, ATLAS_LAYER_SIZE, type AtlasRect, type Bounds, planAtlas, slotSize } from './halo-atlas-plan.js';
+import { ATLAS_GUTTER, ATLAS_LAYER_SIZE, type AtlasRect, type Bounds, planAtlas, scratchBytes, slotSize } from './halo-atlas-plan.js';
 import { ShaderBuildError } from './gl-context.js';
 import { createHaloPrograms, HaloAtlas, type HaloAtlasOptions } from './halo-gl.js';
 import type { HaloSource } from './halo-slots.js';
@@ -579,6 +579,17 @@ describe('HaloAtlas', () => {
         }
         expect(passes(programs.mip)).toHaveLength(6);
         for (const draw of passes(programs.mip)) expect([draw.target, draw.blend, draw.scissor]).toEqual(['atlas', false, false]);
+    });
+
+    test('scratchBytes counts the R8 silhouette, RGBA8 halo and R8 blur targets the atlas allocates', () => {
+        const { calls } = setup(new Map([[1, { refPiece: 10, fills: square(100) }]]));
+        const targets = calls.filter((c) => c.name === 'texStorage2D').map((c) => c.args as [string, number, string, number, number]);
+        expect(targets.map(([, , format]) => format)).toEqual(['R8', 'RGBA8', 'R8']);
+        const [, , , w, h] = targets[0];
+        for (const [, , , tw, th] of targets) expect([tw, th]).toEqual([w, h]);
+        const bytesPerTexel: Record<string, number> = { R8: 1, RGBA8: 4 };
+        const perTexel = targets.reduce((sum, [, , format]) => sum + bytesPerTexel[format], 0);
+        expect(scratchBytes({ w, h })).toBe(w * h * perTexel);
     });
 
     test('a halo program that fails to build throws, and the programs built before it are deleted', () => {
