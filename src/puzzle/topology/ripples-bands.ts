@@ -90,7 +90,7 @@ export function placeCuts(
         for (let k = 1; k <= region.lastRing; k++) {
             const band: number[] = [];
             const crossBandGap = cutClearance(s) / (k * w);
-            const sameBandGap = (MIN_PIECE * s) / ((k + 0.5) * w);
+            const sameBandGap = (MIN_PIECE_NORMAL_PIECES_OR_PIECE_LENGTHS * s) / ((k + 0.5) * w);
             for (const arc of region.arcsOf(k)) {
                 for (const target of stretchTargets(region, k, arc.interval, params, rng)) {
                     const theta = clearOfBand(target, previousBand, crossBandGap, x => region.cutEnd(k, x) !== undefined);
@@ -156,7 +156,7 @@ const CUT_CLEARANCE_PIECE_LENGTHS = 0.25;
 const KNOB_EDGE_PX = minTabEdgeLength(DEFAULT_TAB_PLACEMENT) + 2;
 const KNOB_CLEARANCE_MAX_PIECE_LENGTHS = 0.4;
 const SNAP_REACH_NORMAL_PIECES = 0.6;
-const MIN_PIECE = 0.4;
+const MIN_PIECE_NORMAL_PIECES_OR_PIECE_LENGTHS = 0.4;
 const CUT_JITTER = 0.2;
 const SPLIT_RESERVE = 0.25;
 
@@ -394,11 +394,11 @@ function snapToClear(
     const kept: number[] = [];
     for (const position of picks) {
         const previous = kept.at(-1);
-        if (previous === undefined || cumulative[position] - cumulative[previous] > MIN_PIECE * normal) kept.push(position);
+        if (previous === undefined || cumulative[position] - cumulative[previous] > MIN_PIECE_NORMAL_PIECES_OR_PIECE_LENGTHS * normal) kept.push(position);
     }
     if (cyclic && kept.length > 1) {
         const wrapGap = total - cumulative[kept[kept.length - 1]] + cumulative[kept[0]];
-        if (wrapGap < MIN_PIECE * normal) kept.pop();
+        if (wrapGap < MIN_PIECE_NORMAL_PIECES_OR_PIECE_LENGTHS * normal) kept.pop();
     }
     return kept.map(position => samples[indices[position]].theta);
 }
