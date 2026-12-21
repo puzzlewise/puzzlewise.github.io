@@ -5,7 +5,7 @@ import { CLIP_HEADER_TEXELS, CLIP_MAX_EXTENT, CLIP_MAX_POINTS, cornerClip, outsi
 import { clipLimit, cornerReach } from './inner-tails.js';
 import { runGeneration } from '../../game/generation-core.js';
 import { preloadTracedTabGenerator } from '../../puzzle/topology/traced-tab-loader.js';
-import { buildPieceFill, buildPieceStrokes, FLATTEN_TOLERANCE, insideEvenOdd } from './piece-mesh.js';
+import { buildPieceFill, buildPieceStrokes, FLATTEN_TOLERANCE_WORLD, insideEvenOdd } from './piece-mesh.js';
 import { OUTLINE_HALF_WIDTH, type StrokeCorner } from './stroke-mesh.js';
 import { cornerAlong, dir, straightCorner } from '../../test-helpers/stroke-corners.js';
 import { compileGlslFunction } from '../../test-helpers/glsl-eval.js';
@@ -225,7 +225,7 @@ describe('corner records of generated puzzles', () => {
         });
         let records = 0;
         for (const piece of pieces) {
-            for (const stroke of buildPieceStrokes(buildPieceFill(piece, FLATTEN_TOLERANCE)).values()) {
+            for (const stroke of buildPieceStrokes(buildPieceFill(piece, FLATTEN_TOLERANCE_WORLD)).values()) {
                 for (const record of [stroke.startClip, stroke.endClip]) {
                     if (!record) continue;
                     records++;
