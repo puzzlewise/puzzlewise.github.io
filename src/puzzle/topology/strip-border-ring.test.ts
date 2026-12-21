@@ -36,7 +36,7 @@ describe('stripBorderRing', () => {
         expect(survivor.edges.find((e) => e.id === 11)!.matePieceId).toBe(2);
     });
 
-    it('reconciles autoGroups: drops removed pieces and 1-piece groups', () => {
+    it('reconciles autoGroups: drops removed pieces and emptied groups but keeps every survivor in a group', () => {
         const p0 = piece(0, [edge(0, -1, -1)]);
         const p1 = piece(1, [edge(10, 0, 0), edge(11, 2, 20)]);
         const p2 = piece(2, [edge(20, 1, 11), edge(21, 3, 30)]);
@@ -47,7 +47,26 @@ describe('stripBorderRing', () => {
         ];
         const { pieces, autoGroups } = stripBorderRing([p0, p1, p2, p3], groups);
         expect(pieces.map((p) => p.id).sort((a, b) => a - b)).toEqual([1, 2, 3]);
-        expect(autoGroups).toEqual([{ id: 1, pieceIds: [2, 3] }]);
+        expect(autoGroups).toEqual([
+            { id: 0, pieceIds: [1] },
+            { id: 1, pieceIds: [2, 3] },
+        ]);
+    });
+
+    it('drops a group whose pieces were all removed', () => {
+        const p0 = piece(0, [edge(0, -1, -1)]);
+        const p1 = piece(1, [edge(10, 2, 20)]);
+        const p2 = piece(2, [edge(20, 1, 10)]);
+        const groups = [
+            { id: 0, pieceIds: [0] },
+            { id: 1, pieceIds: [1] },
+            { id: 2, pieceIds: [2] },
+        ];
+        const { autoGroups } = stripBorderRing([p0, p1, p2], groups);
+        expect(autoGroups).toEqual([
+            { id: 1, pieceIds: [1] },
+            { id: 2, pieceIds: [2] },
+        ]);
     });
 
     it('is a no-op on a graph with no border edges', () => {
