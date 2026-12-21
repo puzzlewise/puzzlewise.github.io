@@ -152,7 +152,7 @@ const JOIN_TOLERANCE_PX = 0.5;
 const RING_END_MARGIN_PX = ENDPOINT_ON_CURVE_TOLERANCE;
 const FRAME_CUT_MIN_BAND_WIDTHS = 0.35;
 const FRAME_CUT_MAX_BAND_WIDTHS = 0.88;
-const CUT_CLEARANCE = 0.25;
+const CUT_CLEARANCE_PIECE_LENGTHS = 0.25;
 const KNOB_EDGE_PX = minTabEdgeLength(DEFAULT_TAB_PLACEMENT) + 2;
 const KNOB_CLEARANCE_MAX = 0.4;
 const SNAP_REACH = 0.6;
@@ -287,7 +287,7 @@ function stretchTargets(
 
 function cutClearance(s: number): number {
     const knobFits = KNOB_EDGE_PX <= KNOB_CLEARANCE_MAX * s;
-    return Math.max(CUT_CLEARANCE * s, knobFits ? KNOB_EDGE_PX : 0);
+    return Math.max(CUT_CLEARANCE_PIECE_LENGTHS * s, knobFits ? KNOB_EDGE_PX : 0);
 }
 
 function sampleBand(region: RegionView, k: number, a0: number, a1: number, w: number): Sample[] {
