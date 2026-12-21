@@ -2,6 +2,12 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { tracedTabGenerator } from './traced-tab-generator.js';
 import { Curve } from './curve.js';
 import { createSeededRandom } from '../seeded-random.js';
+import { scaleBezierPath } from '../composable/bezier-path.js';
+import {
+    computeTabPlacement,
+    spliceSmoothedFromPath,
+    DEFAULT_TAB_PLACEMENT,
+} from './tab-generator-helpers.js';
 
 describe('tracedTabGenerator', () => {
     it('has id "traced"', () => {
@@ -181,5 +187,54 @@ describe('tracedTabGenerator.generateVariants null slots', () => {
         const edge = Curve.line({ x: 0, y: 0 }, { x: 240, y: 0 });
         const slots = [...generator.generateVariants!(edge, createSeededRandom(7), {})];
         expect(slots.map(slot => slot === null)).toEqual([true, true, false, false]);
+    });
+});
+
+describe('tracedTabGenerator deep ladder order', () => {
+    const fittingPath = [
+        { x: 0.35, y: 0 }, { x: 0.37, y: 0.1 }, { x: 0.4, y: 0.2 },
+        { x: 0.5, y: 0.25 },
+        { x: 0.6, y: 0.2 }, { x: 0.63, y: 0.1 }, { x: 0.65, y: 0 },
+    ];
+
+    afterEach(() => {
+        vi.doUnmock('../composable/tab-shapes-traced.js');
+        vi.resetModules();
+    });
+
+    it('tries each scale upright then inverted, largest first, then the center-pulled tier, because the first surviving rung is committed', async () => {
+        vi.resetModules();
+        vi.doMock('../composable/tab-shapes-traced.js', async importOriginal => ({
+            ...(await importOriginal<typeof import('../composable/tab-shapes-traced.js')>()),
+            createTracedTabTemplate: () => ({
+                name: 'fits-at-every-scale',
+                generate: () => fittingPath,
+            }),
+        }));
+        const { tracedTabGenerator: mockedTemplateGenerator } = await import('./traced-tab-generator.js');
+        const edge = Curve.line({ x: 0, y: 0 }, { x: 240, y: 0 });
+        const placement = computeTabPlacement(edge, DEFAULT_TAB_PLACEMENT, createSeededRandom(7))!;
+        const { tCenter, isTab } = placement;
+        const tPulled = tCenter + (0.5 - tCenter) * 0.5;
+        const shrink = 0.8;
+        const scales = [1, shrink, shrink * shrink, shrink * shrink * shrink];
+        const rungs: Array<[number, boolean, number]> = [];
+        for (const scale of scales) {
+            rungs.push([tCenter, isTab, scale], [tCenter, !isTab, scale]);
+        }
+        rungs.push([tPulled, isTab, scales[3]], [tPulled, !isTab, scales[3]]);
+
+        const actual = [
+            ...mockedTemplateGenerator.generateVariants!(edge, createSeededRandom(7), { deepResolve: true }),
+        ];
+
+        expect(actual).toHaveLength(10);
+        rungs.forEach(([tc, tab, scale], i) => {
+            const expected = spliceSmoothedFromPath(
+                edge, tc, tab, scaleBezierPath(fittingPath, scale, scale),
+            );
+            expect(expected).not.toBeNull();
+            expect(actual[i]!.segments).toEqual(expected!.segments);
+        });
     });
 });
