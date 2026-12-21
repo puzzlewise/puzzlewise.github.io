@@ -257,6 +257,15 @@ describe('HaloAtlas', () => {
         expect(perCall.filter((n) => n > 0).length).toBeGreaterThan(1);
     });
 
+    test('a batch filled to its fetch budget still commits within the single call that starts it', () => {
+        const groups = new Map(Array.from({ length: 24 }, (_, i) => [i, { refPiece: i, fills: square(200) }] as const));
+        const { atlas } = withScratch(groups, { w: ATLAS_LAYER_SIZE, h: ATLAS_LAYER_SIZE });
+        for (const id of groups.keys()) atlas.slots.request(id, 'selected-dragging', 'k');
+        const perCall = commitsPerCall(atlas);
+        expect(perCall.length).toBeGreaterThan(1);
+        expect(perCall[0]).toBeGreaterThan(0);
+    });
+
     test('a batch wraps to a new shelf without overlap, and one that would overflow waits', () => {
         const groups = new Map(Array.from({ length: 5 }, (_, i) => [i, { refPiece: i, fills: square(100) }] as const));
         const { atlas, calls } = withScratch(groups, { w: 256, h: 256 });
