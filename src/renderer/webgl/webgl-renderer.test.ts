@@ -11,7 +11,7 @@ import { combOutline, makeGameState, makeOutlinePiece, makeRectPiece } from '../
 import { CONTEXT_RESTORE_TIMEOUT_MS } from './context-loss.js';
 import { ShaderBuildError } from './gl-context.js';
 import { ATLAS_LAYER_SIZE, ATLAS_LEVELS, AtlasTooLargeError, ShelfPacker } from './halo-atlas-plan.js';
-import { CLIP_TEXTURE_UNIT, KIND_DEBUG_STROKE, KIND_HALO, KIND_MATELESS, MAIN_ATTRIBUTES, MAIN_VERTEX_FLOATS, SILHOUETTE_FS } from './shaders.js';
+import { CLIP_TEXTURE_UNIT, KIND_DEBUG_STROKE, KIND_HALO, KIND_MATELESS, MAIN_ATTRIBUTES, MAIN_VERTEX_FLOATS, SILHOUETTE_FS, TRANSFORM_TEXTURE_UNIT } from './shaders.js';
 import { SETTLE_GRACE_MS, VIEWPORT_TRANSITION_MS } from '../types.js';
 import { WebGlRenderer, type WebGlRendererOptions } from './webgl-renderer.js';
 import { insideEvenOdd, outlineGroups, type PieceMesh } from './piece-mesh.js';
@@ -446,6 +446,72 @@ describe('WebGlRenderer', () => {
                 expect(data).toHaveLength(4 * MAIN_VERTEX_FLOATS);
             }
             expect(writes.some(({ data }) => data.some((v) => v !== 0 && v !== KIND_HALO))).toBe(true);
+        });
+
+        const firstAfter = (calls: Call[], start: number, matches: (call: Call, unit: unknown, program: unknown) => boolean): number => {
+            let unit: unknown;
+            let program: unknown;
+            for (const [i, call] of calls.entries()) {
+                if (call.name === 'activeTexture') unit = call.args[0];
+                if (call.name === 'useProgram') program = call.args[0];
+                if (i >= start && matches(call, unit, program)) return i;
+            }
+            return -1;
+        };
+        const silhouettePrograms = (calls: Call[]): Set<unknown> => {
+            const sourceOf = (shader: unknown) => calls.find((c) => c.name === 'shaderSource' && c.args[0] === shader)?.args[1];
+            return new Set(calls.filter((c) => c.name === 'attachShader' && sourceOf(c.args[1]) === SILHOUETTE_FS).map((c) => c.args[0]));
+        };
+        const firstSilhouetteDraw = (calls: Call[], start: number): number => {
+            const programs = silhouettePrograms(calls);
+            return firstAfter(calls, start, (call, _unit, program) => call.name === 'drawElements' && programs.has(program));
+        };
+
+        test('a frame that moves a group and builds its halo uploads the new transforms before the first silhouette draw, because the silhouette pass reads that frame\'s transforms', () => {
+            const { host, fake, renderer } = setup();
+            const game = twoPieceGame();
+            renderer.renderState(game);
+            runUntilIdle(host);
+            const start = fake.calls.length;
+
+            renderer.renderState({ ...game, groups: [group(0, 0), group(1, 260)] });
+            renderer.setGroupSelected(1, true);
+            runUntilIdle(host);
+
+            const silhouetteDraw = firstSilhouetteDraw(fake.calls, start);
+            const transformUpload = firstAfter(fake.calls, start, (call, unit) => call.name === 'texSubImage2D' && unit === TRANSFORM_TEXTURE_UNIT);
+            expect(silhouetteDraw).toBeGreaterThan(-1);
+            expect(transformUpload).toBeGreaterThan(-1);
+            expect(transformUpload).toBeLessThan(silhouetteDraw);
+        });
+
+        test('every vertex a silhouette draw indexes is already in the vertex buffer when the frame that adds the strokes also builds the halo', () => {
+            const { host, fake, renderer } = setup();
+            renderer.renderState(twoPieceGame());
+            renderer.setGroupSelected(1, true);
+            runUntilIdle(host);
+
+            const programs = silhouettePrograms(fake.calls);
+            const firstUpload = fake.calls.findIndex((c) => c.name === 'bufferData' && c.args[1] instanceof Float32Array);
+            const vertexBuffer = fake.calls.slice(0, firstUpload).findLast((c) => c.name === 'bindBuffer')!.args[1];
+            let bound: unknown;
+            let program: unknown;
+            let uploaded = 0;
+            let indices: Uint32Array = new Uint32Array();
+            const draws: { highest: number; uploaded: number }[] = [];
+            for (const call of fake.calls) {
+                if (call.name === 'bindBuffer') bound = call.args[1];
+                if (call.name === 'useProgram') program = call.args[0];
+                if (call.name === 'bufferData' && bound === vertexBuffer && call.args[1] instanceof Float32Array) uploaded = call.args[1].length / MAIN_VERTEX_FLOATS;
+                if (call.name === 'bufferData' && call.args[1] instanceof Uint32Array) indices = call.args[1];
+                if (call.name === 'drawElements' && programs.has(program)) {
+                    const [, count, , byteOffset] = call.args as number[];
+                    const first = byteOffset / Uint32Array.BYTES_PER_ELEMENT;
+                    draws.push({ highest: Math.max(...indices.subarray(first, first + count)), uploaded });
+                }
+            }
+            expect(draws.length).toBeGreaterThan(0);
+            for (const draw of draws) expect(draw.highest).toBeLessThan(draw.uploaded);
         });
 
         test('selecting a group builds its glow in animation frames, then frames stop', () => {
