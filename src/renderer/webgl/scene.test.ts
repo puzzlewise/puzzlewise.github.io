@@ -90,7 +90,7 @@ describe('Scene', () => {
             pieces,
             groups: [{
                 id: 10,
-                pieces: new Map([[0, { x: 0, y: 0 }], [1, { x: 100.0000000001, y: 0 }], [2, { x: 200, y: 0 }]]),
+                pieces: new Map([[0, { x: 0, y: 0 }], [1, { x: 100.0009, y: 0 }], [2, { x: 200, y: 0 }]]),
                 position: { x: 37.3, y: -12.9 },
                 rotation: 33,
             }],
@@ -104,6 +104,33 @@ describe('Scene', () => {
         shared();
         scene.setRotationOverride(10, 50, { x: 10, y: 20 });
         shared();
+    });
+
+    test('a piece 0.0009 from its home offset in either axis shares the first piece\'s transform and one 0.0011 away keeps its own', () => {
+        const offsets: Point[] = [
+            { x: 0, y: 0 }, { x: 100.0009, y: 0 }, { x: 200, y: 0.0009 },
+            { x: 300.0011, y: 0 }, { x: 400, y: 0.0011 }, { x: 500.0009, y: -0.0009 },
+        ];
+        const pieces = offsets.map((_, id) => makeRectPiece({ id }));
+        const state = makeGameState({
+            pieces,
+            groups: [{ id: 10, pieces: new Map(offsets.map((o, id) => [id, o])), position: { x: 37.3, y: -12.9 }, rotation: 33 }],
+        });
+        const t = makeScene(state).pieceTransforms();
+        const sharesFirst = offsets.map((_, i) => slot(t, i).slice(2, 4).join() === slot(t, 0).slice(2, 4).join());
+        expect(sharesFirst).toEqual([true, true, true, false, false, true]);
+    });
+
+    test('a piece is compared with the group\'s first piece and not the previous one, so shared offsets cannot drift apart in steps', () => {
+        const offsets: Point[] = [{ x: 0, y: 0 }, { x: 100.0009, y: 0 }, { x: 200.0018, y: 0 }];
+        const pieces = offsets.map((_, id) => makeRectPiece({ id }));
+        const state = makeGameState({
+            pieces,
+            groups: [{ id: 10, pieces: new Map(offsets.map((o, id) => [id, o])), position: { x: 37.3, y: -12.9 }, rotation: 33 }],
+        });
+        const t = makeScene(state).pieceTransforms();
+        expect(slot(t, 1).slice(2, 4)).toEqual(slot(t, 0).slice(2, 4));
+        expect(slot(t, 2).slice(2, 4)).not.toEqual(slot(t, 0).slice(2, 4));
     });
 
     test('a piece whose offset is not home-relative keeps its own transform', () => {
