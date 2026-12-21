@@ -4,9 +4,10 @@ import { finalizePieceGeometry } from '../../model/finalize-geometry.js';
 import type { Edge, Piece, Point } from '../../model/types.js';
 import { generateProceduralPuzzle } from '../../puzzle/procedural-generator.js';
 import { preloadTracedTabGenerator } from '../../puzzle/topology/traced-tab-loader.js';
+import { GEOMETRY_PRECISION_DECIMALS } from '../../model/quantize-geometry.js';
 import { makePiece } from '../../test-helpers/fixtures.js';
 import { buildPieceFill, FLATTEN_TOLERANCE, type PieceMesh } from './piece-mesh.js';
-import { weldSeams } from './seam-weld.js';
+import { SEAM_WELD_TOLERANCE, weldSeams } from './seam-weld.js';
 
 type Mates = Record<number, [pieceId: number, edgeId: number]>;
 
@@ -83,6 +84,35 @@ describe('weldSeams', () => {
             const a = weldedAt(welded, meshes[0], { x: 100, y });
             expect(weldedAt(welded, meshes[1], { x: 0.01, y })).toEqual(a);
             expect(a).toEqual([100, y]);
+        }
+    });
+
+    test('the weld tolerance exceeds one quantum of stored path geometry, so mates that disagree by a quantum plus rounding still weld', () => {
+        expect(SEAM_WELD_TOLERANCE).toBeGreaterThan(10 ** -GEOMETRY_PRECISION_DECIMALS);
+    });
+
+    test('welds a seam on the 8,192-unit image edge that share links allow, along x', () => {
+        const pieces = [
+            quad(0, { x: 8092, y: 0 }, SQUARE, { 1: [1, 13] }),
+            quad(1, { x: 8192, y: 0 }, shifted(SQUARE, [0, 3], 0.01), { 3: [0, 1] }),
+        ];
+        const meshes = meshesOf(pieces);
+        const welded = weldSeams(pieces, meshes);
+        for (const y of [0, 50, 100]) {
+            expect(weldedAt(welded, meshes[1], { x: 0.01, y })).toEqual(weldedAt(welded, meshes[0], { x: 100, y }));
+        }
+    });
+
+    test('welds a seam on the 8,192-unit image edge that share links allow, along y', () => {
+        const top = [{ x: 0, y: 0.01 }, { x: 100, y: 0.01 }, { x: 100, y: 100 }, { x: 0, y: 100 }];
+        const pieces = [
+            quad(0, { x: 0, y: 8092 }, SQUARE, { 2: [1, 10] }),
+            quad(1, { x: 0, y: 8192 }, top, { 0: [0, 2] }),
+        ];
+        const meshes = meshesOf(pieces);
+        const welded = weldSeams(pieces, meshes);
+        for (const x of [0, 50, 100]) {
+            expect(weldedAt(welded, meshes[1], { x, y: 0.01 })).toEqual(weldedAt(welded, meshes[0], { x, y: 100 }));
         }
     });
 
