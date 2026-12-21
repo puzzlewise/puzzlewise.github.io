@@ -183,6 +183,52 @@ describe('applyTabs', () => {
         expect(internalEdge.curve).toBe(curveBefore);
     });
 
+    it.each([
+        {
+            side: 'leaving the parent',
+            mirrored: false,
+            a: 288.1296833511442, u: 26.000227571930736, v: 3.841872787103057,
+            w: 35.886612674221396, v2: -26.64745411835611, b: 725.4478278104216,
+        },
+        {
+            side: 'rejoining the parent',
+            mirrored: true,
+            a: 216.06061570346355, u: 143.5870997630991, v: 1.5286736926063895,
+            w: 51.06816557236016, v2: -4.346121791750193, b: 421.318384911865,
+        },
+    ])('rejects a fold-back that crosses the parent just after $side because the bump cut is inset half a sample step', ({ mirrored, a, u, v, w, v2, b }) => {
+        const length = 1200;
+        const graph = buildDCEL({
+            curves: [
+                Curve.line({ x: 0, y: 0 }, { x: length, y: 0 }),
+                Curve.line({ x: length, y: 0 }, { x: length, y: 200 }),
+                Curve.line({ x: length, y: 200 }, { x: 0, y: 200 }),
+                Curve.line({ x: 0, y: 200 }, { x: 0, y: 0 }),
+                Curve.line({ x: 0, y: 100 }, { x: length, y: 100 }),
+            ],
+        });
+        const foldBack: TabGenerator = {
+            id: 'fold-back-near-bump-edge',
+            generate: (edge) => {
+                const world = [
+                    [0, 0], [a / 3, 0], [2 * a / 3, 0], [a, 0],
+                    [a - u, v], [a + w, v2], [b, 0],
+                    [b + (length - b) / 3, 0], [b + 2 * (length - b) / 3, 0], [length, 0],
+                ].map(([x, y]) => ({ x: mirrored ? length - x : x, y: 100 + y }));
+                const fromLeft = mirrored ? world.reverse() : world;
+                return Curve.fromBezierPath(edge.start.x === 0 ? fromLeft : fromLeft.reverse());
+            },
+        };
+        const internalEdge = graph.halfEdges.find(he =>
+            !he.face?.isOuter && !he.twin.face?.isOuter,
+        )!;
+        const curveBefore = internalEdge.curve;
+
+        applyTabs(graph, foldBack, makeSeededRandom(1));
+
+        expect(internalEdge.curve).toBe(curveBefore);
+    });
+
     it('accepts a small bump even when distant edges exist (cull does not drop real outcomes)', () => {
         const graph = buildDCEL({ curves: simpleGridCurves(3, 3) });
         const good: TabGenerator = {
