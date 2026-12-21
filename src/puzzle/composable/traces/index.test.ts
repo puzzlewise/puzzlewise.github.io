@@ -116,6 +116,26 @@ describe('trace-set versioning', () => {
         expect(new Set(ids).size).toBe(ids.length);
     });
 
+    it('resolves CURRENT_TRACE_SET_VERSION to a shipped set without the v1 fallback warning because a bump needs its TRACE_SETS entry', () => {
+        const warn = vi.spyOn(diagnostics, 'warn').mockImplementation(() => {});
+        try {
+            getTracedTemplates(CURRENT_TRACE_SET_VERSION);
+            expect(warn).not.toHaveBeenCalled();
+        } finally {
+            warn.mockRestore();
+        }
+    });
+
+    it('ships no trace set above CURRENT_TRACE_SET_VERSION because a new set needs the version bump', () => {
+        const warn = vi.spyOn(diagnostics, 'warn').mockImplementation(() => {});
+        try {
+            getTracedTemplates(CURRENT_TRACE_SET_VERSION + 1);
+            expect(warn).toHaveBeenCalled();
+        } finally {
+            warn.mockRestore();
+        }
+    });
+
     it('falls back to v1 for an unknown version', () => {
         expect(getTracedTemplates(999)).toEqual(TRACED_TEMPLATES);
     });
