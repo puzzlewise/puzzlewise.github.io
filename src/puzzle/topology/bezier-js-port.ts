@@ -64,13 +64,13 @@ export function curveIntersects(c1: Bezier[], c2: Bezier[]): string[] {
     return intersections;
 }
 
-const bboxCache = new WeakMap<Bezier, Box>();
+const boxesOfPartsNeverMutated = new WeakMap<Bezier, Box>();
 
 function cachedBox(curve: Bezier): Box {
-    let box = bboxCache.get(curve);
+    let box = boxesOfPartsNeverMutated.get(curve);
     if (!box) {
         box = bbox(curve);
-        bboxCache.set(curve, box);
+        boxesOfPartsNeverMutated.set(curve, box);
     }
     return box;
 }
