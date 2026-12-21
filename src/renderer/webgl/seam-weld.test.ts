@@ -205,6 +205,24 @@ describe('weldSeams', () => {
         expect(performance.now() - start).toBeLessThan(1000);
     });
 
+    describe('a mate behind other vertices of its cell', () => {
+        function probeAfterDecoys(decoys: number): number[] {
+            const pieces = [0, 1].map((id) => makePiece({ id }));
+            const first = [10, 10];
+            for (let k = 0; k < decoys; k++) first.push(10.1 + (k % 100) * 1e-4, 10.1 + Math.floor(k / 100) * 1e-4);
+            const meshes = [first, [10.01, 10]].map((values, pieceId) => ({ pieceId, fillVerticesLocal: Float32Array.from(values) }) as unknown as PieceMesh);
+            return Array.from(weldSeams(pieces, meshes).get(1)!);
+        }
+
+        test('is still found behind 64 of them, more than the 25 or so a real puzzle walks', () => {
+            expect(probeAfterDecoys(64)).toEqual([10, 10]);
+        });
+
+        test('is given up on behind 1,024 of them, so crafted geometry crowding one cell stays linear', () => {
+            expect(probeAfterDecoys(1024)).toEqual([Math.fround(10.01), 10]);
+        });
+    });
+
     test('never welds two vertices of the same piece', () => {
         const piece = quad(0, { x: 0, y: 0 }, SQUARE, { 1: [9, 93] }, { 1: [{ x: 100, y: 50 }, { x: 100, y: 50.01 }] });
         const meshes = meshesOf([piece]);
