@@ -32,7 +32,7 @@ function meshesOf(pieces: Piece[]): PieceMesh[] {
 }
 
 function weldedAt(welded: Map<number, Float32Array>, mesh: PieceMesh, local: Point): [number, number] {
-    const v = mesh.fillVertices;
+    const v = mesh.fillVerticesLocal;
     for (let i = 0; i < v.length; i += 2) {
         if (v[i] === Math.fround(local.x) && v[i + 1] === Math.fround(local.y)) {
             const positions = welded.get(mesh.pieceId)!;
@@ -148,7 +148,7 @@ describe('weldSeams', () => {
     test('neither hangs nor welds on huge or non-finite coordinates', () => {
         const values = [1e20, 0, Infinity, 5, NaN, 1, -1e300, 2];
         const pieces = [0, 1].map((id) => makePiece({ id }));
-        const meshes = pieces.map((piece) => ({ pieceId: piece.id, fillVertices: Float32Array.from(values) }) as unknown as PieceMesh);
+        const meshes = pieces.map((piece) => ({ pieceId: piece.id, fillVerticesLocal: Float32Array.from(values) }) as unknown as PieceMesh);
         const welded = weldSeams(pieces, meshes);
         for (const id of [0, 1]) expect(Array.from(welded.get(id)!)).toEqual(Array.from(Float32Array.from(values)));
     });
@@ -161,7 +161,7 @@ describe('weldSeams', () => {
         const welded = weldSeams(pieces, meshes);
         expect(performance.now() - start).toBeLessThan(1000);
         const [mesh] = meshes;
-        const own = Float32Array.from(mesh.fillVertices, (v, i) => v - (i % 2 === 0 ? pieces[0].imageOffset.x : pieces[0].imageOffset.y));
+        const own = Float32Array.from(mesh.fillVerticesLocal, (v, i) => v - (i % 2 === 0 ? pieces[0].imageOffset.x : pieces[0].imageOffset.y));
         expect(Array.from(welded.get(mesh.pieceId)!)).toEqual(Array.from(own));
     });
 
@@ -169,7 +169,7 @@ describe('weldSeams', () => {
         const count = 40000;
         const pieces = [0, 1].map((id) => makePiece({ id }));
         const crowd = (x: number) => Float32Array.from({ length: 2 * count }, (_, i) => (i % 2 === 0 ? x : 0.1) + (i % 7) * 1e-4);
-        const meshes = [crowd(0.1), crowd(0.2)].map((fillVertices, pieceId) => ({ pieceId, fillVertices }) as unknown as PieceMesh);
+        const meshes = [crowd(0.1), crowd(0.2)].map((fillVerticesLocal, pieceId) => ({ pieceId, fillVerticesLocal }) as unknown as PieceMesh);
         const start = performance.now();
         weldSeams(pieces, meshes);
         expect(performance.now() - start).toBeLessThan(1000);

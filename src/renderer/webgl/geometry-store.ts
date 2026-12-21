@@ -153,10 +153,10 @@ export class GeometryStore {
     addFill(mesh: PieceMesh, imageFramePositions?: Float32Array): void {
         const info = this.pieces.get(mesh.pieceId);
         if (!info) return;
-        const vertexCount = mesh.fillVertices.length / 2;
+        const vertexCount = mesh.fillVerticesLocal.length / 2;
         const base = this.reserve(vertexCount);
         for (let i = 0; i < vertexCount; i++) {
-            this.write(base + i, info, mesh.fillVertices[2 * i], mesh.fillVertices[2 * i + 1], 0, 0, 0, KIND_FILL);
+            this.write(base + i, info, mesh.fillVerticesLocal[2 * i], mesh.fillVerticesLocal[2 * i + 1], 0, 0, 0, KIND_FILL);
             if (imageFramePositions) this.place(base + i, imageFramePositions[2 * i], imageFramePositions[2 * i + 1]);
         }
         this.fills.set(mesh.pieceId, offsetIndices(mesh.fillIndices, base));

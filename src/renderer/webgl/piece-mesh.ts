@@ -13,7 +13,7 @@ import {
 
 export interface PieceMesh {
     pieceId: number;
-    fillVertices: Float32Array;
+    fillVerticesLocal: Float32Array;
     fillIndices: Uint32Array;
     loops: Point[][];
     bounds: PieceBounds;
@@ -223,7 +223,7 @@ export function buildPieceFill(piece: Piece, tolerance: number, triangulateFill 
     const { vertices, indices } = fill ?? NO_FILL;
     return {
         pieceId: piece.id,
-        fillVertices: vertices,
+        fillVerticesLocal: vertices,
         fillIndices: indices,
         loops,
         bounds: boundsOf(loops),
@@ -237,7 +237,7 @@ export function buildPieceFill(piece: Piece, tolerance: number, triangulateFill 
 export function emptyPieceMesh(piece: Piece, tolerance: number, fillError: unknown): PieceMesh {
     return {
         pieceId: piece.id,
-        fillVertices: new Float32Array(0),
+        fillVerticesLocal: new Float32Array(0),
         fillIndices: new Uint32Array(0),
         loops: [],
         bounds: piece.bounds,

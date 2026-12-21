@@ -35,7 +35,7 @@ function uncoveredSamples(
     const triangles = pieces.flatMap((piece) => {
         const mesh = buildPieceFill(piece, 0.1);
         const { x: ox, y: oy } = place(piece);
-        const v = mesh.fillVertices;
+        const v = mesh.fillVerticesLocal;
         const out: number[][] = [];
         for (let i = 0; i < mesh.fillIndices.length; i += 3) {
             out.push(Array.from(mesh.fillIndices.subarray(i, i + 3)).flatMap((k) => [v[2 * k] + ox, v[2 * k + 1] + oy]));
