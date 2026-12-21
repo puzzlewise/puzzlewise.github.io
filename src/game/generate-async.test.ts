@@ -223,13 +223,14 @@ describe('generatePiecesOffThread', () => {
         expect(removeEventListenerSpy).toHaveBeenCalledWith('abort', expect.any(Function));
     });
 
-    it('honors an abort that lands while a worker error is being handled', async () => {
+    it('never starts the synchronous fallback once the signal is aborted when a worker error lands', async () => {
         (globalThis as { Worker?: unknown }).Worker = StubWorker;
         const controller = new AbortController();
-        const promise = generatePiecesOffThread(REQUEST, controller.signal);
+        const promise = generatePiecesOffThread(TRACED, controller.signal);
         StubWorker.instances[0].errorHandler!({ message: 'boom', preventDefault: vi.fn() });
         controller.abort();
         await expect(promise).rejects.toBeInstanceOf(GenerationCanceledError);
+        expect(preloadTracedTabGenerator).not.toHaveBeenCalled();
     });
 
     it('honors a Cancel that lands during the synchronous fallback generation', async () => {
