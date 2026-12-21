@@ -396,20 +396,20 @@ describe('inner outline at sharp tips, judged against the piece', () => {
         const F = MAIN_VERTEX_FLOATS;
         const A = MAIN_ATTRIBUTES;
         const vertex = (i: number): [number, number, number] => {
-            const side = data[i * F + A.side.offset];
+            const side = data[i * F + A.side.offsetFloats];
             return [
-                data[i * F + A.position.offset] + data[i * F + A.normal.offset] * side * extent,
-                data[i * F + A.position.offset + 1] + data[i * F + A.normal.offset + 1] * side * extent,
+                data[i * F + A.position.offsetFloats] + data[i * F + A.normal.offsetFloats] * side * extent,
+                data[i * F + A.position.offsetFloats + 1] + data[i * F + A.normal.offsetFloats + 1] * side * extent,
                 side,
             ];
         };
         const triangles: { corners: number[]; tags: number[] }[] = [];
         for (let t = 0; t < indices.length; t += 3) {
-            if (data[indices[t] * F + A.kind.offset] !== KIND_STROKE) continue;
+            if (data[indices[t] * F + A.kind.offsetFloats] !== KIND_STROKE) continue;
             const corners = [...vertex(indices[t]), ...vertex(indices[t + 1]), ...vertex(indices[t + 2])];
             const near = Math.min(Math.hypot(corners[0], corners[1]), Math.hypot(corners[3], corners[4]), Math.hypot(corners[6], corners[7]));
             if (near >= radius + 50) continue;
-            const tags = [data[indices[t] * F + A.imagePosition.offset], data[indices[t] * F + A.imagePosition.offset + 1]];
+            const tags = [data[indices[t] * F + A.imagePosition.offsetFloats], data[indices[t] * F + A.imagePosition.offsetFloats + 1]];
             triangles.push({ corners, tags: tags.filter((tag) => tag >= 0) });
         }
         const covered = (x: number, y: number): boolean => triangles.some(({ corners: [ax, ay, as, bx, by, bs, cx, cy, cs], tags }) => {

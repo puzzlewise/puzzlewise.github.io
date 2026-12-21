@@ -17,16 +17,16 @@ export interface VertexAttribute {
     readonly name: string;
     readonly location: number;
     readonly size: number;
-    readonly offset: number;
+    readonly offsetFloats: number;
 }
 
 export const MAIN_ATTRIBUTES = {
-    position: { name: 'a_position', location: 0, size: 2, offset: 0 },
-    normal: { name: 'a_normal', location: 1, size: 2, offset: 2 },
-    side: { name: 'a_side', location: 2, size: 1, offset: 4 },
-    imagePosition: { name: 'a_imagePosition', location: 3, size: 2, offset: 5 },
-    slot: { name: 'a_slot', location: 4, size: 1, offset: 7 },
-    kind: { name: 'a_kind', location: 5, size: 1, offset: 8 },
+    position: { name: 'a_position', location: 0, size: 2, offsetFloats: 0 },
+    normal: { name: 'a_normal', location: 1, size: 2, offsetFloats: 2 },
+    side: { name: 'a_side', location: 2, size: 1, offsetFloats: 4 },
+    imagePosition: { name: 'a_imagePosition', location: 3, size: 2, offsetFloats: 5 },
+    slot: { name: 'a_slot', location: 4, size: 1, offsetFloats: 7 },
+    kind: { name: 'a_kind', location: 5, size: 1, offsetFloats: 8 },
 } as const satisfies Record<string, VertexAttribute>;
 
 export const MAIN_VERTEX_FLOATS = 9;

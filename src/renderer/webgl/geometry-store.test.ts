@@ -24,8 +24,8 @@ function vertexCount(store: GeometryStore): number {
 function vertex(store: GeometryStore, index: number): Record<keyof typeof MAIN_ATTRIBUTES, number[]> {
     const data = store.vertices();
     const base = index * MAIN_VERTEX_FLOATS;
-    const read = ({ offset, size }: { offset: number; size: number }) =>
-        Array.from(data.slice(base + offset, base + offset + size));
+    const read = ({ offsetFloats, size }: { offsetFloats: number; size: number }) =>
+        Array.from(data.slice(base + offsetFloats, base + offsetFloats + size));
     return {
         position: read(MAIN_ATTRIBUTES.position),
         normal: read(MAIN_ATTRIBUTES.normal),

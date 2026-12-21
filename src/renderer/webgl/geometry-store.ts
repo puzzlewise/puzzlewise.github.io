@@ -126,15 +126,15 @@ export class GeometryStore {
         corners.forEach(([x, y, u, v], corner) => {
             const o = (index * 4 + corner) * MAIN_VERTEX_FLOATS;
             const d = this.data;
-            d[o + A.position.offset] = x;
-            d[o + A.position.offset + 1] = y;
-            d[o + A.normal.offset] = q.layer;
-            d[o + A.normal.offset + 1] = 0;
-            d[o + A.side.offset] = 0;
-            d[o + A.imagePosition.offset] = u;
-            d[o + A.imagePosition.offset + 1] = v;
-            d[o + A.slot.offset] = q.refSlot;
-            d[o + A.kind.offset] = KIND_HALO;
+            d[o + A.position.offsetFloats] = x;
+            d[o + A.position.offsetFloats + 1] = y;
+            d[o + A.normal.offsetFloats] = q.layer;
+            d[o + A.normal.offsetFloats + 1] = 0;
+            d[o + A.side.offsetFloats] = 0;
+            d[o + A.imagePosition.offsetFloats] = u;
+            d[o + A.imagePosition.offsetFloats + 1] = v;
+            d[o + A.slot.offsetFloats] = q.refSlot;
+            d[o + A.kind.offsetFloats] = KIND_HALO;
         });
     }
 
@@ -200,7 +200,7 @@ export class GeometryStore {
         const F = MAIN_VERTEX_FLOATS;
         for (const [edgeId, range] of edges) {
             this.data.copyWithin(base * F, range.base * F, (range.base + range.count) * F);
-            for (let i = 0; i < range.count; i++) this.data[(base + i) * F + A.kind.offset] = kind;
+            for (let i = 0; i < range.count; i++) this.data[(base + i) * F + A.kind.offsetFloats] = kind;
             const { band, startCap, endCap } = this.parts.get(edgeId)!;
             const shift = base - range.base;
             copies.set(edgeId, Uint32Array.from([...band, ...startCap, ...endCap], (index) => index + shift));
@@ -243,7 +243,7 @@ export class GeometryStore {
         const base = this.reserve(copies.size);
         for (const [source, target] of copies) {
             this.writeStrokeVertex(base + target, info, stroke, source, KIND_STROKE);
-            const o = (base + target) * MAIN_VERTEX_FLOATS + A.imagePosition.offset;
+            const o = (base + target) * MAIN_VERTEX_FLOATS + A.imagePosition.offsetFloats;
             this.data[o] = startTag;
             this.data[o + 1] = endTag;
         }
@@ -287,14 +287,14 @@ export class GeometryStore {
     ): void {
         const d = this.data;
         const o = index * MAIN_VERTEX_FLOATS;
-        d[o + A.normal.offset] = nx;
-        d[o + A.normal.offset + 1] = ny;
-        d[o + A.side.offset] = side;
-        d[o + A.slot.offset] = info.slot;
-        d[o + A.kind.offset] = kind;
+        d[o + A.normal.offsetFloats] = nx;
+        d[o + A.normal.offsetFloats + 1] = ny;
+        d[o + A.side.offsetFloats] = side;
+        d[o + A.slot.offsetFloats] = info.slot;
+        d[o + A.kind.offsetFloats] = kind;
         if (kind === KIND_STROKE) {
-            d[o + A.imagePosition.offset] = -1;
-            d[o + A.imagePosition.offset + 1] = -1;
+            d[o + A.imagePosition.offsetFloats] = -1;
+            d[o + A.imagePosition.offsetFloats + 1] = -1;
         }
         this.place(index, x - info.imageOffset.x, y - info.imageOffset.y, kind !== KIND_STROKE);
     }
@@ -302,11 +302,11 @@ export class GeometryStore {
     private place(index: number, x: number, y: number, imagePosition = true): void {
         const d = this.data;
         const o = index * MAIN_VERTEX_FLOATS;
-        d[o + A.position.offset] = x;
-        d[o + A.position.offset + 1] = y;
+        d[o + A.position.offsetFloats] = x;
+        d[o + A.position.offsetFloats + 1] = y;
         if (!imagePosition) return;
-        d[o + A.imagePosition.offset] = x;
-        d[o + A.imagePosition.offset + 1] = y;
+        d[o + A.imagePosition.offsetFloats] = x;
+        d[o + A.imagePosition.offsetFloats + 1] = y;
     }
 
     private reserve(vertexCount: number): number {
