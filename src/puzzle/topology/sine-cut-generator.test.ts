@@ -41,6 +41,25 @@ describe('sineCutGenerator', () => {
     });
 });
 
+describe('sineCutGenerator amplitude units', () => {
+    const frame = { width: 800, height: 300 };
+    const config = { cols: 2, rows: 3, ha: 0.4, hf: 1, va: 0.2, vf: 1 };
+    const curves = sineCutGenerator.generate(frame, () => 0.25, config);
+    const peakDeviation = (index: number, axis: 'x' | 'y', base: number) => {
+        const curve = curves[index];
+        let peak = 0;
+        for (let i = 0; i <= 400; i++) peak = Math.max(peak, Math.abs(curve.pointAt(i / 400)[axis] - base));
+        return peak;
+    };
+
+    it('scales ha by the piece height because ha is a fraction of piece height', () => {
+        expect(peakDeviation(4, 'y', 100)).toBeCloseTo(0.4 * (300 / 3) / 2, 0);
+    });
+    it('scales va by the piece width because va is a fraction of piece width', () => {
+        expect(peakDeviation(6, 'x', 400)).toBeCloseTo(0.2 * (800 / 2) / 2, 0);
+    });
+});
+
 describe('sineCutGenerator capability', () => {
     it('advertises borderless support', () => {
         expect(sineCutGenerator.supportsBorderless).toBe(true);
