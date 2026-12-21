@@ -1,7 +1,13 @@
 import { describe, it, expect } from 'vitest';
-import { getGroup, getPiece } from '../model/helpers.js';
-import { makeTwoMatedEndsRow, makeWideRowScenario } from '../test-helpers/fixtures.js';
+import { getBorderEdges, getGroup, getPiece } from '../model/helpers.js';
+import {
+    makeLegacyClassicMateScenarios,
+    makeTwoMatedEndsRow,
+    makeWideRowScenario,
+} from '../test-helpers/fixtures.js';
+import { measureEdgeAlignment } from './merge-detection.js';
 import { pickManualRotationPivot } from './rotation-pivot.js';
+import { rotateGroup } from './rotate-group.js';
 
 const TOLERANCE_PX = 18;
 
@@ -56,5 +62,31 @@ describe('pickManualRotationPivot', () => {
         getPiece(state, 1).edges[0].path = 'M 1e999 0 L 0 0';
 
         expect(pickManualRotationPivot(state, movedGroup, TOLERANCE_PX)).toBeNull();
+    });
+});
+
+describe('pickManualRotationPivot on legacy-Classic geometry', () => {
+    it('rotating about the picked pivot leaves every mate distance unchanged because the pivot is the tab-inclusive piece center that measurement simulates', () => {
+        const scenarios = makeLegacyClassicMateScenarios(8, { x: 2, y: -1.5 });
+        expect(scenarios.length).toBeGreaterThan(30);
+
+        let worstShift = 0;
+        for (const s of scenarios) {
+            const distances = () => getBorderEdges(s.movedGroup, s.state).map((c) =>
+                measureEdgeAlignment(
+                    c.piece, c.edge, s.movedGroup, c.matePiece, c.mateEdge, c.mateGroup,
+                ).distance);
+            const pivot = pickManualRotationPivot(s.state, s.movedGroup, 18);
+            expect(pivot).not.toBeNull();
+            const before = distances();
+
+            rotateGroup(s.movedGroup, s.state.piecesById, 5, pivot!.pivotLocal);
+
+            const after = distances();
+            before.forEach((d, i) => {
+                worstShift = Math.max(worstShift, Math.abs(d - after[i]));
+            });
+        }
+        expect(worstShift).toBeLessThan(1e-6);
     });
 });
