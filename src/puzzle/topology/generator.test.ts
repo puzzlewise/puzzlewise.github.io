@@ -215,6 +215,22 @@ describe('generateTopologyPuzzle', () => {
 const FRAME = { width: 400, height: 400 };
 const rng = () => 0.5;
 
+describe('generateTopologyPuzzle minPieceArea unit', () => {
+    function autoGroupCount(minPieceArea: number): number {
+        return generateTopologyPuzzle(2, 2, FRAME, rng, {
+            baseCutConfig: { ha: 0, hf: 0, va: 0, vf: 0 }, tabGeneratorId: 'none', minPieceArea,
+        }).autoGroups.filter(group => group.pieceIds.length > 1).length;
+    }
+
+    it('groups 200x200 px pieces when minPieceArea is just above 40000 because it is in square pixels', () => {
+        expect(autoGroupCount(41000)).toBeGreaterThan(0);
+    });
+
+    it('leaves 200x200 px pieces alone when minPieceArea is just below 40000 because it is in square pixels', () => {
+        expect(autoGroupCount(39000)).toBe(0);
+    });
+});
+
 describe('generateTopologyPuzzle borderless', () => {
     it('bordered 3x3 → 9 pieces', () => {
         const { pieces } = generateTopologyPuzzle(3, 3, FRAME, rng, {
