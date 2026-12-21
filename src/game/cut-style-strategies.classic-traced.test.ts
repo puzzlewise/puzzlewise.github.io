@@ -56,6 +56,17 @@ describe('classicStrategy', () => {
         });
     });
 
+    it('ignores sine fields smuggled into classicConfig because the sine config is fixed in the strategy and never read from a share link', () => {
+        vi.mocked(generateComposablePuzzle).mockClear();
+        const strategy = getCutStyleStrategy('classic');
+        strategy.generatePieces(grid, size, 123, { classicConfig: { traceSetVersion: 1 } });
+        strategy.generatePieces(grid, size, 123, {
+            classicConfig: { traceSetVersion: 1, ha: 0.5, hf: 9, va: 0.5, vf: 9, cols: 99, rows: 99 } as { traceSetVersion: number },
+        });
+        const [clean, crafted] = vi.mocked(generateComposablePuzzle).mock.calls;
+        expect(crafted?.[4]).toStrictEqual(clean?.[4]);
+    });
+
     it('falls back to the legacy generator when classicConfig is absent', () => {
         vi.mocked(generateComposablePuzzle).mockClear();
         const strategy = getCutStyleStrategy('classic');
