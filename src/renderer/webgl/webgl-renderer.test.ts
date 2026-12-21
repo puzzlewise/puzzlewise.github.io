@@ -44,6 +44,12 @@ function fakeGl(host: FakeFrameHost) {
         drawingBufferHeight: 100,
         FRAMEBUFFER,
         SCISSOR_TEST,
+        TEXTURE_MAG_FILTER: 0x2800,
+        TEXTURE_MIN_FILTER: 0x2801,
+        NEAREST: 0x2600,
+        LINEAR: 0x2601,
+        LINEAR_MIPMAP_LINEAR: 0x2703,
+        RGBA32F: 0x8814,
     } as Record<string | symbol, unknown>, {
         get(target, name) {
             if (name in target) return target[name];
@@ -245,6 +251,33 @@ describe('WebGlRenderer', () => {
         host.runFrame();
 
         expect(created).toHaveLength(2);
+    });
+
+    test('every RGBA32F texture is single-level with NEAREST filters and never mipmapped, since RGBA32F is not filterable', () => {
+        const { host, fake, renderer } = setup();
+        renderer.renderState(twoPieceGame());
+        host.runFrame();
+
+        const RGBA32F = 0x8814;
+        const NEAREST = 0x2600;
+        const MIN = 0x2801;
+        const MAG = 0x2800;
+        const floatTextures = new Map<unknown, { levels: unknown; min?: unknown; mag?: unknown; mipmapped: boolean }>();
+        let bound: unknown;
+        for (const { name, args } of fake.calls) {
+            if (name === 'bindTexture') bound = args[1];
+            if (name === 'texStorage2D' && args[2] === RGBA32F) floatTextures.set(bound, { levels: args[1], mipmapped: false });
+            const texture = floatTextures.get(bound);
+            if (!texture) continue;
+            if (name === 'texParameteri' && args[1] === MIN) texture.min = args[2];
+            if (name === 'texParameteri' && args[1] === MAG) texture.mag = args[2];
+            if (name === 'generateMipmap') texture.mipmapped = true;
+        }
+        const res = renderer['res']!;
+        expect([...floatTextures.keys()]).toEqual(expect.arrayContaining([res.transformTexture, res.clipTexture]));
+        for (const texture of floatTextures.values()) {
+            expect(texture).toEqual({ levels: 1, min: NEAREST, mag: NEAREST, mipmapped: false });
+        }
     });
 
     describe('corner records', () => {
