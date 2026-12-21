@@ -385,6 +385,16 @@ describe('border jitter clamp', () => {
     });
 });
 
+describe('deriveTriangleColumns curve budget', () => {
+    it('leaves a 20:1 landscape on the 12-row Composable grid unclamped, the density the budget was sized for', () => {
+        expect(deriveTriangleColumns(12, { width: 14400, height: 720 })).toBe(208);
+    });
+
+    it('clamps an extreme aspect at the max rows to the column budget so a crafted frame cannot multiply curves', () => {
+        expect(deriveTriangleColumns(16, { width: 8192, height: 1 })).toBe(156);
+    });
+});
+
 describe('estimateTriangleFaceCount', () => {
     it('computes the strip formula for known cases', () => {
         expect(estimateTriangleFaceCount(2, { width: 400, height: 400 })).toBe(2 * (2 * 2 + 1));
