@@ -395,6 +395,21 @@ describe('deriveTriangleColumns curve budget', () => {
     });
 });
 
+describe('triangle row cap', () => {
+    const frame = { width: 800, height: 600 };
+
+    it('estimates 16 rows as the cap and clamps larger counts to it because selectTriangleRows re-derives rows from it', () => {
+        expect(estimateTriangleFaceCount(16, frame)).toBe(16 * (2 * 18 + 1));
+        expect(estimateTriangleFaceCount(64, frame)).toBe(estimateTriangleFaceCount(16, frame));
+    });
+
+    it('generates the same lattice for rows 64 as for rows 16 because crafted row counts must be clamped to the cap', () => {
+        const capped = triangularCutGenerator.generate(frame, makeSeededRandom(1), { rows: 16, jitter: 0.3 });
+        const crafted = triangularCutGenerator.generate(frame, makeSeededRandom(1), { rows: 64, jitter: 0.3 });
+        expect(crafted.map(c => c.segments)).toEqual(capped.map(c => c.segments));
+    });
+});
+
 describe('estimateTriangleFaceCount', () => {
     it('computes the strip formula for known cases', () => {
         expect(estimateTriangleFaceCount(2, { width: 400, height: 400 })).toBe(2 * (2 * 2 + 1));
