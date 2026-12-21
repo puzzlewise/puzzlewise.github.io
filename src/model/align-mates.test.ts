@@ -180,6 +180,19 @@ describe('alignLegacyMates', () => {
         expect(out[1].edges[0].start).toEqual({ x: 10 + gap, y: 10 });
     });
 
+    it('snaps against the rounded image offset so two pieces with unrounded offsets share one image point', () => {
+        const pieces = [
+            { id: 0, imageOffset: { x: -93.75, y: 0 }, edges: [edge(1, -1, -1, 'L 46.88 10', { x: 46.88, y: 0 }, { x: 46.88, y: 10 })] },
+            { id: 1, imageOffset: { x: -140.625, y: 0 }, edges: [edge(2, -1, -1, 'L 0 10', { x: 0, y: 0 }, { x: 0, y: 10 })] },
+        ];
+
+        const [left, right] = alignLegacyMates(pieces);
+        const imageX = (p: typeof left, v: Point) => v.x - p.imageOffset.x;
+
+        expect(imageX(right, right.edges[0].start)).toBe(imageX(left, left.edges[0].start));
+        expect(imageX(right, right.edges[0].end)).toBe(imageX(left, left.edges[0].end));
+    });
+
     for (const [name, change] of [
         ['a null end', { end: null }],
         ['a stored-NaN end', { end: { x: null, y: null } }],
