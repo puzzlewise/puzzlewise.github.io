@@ -12,6 +12,7 @@ import { CONTEXT_RESTORE_TIMEOUT_MS } from './context-loss.js';
 import { ShaderBuildError } from './gl-context.js';
 import { ATLAS_LAYER_SIZE, ATLAS_LEVELS, AtlasTooLargeError, ShelfPacker } from './halo-atlas-plan.js';
 import { CLIP_TEXTURE_UNIT, KIND_DEBUG_STROKE, KIND_HALO, KIND_MATELESS, MAIN_ATTRIBUTES, MAIN_VERTEX_FLOATS, SILHOUETTE_FS } from './shaders.js';
+import { SETTLE_GRACE_MS, VIEWPORT_TRANSITION_MS } from '../types.js';
 import { WebGlRenderer, type WebGlRendererOptions } from './webgl-renderer.js';
 import { insideEvenOdd, outlineGroups, type PieceMesh } from './piece-mesh.js';
 import { runGeneration } from '../../game/generation-core.js';
@@ -130,6 +131,20 @@ describe('WebGlRenderer', () => {
 
         expect(drawFrames()).toEqual([1, 2]);
         expect(host.pendingFrames()).toBe(0);
+    });
+
+    test('setViewportTransform during transitionViewport cancels the tween, because a running tween would override a pinch or wheel until it ended', async () => {
+        const { host, renderer } = setup();
+        renderer.renderState(twoPieceGame());
+        host.runFrame();
+        renderer.setViewportTransform(1, 0, 0);
+
+        const zoom = renderer.transitionViewport(2, 100, 0);
+        renderer.setViewportTransform(1, 0, 0);
+        await vi.advanceTimersByTimeAsync(VIEWPORT_TRANSITION_MS + SETTLE_GRACE_MS);
+        await zoom;
+
+        expect(renderer.pieceIdAtPoint({ x: 50, y: 50 })).toBe(0);
     });
 
     describe('corner records', () => {
