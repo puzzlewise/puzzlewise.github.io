@@ -8,6 +8,8 @@ import { preloadTracedTabGenerator } from '../../puzzle/topology/traced-tab-load
 import { buildPieceFill, buildPieceStrokes, FLATTEN_TOLERANCE, insideEvenOdd } from './piece-mesh.js';
 import { OUTLINE_HALF_WIDTH, type StrokeCorner } from './stroke-mesh.js';
 import { cornerAlong, dir, straightCorner } from '../../test-helpers/stroke-corners.js';
+import { compileGlslFunction } from '../../test-helpers/glsl-eval.js';
+import { MAIN_FS } from './shaders.js';
 
 const P: Point = { x: 0, y: 0 };
 const rad = (degrees: number): number => (degrees * Math.PI) / 180;
@@ -166,6 +168,47 @@ describe('outsideCorner', () => {
         }
         expect(inside).toBeGreaterThanOrEqual(20);
         expect(outside).toBeGreaterThanOrEqual(20);
+    });
+
+    const PARITY_NEIGHBORS: Record<string, () => Point[]> = {
+        ...NEIGHBORS,
+        'neighbor doubling back on itself': () => [P, { x: 10, y: 3.64 }, { x: 4, y: 1.46 }, { x: 24, y: -2.5 }, { x: 44, y: -6.5 }],
+    };
+    const mirrored = (path: Point[]): Point[] => path.map(({ x, y }) => ({ x, y: -y }));
+    const PARITY_CORNERS: Record<string, () => StrokeCorner> = Object.fromEntries([
+        ...Object.entries(PARITY_NEIGHBORS).flatMap(([kind, path]) => [
+            [kind, () => cornerAlong(0, 20, path())],
+            [`mirrored ${kind}`, () => cornerAlong(0, -20, mirrored(path()))],
+        ]),
+        ['neighbor bending past square, so no region lies behind the corner', () => cornerAlong(0, 100, curvedNeighbor(80))],
+    ]);
+    const KIND_EXTENTS = Object.keys(PARITY_CORNERS).flatMap((kind) => [0.25, 1.5, 6, 30].map((extent) => [kind, extent] as const));
+
+    test.each(KIND_EXTENTS)(
+        'the fragment shader\'s outsideCorner answers like the CPU twin on a cornerClip record for the %s at extent %f', (kind, extent) => {
+        const clip = cornerClip(P, [1, 0], PARITY_CORNERS[kind](), CLIP_MAX_EXTENT)!;
+        const offset = 5;
+        const texels = new Float32Array(offset * 4 + clip.record.length);
+        texels.set(clip.record, offset * 4);
+        const shader = compileGlslFunction(MAIN_FS, 'outsideCorner', {
+            clipTexel: (texel) => Array.from(texels.subarray((texel as number) * 4, (texel as number) * 4 + 4)),
+        });
+        const settle = 1e-6 * extent;
+        let outside = 0;
+        let inside = 0;
+        for (let x = -4 * extent; x <= 8 * extent; x += 0.37 * extent) {
+            for (let y = -4 * extent; y <= 6 * extent; y += 0.29 * extent) {
+                const answer = outsideCorner(texels, offset, x, y, extent);
+                const unstable = [[settle, 0], [-settle, 0], [0, settle], [0, -settle]]
+                    .some(([dx, dy]) => outsideCorner(texels, offset, x + dx, y + dy, extent) !== answer);
+                if (unstable) continue;
+                expect(shader(offset, [x, y], extent), `${x},${y}`).toBe(answer);
+                if (answer) outside++;
+                else inside++;
+            }
+        }
+        expect(outside).toBeGreaterThanOrEqual(20);
+        expect(inside).toBeGreaterThanOrEqual(20);
     });
 });
 
