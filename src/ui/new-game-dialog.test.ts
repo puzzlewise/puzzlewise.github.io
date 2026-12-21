@@ -1092,6 +1092,15 @@ describe('composable base-cut picker', () => {
         }));
     });
 
+    it('steps the ripples spacing slider by 2 from an odd minimum because centers must be an odd number of band widths apart', () => {
+        createNewGameDialog({
+            container, selectedSizeId: '48', selectedCutStyleId: 'composable', onSelect: vi.fn(),
+        });
+        const spacing = container.querySelector<HTMLInputElement>('[data-testid="composable-ripples-spacing"]')!;
+        expect(Number(spacing.min) % 2).toBe(1);
+        expect(Number(spacing.step)).toBe(2);
+    });
+
     it('restores a saved ripples selection', () => {
         createNewGameDialog({
             container, selectedSizeId: '48', selectedCutStyleId: 'composable', onSelect: vi.fn(),
