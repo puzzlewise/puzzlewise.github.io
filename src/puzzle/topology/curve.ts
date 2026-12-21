@@ -14,10 +14,10 @@ export interface CurveIntersection {
 }
 
 export interface BezierSegment {
-    p0: Point;
-    cp1: Point;
-    cp2: Point;
-    p3: Point;
+    readonly p0: Readonly<Point>;
+    readonly cp1: Readonly<Point>;
+    readonly cp2: Readonly<Point>;
+    readonly p3: Readonly<Point>;
 }
 
 export interface BoundingBox {
@@ -112,11 +112,11 @@ export class Curve {
         ]);
     }
 
-    get start(): Point {
+    get start(): Readonly<Point> {
         return this.segments[0].p0;
     }
 
-    get end(): Point {
+    get end(): Readonly<Point> {
         return this.segments[this.segments.length - 1].p3;
     }
 
