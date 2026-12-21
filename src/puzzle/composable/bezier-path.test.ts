@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+    bezierPathToSvg,
     reverseBezierPath,
     mirrorBezierPathY,
     scaleBezierPath,
@@ -104,5 +105,16 @@ describe('mirrorBezierPathY', () => {
         for (let i = 0; i < path.length; i++) {
             expect(mirrored[i].x).toBe(path[i].x);
         }
+    });
+});
+
+describe('bezierPathToSvg short paths', () => {
+    it('emits a single L to the last point for a 3-point path because fewer than 4 points hold no cubic segment', () => {
+        const path: BezierPath = [{ x: 1, y: 2 }, { x: 3, y: 4 }, { x: 5, y: 6 }];
+        expect(bezierPathToSvg(path)).toBe('L 5 6');
+    });
+
+    it('returns an empty string for an empty path instead of throwing', () => {
+        expect(bezierPathToSvg([])).toBe('');
     });
 });
