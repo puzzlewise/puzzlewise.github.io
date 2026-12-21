@@ -8,8 +8,8 @@ const CROSSING_ENDPOINT_TOLERANCE_PX = 2;
 const CROSSING_BBOX_MARGIN_PX = 0.5;
 
 const BUMP_SAMPLE_COUNT = 60;
-const BUMP_OVERLAP_THRESHOLD = 0.5;
-const BUMP_SPLICE_TOLERANCE = 2;
+const BUMP_OVERLAP_THRESHOLD_PX = 0.5;
+const BUMP_SPLICE_TOLERANCE_PX = 2;
 
 export interface ApplyTabsOptions {
     policy?: TabPolicy;
@@ -151,7 +151,7 @@ function foldsBackThroughSelf(candidate: Curve, parent: Curve): boolean {
         tOnParentBySample[i] = tOnParent;
         const q = parent.pointAt(tOnParent);
         const d = Math.hypot(p.x - q.x, p.y - q.y);
-        if (d > BUMP_OVERLAP_THRESHOLD) {
+        if (d > BUMP_OVERLAP_THRESHOLD_PX) {
             if (firstFar < 0) firstFar = i;
             lastFar = i;
         }
@@ -184,8 +184,8 @@ function foldsBackThroughSelf(candidate: Curve, parent: Curve): boolean {
     for (const ix of intersections) {
         const dStart = pointDist(ix.point, bumpStart);
         const dEnd = pointDist(ix.point, bumpEnd);
-        if (dStart < BUMP_SPLICE_TOLERANCE) continue;
-        if (dEnd < BUMP_SPLICE_TOLERANCE) continue;
+        if (dStart < BUMP_SPLICE_TOLERANCE_PX) continue;
+        if (dEnd < BUMP_SPLICE_TOLERANCE_PX) continue;
         if (ix.tOther >= tReplacedStart && ix.tOther <= tReplacedEnd) continue;
         return true;
     }
