@@ -194,6 +194,29 @@ describe('WebGlRenderer', () => {
         expect(added).not.toContain('webglcontextcreationerror');
     });
 
+    test('renderState requests the photo once per game, because a second load would detach the listeners of the settle callers already await', () => {
+        const created: HTMLImageElement[] = [];
+        const RealImage = Image;
+        vi.stubGlobal('Image', class extends RealImage {
+            constructor() {
+                super();
+                created.push(this);
+            }
+        });
+        const { host, renderer } = setup();
+        const game = { ...twoPieceGame(), imageUrl: 'https://example.test/a.jpg' };
+
+        renderer.renderState(game);
+        renderer.renderState({ ...game, groups: [group(0, 50), group(1, 200)] });
+        host.runFrame();
+        expect(created).toHaveLength(1);
+
+        renderer.renderState({ ...twoPieceGame(), imageUrl: 'https://example.test/b.jpg' });
+        host.runFrame();
+
+        expect(created).toHaveLength(2);
+    });
+
     describe('corner records', () => {
         type Call = { name: string; args: unknown[] };
         const clipTextures = (calls: Call[]): unknown[] => calls.flatMap((call, i) => {
