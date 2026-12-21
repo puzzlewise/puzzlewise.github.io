@@ -8,6 +8,7 @@ import {
     saveComposableConfigPreference,
     loadComposableConfigPreference,
     composableGeneratorConfigForNewGame,
+    legacyDisableTabsToTabGenerator,
 } from './composable-config.js';
 import { CURRENT_TRACE_SET_VERSION } from '../puzzle/composable/traces/trace-set-version.js';
 
@@ -316,5 +317,13 @@ describe('composable ripples preference', () => {
             tabConfig: { traceSetVersion: CURRENT_TRACE_SET_VERSION },
             borderless: false,
         });
+    });
+});
+
+describe('legacyDisableTabsToTabGenerator', () => {
+    it('maps a legacy disableTabs of true to none and false or absent to classic', () => {
+        expect(legacyDisableTabsToTabGenerator(true)).toBe('none');
+        expect(legacyDisableTabsToTabGenerator(false)).toBe('classic');
+        expect(legacyDisableTabsToTabGenerator(undefined)).toBe('classic');
     });
 });
