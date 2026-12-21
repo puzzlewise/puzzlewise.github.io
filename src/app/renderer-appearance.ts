@@ -1,4 +1,4 @@
-import type { RendererAppearance, Rgba } from '../renderer/index.js';
+import type { RendererAppearance, UnitRgba } from '../renderer/index.js';
 import { diagnostics } from '../diagnostics.js';
 import { OUTLINE_INSIDE_ATTRIBUTE } from '../ui/outline-inside.js';
 import {
@@ -38,7 +38,7 @@ function parseAlpha(token: string | undefined): number {
     return Number.isFinite(value) ? clamp01(value) : 1;
 }
 
-export function parseCssColor(value: string): Rgba | null {
+export function parseCssColor(value: string): UnitRgba | null {
     const text = value.trim();
 
     const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(text);
@@ -89,7 +89,7 @@ export function readRendererAppearance(
 ): RendererAppearance {
     const outline = readOutline(root);
     const opacity = Number.parseFloat(getComputedStyle(root).getPropertyValue(PIECE_OPACITY_PROPERTY));
-    const color = (variable: string, fallback: string): Rgba => {
+    const color = (variable: string, fallback: string): UnitRgba => {
         const resolved = resolveColor(`var(${variable}, ${fallback})`);
         const parsed = parseCssColor(resolved);
         if (parsed !== null) return parsed;
