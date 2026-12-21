@@ -31,6 +31,11 @@ describe('generator-registry', () => {
         expect(listTabGeneratorIds()).toContain('classic');
     });
 
+    it('lets only the sine base cut opt into borderless because the strip pass needs a hole-free convex rectangular grid', () => {
+        const optedIn = listBaseCutGeneratorIds().filter(id => getBaseCutGenerator(id).supportsBorderless === true);
+        expect(optedIn).toEqual(['sine']);
+    });
+
     it('resolves the traced tab generator', () => {
         expect(getTabGenerator('traced').id).toBe('traced');
     });
