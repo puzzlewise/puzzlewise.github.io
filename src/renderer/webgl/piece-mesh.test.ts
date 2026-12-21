@@ -1,6 +1,7 @@
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 import earcut from 'earcut';
-import { buildPieceFill, buildPieceStrokes, measureOutlineGroup } from './piece-mesh.js';
+import { buildPieceFill, buildPieceStrokes, FLATTEN_TOLERANCE, measureOutlineGroup } from './piece-mesh.js';
+import { MAX_SCALE } from '../../interaction/viewport-transform.js';
 import { sealPieceGeometry } from '../../model/seal-geometry.js';
 import { generateComposablePuzzle } from '../../puzzle/composable-generator.js';
 import { generateFractalPuzzle } from '../../puzzle/fractal/index.js';
@@ -85,6 +86,10 @@ function polygonArea(loop: Point[]): number {
 }
 
 describe('buildPieceFill and buildPieceStrokes', () => {
+    test('the flatten tolerance in world units is half a CSS pixel at the maximum zoom', () => {
+        expect(FLATTEN_TOLERANCE).toBe(0.5 / MAX_SCALE);
+    });
+
     test('square piece triangulates to area equal to its polygon area', () => {
         const piece = pieceFromLoops([square(10, 20, 100)]);
         const mesh = buildPieceFill(piece, TOL);
