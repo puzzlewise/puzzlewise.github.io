@@ -3,6 +3,7 @@ import { alignLegacyGroupOffsets, alignLegacyMates, alignMatePaths } from './ali
 import { deriveMatePath, parseEdgePath } from './edge-path.js';
 import type { Edge, GeneratedEdge, GeneratedPiece, Piece, PieceGroup, Point } from './types.js';
 import { v11UnroundedGridBlob, v13GridBlob } from '../test-helpers/v13-save.js';
+import { VERTEX_MERGE_TOLERANCE } from '../puzzle/topology/dcel.js';
 
 function edge(
     id: number,
@@ -165,6 +166,18 @@ describe('alignLegacyMates', () => {
 
         expect(alignLegacyMates(stored)[0].edges[0].path).toBe('L 10.0 0.50');
         expect(alignMatePaths(stored)[0].edges[0].path).toBe('L 10 0.50');
+    });
+
+    it('does not snap vertices a tenth of the generator merge tolerance apart because the snap radius must stay far below generated vertex spacing', () => {
+        const gap = VERTEX_MERGE_TOLERANCE / 10;
+        const pieces = [
+            { id: 0, imageOffset: { x: 0, y: 0 }, edges: [edge(1, -1, -1, 'L 50 0', { x: 10, y: 10 }, { x: 50, y: 0 })] },
+            { id: 1, imageOffset: { x: 0, y: 0 }, edges: [edge(2, -1, -1, 'L 90 0', { x: 10 + gap, y: 10 }, { x: 90, y: 0 })] },
+        ];
+
+        const out = alignLegacyMates(pieces);
+
+        expect(out[1].edges[0].start).toEqual({ x: 10 + gap, y: 10 });
     });
 
     for (const [name, change] of [
