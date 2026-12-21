@@ -4,6 +4,7 @@ import { buildDCEL } from './dcel.js';
 import { getBaseCutGenerator } from './generator-registry.js';
 import { generateRipples, MAX_TARGET_PIECES, ripplesCutGenerator } from './ripples-cut-generator.js';
 import { HAZARD_ALLOWED_PX, layoutHazard } from './ripples-layout.js';
+import { PUZZLE_SIZE_OPTIONS } from '../../game/puzzle-sizes.js';
 
 const FRAME = { width: 1600, height: 1200 };
 
@@ -82,6 +83,13 @@ describe('ripplesCutGenerator', () => {
     it('lands near the requested count', () => {
         const { pieceCount } = generateRipples(FRAME, seeded(1), { cols: 12, rows: 8, centers: 2 });
         expect(Math.abs(pieceCount - 96)).toBeLessThanOrEqual(10);
+    });
+});
+
+describe('ripples target piece cap', () => {
+    it('stays above the largest dialog puzzle so the cap never changes a real puzzle', () => {
+        const largestDialogPuzzle = Math.max(...PUZZLE_SIZE_OPTIONS.map(option => option.pieceCount));
+        expect(MAX_TARGET_PIECES).toBeGreaterThan(largestDialogPuzzle);
     });
 });
 
