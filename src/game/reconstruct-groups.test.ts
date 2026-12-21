@@ -166,6 +166,21 @@ describe('applyProgress', () => {
         const ok = applyProgress(state, { m: [[0, 2]] });
         expect(ok).toBe(false);
     });
+
+    it('leaves the groups untouched when a later merge entry is invalid, so a rejected link starts from scratch', () => {
+        const state = fresh(123);
+        const groupsBefore = [...state.groups];
+        const placementsBefore = state.groups.map((g) => ({ position: { ...g.position }, rotation: g.rotation }));
+        const pieceToGroupBefore = new Map(state.pieceToGroup);
+
+        const ok = applyProgress(state, { m: [[0, 1], [0, 999]], sr: [2, 1] });
+
+        expect(ok).toBe(false);
+        expect(state.groups).toHaveLength(groupsBefore.length);
+        state.groups.forEach((g, i) => { expect(g).toBe(groupsBefore[i]); });
+        expect(state.groups.map((g) => ({ position: g.position, rotation: g.rotation }))).toEqual(placementsBefore);
+        expect(state.pieceToGroup).toEqual(pieceToGroupBefore);
+    });
 });
 
 function replaceWithAutoGroupPartition(state: GameState, mergedIds: number[]): void {
