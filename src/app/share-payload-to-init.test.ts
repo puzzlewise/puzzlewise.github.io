@@ -31,6 +31,11 @@ describe('shareInitOptions', () => {
         expect(options.wavyConfig).toEqual({ borderless: true, traceSetVersion: 2 });
     });
 
+    it('leaves traceSetVersion unset for a Wavy link without one, so a legacy link keeps reproducing with classic tabs', () => {
+        const options = shareInitOptions(payload({ c: 'wavy', wf: { bl: false } }));
+        expect(options.wavyConfig).toEqual({ borderless: false, traceSetVersion: undefined });
+    });
+
     it('omits configs the payload does not carry', () => {
         const options = shareInitOptions(payload({ c: 'classic' }));
         expect(options.classicConfig).toBeUndefined();
