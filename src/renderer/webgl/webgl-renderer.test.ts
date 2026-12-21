@@ -180,6 +180,20 @@ describe('WebGlRenderer', () => {
         expect(drawFrames().length).toBe(before + 1);
     });
 
+    test('init registers no webglcontextcreationerror listener on any target, because its status message carries GPU vendor and driver ids the app does not collect without consent', () => {
+        const added: string[] = [];
+        const original = EventTarget.prototype.addEventListener;
+        vi.spyOn(EventTarget.prototype, 'addEventListener').mockImplementation(function (this: EventTarget, type, ...rest) {
+            added.push(type);
+            return original.call(this, type, ...rest);
+        });
+
+        setup();
+
+        expect(added).toContain('webglcontextlost');
+        expect(added).not.toContain('webglcontextcreationerror');
+    });
+
     describe('corner records', () => {
         type Call = { name: string; args: unknown[] };
         const clipTextures = (calls: Call[]): unknown[] => calls.flatMap((call, i) => {
