@@ -7,7 +7,14 @@ import {
 } from './group-merging.js';
 import type { MergeCandidate } from './merge-detection.js';
 import { getWorldPosition, rotatePoint } from '../model/helpers.js';
-import { makePiece, makeRectPiece, makeGameState, makeWideRowScenario } from '../test-helpers/fixtures.js';
+import {
+    makeGameState,
+    makeLegacyClassicMateScenarios,
+    makePiece,
+    makeRectPiece,
+    makeWideRowScenario,
+} from '../test-helpers/fixtures.js';
+import { measureEdgeAlignment } from './merge-detection.js';
 
 function makeEdge(
     id: number,
@@ -557,5 +564,36 @@ describe('piece-anchored merge pivot (issue #530)', () => {
         const targetEnd = getWorldPosition(piece0.edges[1].end, 0, result!.group);
         expect(movedStart.x).toBeCloseTo(targetEnd.x);
         expect(movedStart.y).toBeCloseTo(targetEnd.y);
+    });
+});
+
+describe('merge application agrees with the measured snap on legacy-Classic geometry', () => {
+    it('lands every mated edge pair together after a free-rotation snap because measurement and application pivot on the same tab-inclusive piece center', () => {
+        const scenarios = makeLegacyClassicMateScenarios(8, { x: 2, y: -1.5 });
+        expect(scenarios.length).toBeGreaterThan(30);
+
+        let worstGap = 0;
+        for (const s of scenarios) {
+            const m = measureEdgeAlignment(
+                s.movedPiece, s.movedEdge, s.movedGroup,
+                s.targetPiece, s.targetEdge, s.targetGroup,
+            );
+            mergeGroups(s.state, {
+                movedGroup: s.movedGroup,
+                targetGroup: s.targetGroup,
+                movedPiece: s.movedPiece,
+                snapDelta: m.snapDelta,
+            });
+            const movedStart = getWorldPosition(s.movedEdge.start, s.movedPiece.id, s.targetGroup);
+            const movedEnd = getWorldPosition(s.movedEdge.end, s.movedPiece.id, s.targetGroup);
+            const targetStart = getWorldPosition(s.targetEdge.start, s.targetPiece.id, s.targetGroup);
+            const targetEnd = getWorldPosition(s.targetEdge.end, s.targetPiece.id, s.targetGroup);
+            worstGap = Math.max(
+                worstGap,
+                Math.hypot(movedStart.x - targetEnd.x, movedStart.y - targetEnd.y),
+                Math.hypot(movedEnd.x - targetStart.x, movedEnd.y - targetStart.y),
+            );
+        }
+        expect(worstGap).toBeLessThan(1e-6);
     });
 });

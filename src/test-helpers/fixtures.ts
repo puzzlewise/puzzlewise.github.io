@@ -4,9 +4,14 @@ import {
     buildPiecesById,
     getPiece,
     getWorldPosition,
+    moveGroup,
     rotatePoint,
 } from '../model/helpers.js';
 import { computePieceBounds } from '../model/derive.js';
+import { sealPieceGeometry } from '../model/seal-geometry.js';
+import { generateProceduralPuzzle } from '../puzzle/procedural-generator.js';
+import { pieceCenterLocal } from '../game/group-bounds.js';
+import { rotateGroup } from '../game/rotate-group.js';
 import { ROTATION_COMPLETE_AT_FRACTION } from '../game/snap-proximity-rotation.js';
 
 export { buildPiecesById };
@@ -263,4 +268,54 @@ export function makeTwoMatedEndsRow(closest: 1 | 5): { state: GameState } {
         rotationMode: 'free',
     });
     return { state };
+}
+
+export interface LegacyClassicMateScenario {
+    state: GameState;
+    movedGroup: PieceGroup;
+    targetGroup: PieceGroup;
+    movedPiece: Piece;
+    movedEdge: Edge;
+    targetPiece: Piece;
+    targetEdge: Edge;
+}
+
+export function makeLegacyClassicMateScenarios(
+    rotationDeg: number,
+    displacement: Point,
+): LegacyClassicMateScenario[] {
+    const pieces = sealPieceGeometry(
+        generateProceduralPuzzle(6, 4, { width: 600, height: 400 }, 12345),
+    );
+    const scenarios: LegacyClassicMateScenario[] = [];
+    for (const movedSeed of pieces) {
+        for (const edgeSeed of movedSeed.edges) {
+            if (edgeSeed.matePieceId < 0) continue;
+            const groups: PieceGroup[] = pieces.map((piece) => ({
+                id: piece.id,
+                pieces: new Map([[piece.id, { x: 0, y: 0 }]]),
+                position: { x: -piece.imageOffset.x, y: -piece.imageOffset.y },
+                rotation: 0,
+            }));
+            const state = makeGameState({ pieces, groups, rotationMode: 'free' });
+            const movedPiece = getPiece(state, movedSeed.id);
+            const targetPiece = getPiece(state, edgeSeed.matePieceId);
+            const movedGroup = groups[movedPiece.id];
+            rotateGroup(
+                movedGroup, state.piecesById, rotationDeg,
+                pieceCenterLocal(movedGroup, movedPiece),
+            );
+            moveGroup(movedGroup, displacement);
+            scenarios.push({
+                state,
+                movedGroup,
+                targetGroup: groups[targetPiece.id],
+                movedPiece,
+                movedEdge: movedPiece.edges.find((e) => e.id === edgeSeed.id)!,
+                targetPiece,
+                targetEdge: targetPiece.edges.find((e) => e.id === edgeSeed.mateEdgeId)!,
+            });
+        }
+    }
+    return scenarios;
 }
