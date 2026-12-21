@@ -368,6 +368,33 @@ describe('generateTopologyPuzzle grid-dim clamp (issue #440)', () => {
 
         expect(withMatchingOverride).toEqual(withoutOverride);
     });
+
+    it('ignores borderless: true smuggled into baseCutConfig because only the framework may oversize the grid', () => {
+        const pieces = generateTopologyPuzzle(
+            3, 3, { width: 300, height: 300 }, seededRandom(42),
+            {
+                baseCutGeneratorId: 'sine',
+                baseCutConfig: { ...FLAT_SINE, borderless: true },
+                tabGeneratorId: 'none',
+            },
+        ).pieces.length;
+
+        expect(pieces).toBe(9);
+    });
+
+    it('ignores borderless: false smuggled into baseCutConfig because the strip pass needs the oversized grid', () => {
+        const pieces = generateTopologyPuzzle(
+            3, 3, { width: 300, height: 300 }, seededRandom(42),
+            {
+                baseCutGeneratorId: 'sine',
+                baseCutConfig: { ...FLAT_SINE, borderless: false },
+                tabGeneratorId: 'none',
+                borderless: true,
+            },
+        ).pieces.length;
+
+        expect(pieces).toBe(9);
+    });
 });
 
 describe('generateTopologyPuzzle deep-resolution gating', () => {
