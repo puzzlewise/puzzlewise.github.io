@@ -3,6 +3,7 @@ import { TabDebugSession } from './tab-debug.js';
 import { generateComposablePuzzle } from '../composable-generator.js';
 import { recordTracedTabChoice, setTracedTabChoiceRecorder, type TracedTabChoice } from '../composable/traced-tab-recorder.js';
 import { buildDCEL, type HalfEdge, type TopologyGraph } from './dcel.js';
+import { facesToPieceDefinitions } from './faces-to-pieces.js';
 import { Curve } from './curve.js';
 import { arcCurve, TAU } from './ripples-geometry.js';
 import { preloadTracedTabGenerator } from './traced-tab-loader.js';
@@ -171,6 +172,32 @@ describe('TabDebugSession against a built graph', () => {
         session.onCandidate(second, true);
         const report = session.finish(graph);
         expect(entriesFor(report, second.id).every(e => e.traced === null)).toBe(true);
+    });
+
+    it('numbers pieces and edges like facesToPieceDefinitions, holes included, on both sides of every shared edge', () => {
+        const graph = holedGraph();
+        expect(graph.faces.some(f => !f.isOuter && f.innerBoundaries.length > 0)).toBe(true);
+        const session = new TabDebugSession();
+        const candidates = candidateEdges(graph);
+        for (const he of candidates) session.onCandidate(he, true);
+        const report = session.finish(graph);
+        const defs = facesToPieceDefinitions(graph);
+        const byHalfEdge = new Map(graph.halfEdges.map(he => [he.id, he]));
+        let checked = 0;
+        for (const he of candidates) {
+            const entries = entriesFor(report, he.id);
+            expect(entries).toHaveLength(2);
+            for (const entry of entries) {
+                const def = defs.find(d => d.id === entry.pieceId)!;
+                const edge = def.edges[entry.edgeIndex];
+                const origins = [he, he.twin].map(side => byHalfEdge.get(side.id)!.origin.position);
+                const absolute = { x: edge.start.x - def.imageOffset.x, y: edge.start.y - def.imageOffset.y };
+                expect(origins.some(o => Math.hypot(o.x - absolute.x, o.y - absolute.y) < 1e-6)).toBe(true);
+                expect(edge.matePieceId).toBe(entry.matePieceId ?? -1);
+                checked++;
+            }
+        }
+        expect(checked).toBe(candidates.length * 2);
     });
 });
 
