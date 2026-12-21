@@ -2,6 +2,8 @@ import { describe, test, expect } from 'vitest';
 import { buildStrokeMesh, type IndexRange, simplifyPolyline, type StrokeCorner, type StrokeMesh } from './stroke-mesh.js';
 import type { Point } from '../../model/types.js';
 import { dir, straightCorner } from '../../test-helpers/stroke-corners.js';
+import { CLIP_MAX_EXTENT } from './corner-clip.js';
+import { cornerReach } from './inner-tails.js';
 
 const SIMPLIFY = 0.0125;
 
@@ -485,6 +487,22 @@ describe('buildStrokeMesh fragment-clip tails', () => {
     test('only segments whose corner-side point lies within reach join the clip tail', () => {
         const mesh = buildStrokeMesh(line(300, 10), false, -1, { end: straightCorner(0, 20) });
         expect(mesh.clipTail).toHaveLength(16);
+    });
+
+    const MAX_EXTENT_REACH = cornerReach(CLIP_MAX_EXTENT, 1 / Math.sin((20 * Math.PI) / 180));
+    const REACH_MARGIN = 0.01;
+    const distancesToCorner = [MAX_EXTENT_REACH + 60, MAX_EXTENT_REACH + REACH_MARGIN, MAX_EXTENT_REACH - REACH_MARGIN, MAX_EXTENT_REACH / 2, 0];
+
+    test('a clipped end at the end of an edge keeps every segment whose corner-side point is within the reach at the largest drawn extent, and no other', () => {
+        const polyline = distancesToCorner.map((x) => ({ x, y: 0 }));
+        const mesh = buildStrokeMesh(polyline, false, -1, { end: straightCorner(0, 20) });
+        expect(mesh.clipTail).toHaveLength(3);
+    });
+
+    test('a clipped end at the start of an edge keeps every segment whose corner-side point is within the reach at the largest drawn extent, and no other', () => {
+        const polyline = [...distancesToCorner].reverse().map((x) => ({ x, y: 0 }));
+        const mesh = buildStrokeMesh(polyline, false, 1, { start: straightCorner(0, 20) });
+        expect(mesh.clipTail).toHaveLength(3);
     });
 
     test('no sharp end, no neighbors, or a closed stroke: no records and no clip tail', () => {
