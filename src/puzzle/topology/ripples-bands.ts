@@ -158,7 +158,7 @@ const KNOB_CLEARANCE_MAX_PIECE_LENGTHS = 0.4;
 const SNAP_REACH_NORMAL_PIECES = 0.6;
 const MIN_PIECE_NORMAL_PIECES_OR_PIECE_LENGTHS = 0.4;
 const CUT_JITTER = 0.2;
-const SPLIT_RESERVE = 0.25;
+const SPLIT_RESERVE_SEAM_HALF_SHARE = 0.25;
 
 interface CutEnd { endRadius: number; endsOnFrame: boolean }
 
@@ -261,7 +261,7 @@ function stretchTargets(
 
     const seamReserve = 0.5 * seam * normal;
     const reserve = (kind: StretchEnd) =>
-        (kind === 'seam' ? seamReserve : kind === 'split' ? SPLIT_RESERVE * seamReserve : 0);
+        (kind === 'seam' ? seamReserve : kind === 'split' ? SPLIT_RESERVE_SEAM_HALF_SHARE * seamReserve : 0);
 
     const thetas: number[] = [];
     for (const sub of splitStretch(order, splits, start, end)) {
