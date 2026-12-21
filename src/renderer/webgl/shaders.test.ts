@@ -53,6 +53,13 @@ describe('shaders', () => {
         expect(shaders.MAIN_FS).toContain(`texture(${shaders.MAIN_UNIFORMS.halo}, vec3(v_imagePosition, v_layer))`);
     });
 
+    test('both vertex shaders offset a vertex by its stored normal as given and never normalize it, because mitred joints store normals of length 1 / cos(turn / 2)', () => {
+        const { position, normal, side } = shaders.MAIN_ATTRIBUTES;
+        expect(shaders.MAIN_VS).toContain(`vec2 offset = ${normal.name} * (${side.name} * extent);`);
+        expect(shaders.SILHOUETTE_VS).toContain(`vec2 local = ${position.name} + ${normal.name} * (${side.name} * extent);`);
+        for (const source of [shaders.MAIN_VS, shaders.SILHOUETTE_VS]) expect(source).not.toMatch(/normalize|length\(/);
+    });
+
     test('the vertical blur pass tints its coverage with the premultiplied color it is blended under the halo with', () => {
         expect(shaders.BLUR_Y_FS).toContain(`fragColor = ${shaders.PASS_UNIFORMS.color} * sum;`);
     });
