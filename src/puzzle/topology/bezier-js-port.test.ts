@@ -74,6 +74,15 @@ describe('curveIntersects', () => {
         expect(pairsWithHits).toBeGreaterThan(30);
     });
 
+    it('matches bezier-js on short parts whose split points sit on the reduce grid, where the t-key arithmetic order shows', () => {
+        const a = new Bezier([0.6886302346068819, 0.6916386415470134, 0.6886302346068819, 0.6916386415470134, 0.6885555767463838, 0.80103021698386, 0.6885555767463838, 0.80103021698386]).reduce();
+        const b = new Bezier([0.29032564068543176, 1.0598144631228898, 0.2980448858908536, 0.9433001421761468, 0.6314858376816336, 0.6894822917197357, 1.3149531134098282, 0.44323985703962715]).reduce();
+        const expected = new Bezier(0, 0, 1, 1, 2, 2, 3, 3).curveintersects(a, b);
+
+        expect(expected.length).toBeGreaterThan(0);
+        expect(curveIntersects(a, b)).toEqual(expected);
+    });
+
     it('treats boxes that only touch as not overlapping, like bezier-js', () => {
         const flat = new Bezier(0, 50, 30, 50, 70, 50, 100, 50).reduce();
         const risingFromFlat = new Bezier(50, 50, 60, 80, 80, 90, 100, 100).reduce();
