@@ -92,7 +92,7 @@ function makeCtx(
     pieces: { id: number; area: number }[],
     edges: [number, number][],
 ): AutoGroupContext {
-    const areas = new Map(pieces.map(p => [p.id, p.area]));
+    const areasPx2 = new Map(pieces.map(p => [p.id, p.area]));
     const neighbours = new Map<number, Set<number>>();
     for (const p of pieces) neighbours.set(p.id, new Set());
     for (const [a, b] of edges) {
@@ -101,7 +101,7 @@ function makeCtx(
     }
     return {
         pieceIds: pieces.map(p => p.id),
-        areas,
+        areasPx2,
         neighbours,
     };
 }
