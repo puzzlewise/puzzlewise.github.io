@@ -90,7 +90,7 @@ export interface ViewportValue {
 
 export interface TransitionTargets {
     viewport(value: ViewportValue): void;
-    rotation(groupId: number, deg: number, pivot: Point): void;
+    rotation(groupId: number, deg: number, pivotLocal: Point): void;
 }
 
 interface Running {
@@ -127,11 +127,11 @@ export class TransitionController {
         this.targets.viewport(value);
     }
 
-    animateGroupRotation(groupId: number, fromDeg: number, toDeg: number, pivot: Point, now: number): Promise<void> {
+    animateGroupRotation(groupId: number, fromDeg: number, toDeg: number, pivotLocal: Point, now: number): Promise<void> {
         this.overridden.add(groupId);
-        this.targets.rotation(groupId, fromDeg, pivot);
+        this.targets.rotation(groupId, fromDeg, pivotLocal);
         return this.start(rotationKey(groupId), now, (p) => {
-            this.targets.rotation(groupId, p === 1 ? toDeg : fromDeg + (toDeg - fromDeg) * p, pivot);
+            this.targets.rotation(groupId, p === 1 ? toDeg : fromDeg + (toDeg - fromDeg) * p, pivotLocal);
         });
     }
 

@@ -27,8 +27,8 @@ interface GroupSnapshot {
 
 interface RotationOverride {
     deg: number;
-    pivot: Point;
-    anchor: Point;
+    pivotLocal: Point;
+    anchorWorld: Point;
 }
 
 function snapshot(group: PieceGroup): GroupSnapshot {
@@ -221,8 +221,8 @@ export class Scene {
             const rotatedPivot = rotatePoint(pivotLocal, group.rotation);
             this.overrides.set(groupId, {
                 deg,
-                pivot: pivotLocal,
-                anchor: { x: group.x + rotatedPivot.x, y: group.y + rotatedPivot.y },
+                pivotLocal,
+                anchorWorld: { x: group.x + rotatedPivot.x, y: group.y + rotatedPivot.y },
             });
         }
         this.pendingTransforms = true;
@@ -244,9 +244,9 @@ export class Scene {
             const sin = Math.sin(rad);
             const translation = (cx: number, cy: number): [number, number] => {
                 if (!override) return [group.x + cx * cos - cy * sin, group.y + cx * sin + cy * cos];
-                const dx = cx - override.pivot.x;
-                const dy = cy - override.pivot.y;
-                return [override.anchor.x + dx * cos - dy * sin, override.anchor.y + dx * sin + dy * cos];
+                const dx = cx - override.pivotLocal.x;
+                const dy = cy - override.pivotLocal.y;
+                return [override.anchorWorld.x + dx * cos - dy * sin, override.anchorWorld.y + dx * sin + dy * cos];
             };
             let ref: { cx: number; cy: number; tx: number; ty: number } | null = null;
             for (const { id: pieceId, x: ox, y: oy } of group.layout) {
