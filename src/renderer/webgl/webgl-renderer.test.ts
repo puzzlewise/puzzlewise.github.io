@@ -147,6 +147,39 @@ describe('WebGlRenderer', () => {
         expect(renderer.pieceIdAtPoint({ x: 50, y: 50 })).toBe(0);
     });
 
+    test('a frame draws nothing when an after-task draw already drew the change, because both paths fire for one change', () => {
+        const { host, renderer, drawFrames } = setup();
+        const game = twoPieceGame();
+        renderer.renderState(game);
+        host.runFrame();
+        const before = drawFrames().length;
+
+        host.runTask(() => {
+            renderer.setViewportTransform(1, 5, 5);
+            renderer.renderState({ ...game, groups: [group(0, 50), group(1, 200)] });
+        });
+        expect(drawFrames().length).toBe(before + 1);
+        host.runFrame();
+
+        expect(drawFrames().length).toBe(before + 1);
+    });
+
+    test('an after-task draw draws nothing when a frame already drew the change, because both paths fire for one change', () => {
+        const { host, renderer, drawFrames } = setup();
+        const game = twoPieceGame();
+        renderer.renderState(game);
+        host.runFrame();
+        const before = drawFrames().length;
+
+        host.runTask(() => {
+            renderer.setViewportTransform(1, 5, 5);
+            renderer.renderState({ ...game, groups: [group(0, 50), group(1, 200)] });
+            host.runFrame();
+        });
+
+        expect(drawFrames().length).toBe(before + 1);
+    });
+
     describe('corner records', () => {
         type Call = { name: string; args: unknown[] };
         const clipTextures = (calls: Call[]): unknown[] => calls.flatMap((call, i) => {
