@@ -191,10 +191,10 @@ export class HaloSlots {
         const v0 = slot.rect.y + ATLAS_GUTTER;
         return {
             refSlot: content.refSlot,
-            x0: layout.originX,
-            y0: layout.originY,
-            x1: layout.originX + layout.width / layout.texelsPerUnit,
-            y1: layout.originY + layout.height / layout.texelsPerUnit,
+            x0: layout.originRefLocalX,
+            y0: layout.originRefLocalY,
+            x1: layout.originRefLocalX + layout.width / layout.texelsPerUnit,
+            y1: layout.originRefLocalY + layout.height / layout.texelsPerUnit,
             u0: u0 / ATLAS_LAYER_SIZE,
             v0: v0 / ATLAS_LAYER_SIZE,
             u1: (u0 + layout.width) / ATLAS_LAYER_SIZE,

@@ -67,8 +67,8 @@ describe('haloLayout', () => {
         const steps = haloSteps('selected', 'outline', GLOW);
         const layout = haloLayout({ minX: 10, minY: 20, maxX: 110, maxY: 70 }, steps);
         expect(layout.texelsPerUnit).toBe(0.25);
-        expect(layout.originX).toBe(10 - 88);
-        expect(layout.originY).toBe(20 - 88);
+        expect(layout.originRefLocalX).toBe(10 - 88);
+        expect(layout.originRefLocalY).toBe(20 - 88);
         expect(layout.width).toBe(Math.ceil((100 + 176) * 0.25));
         expect(layout.height).toBe(Math.ceil((50 + 176) * 0.25));
     });

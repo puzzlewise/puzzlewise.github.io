@@ -39,8 +39,8 @@ export interface SlotSize {
 
 export interface HaloLayout {
     texelsPerUnit: number;
-    originX: number;
-    originY: number;
+    originRefLocalX: number;
+    originRefLocalY: number;
     width: number;
     height: number;
 }
@@ -81,8 +81,8 @@ export function haloLayout(silhouette: Bounds, steps: readonly HaloStep[]): Halo
     const margin = haloMargin(steps);
     return {
         texelsPerUnit,
-        originX: silhouette.minX - margin,
-        originY: silhouette.minY - margin,
+        originRefLocalX: silhouette.minX - margin,
+        originRefLocalY: silhouette.minY - margin,
         width: Math.ceil((silhouette.maxX - silhouette.minX + 2 * margin) * texelsPerUnit),
         height: Math.ceil((silhouette.maxY - silhouette.minY + 2 * margin) * texelsPerUnit),
     };
