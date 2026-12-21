@@ -155,7 +155,7 @@ const FRAME_CUT_MAX_BAND_WIDTHS = 0.88;
 const CUT_CLEARANCE_PIECE_LENGTHS = 0.25;
 const KNOB_EDGE_PX = minTabEdgeLength(DEFAULT_TAB_PLACEMENT) + 2;
 const KNOB_CLEARANCE_MAX_PIECE_LENGTHS = 0.4;
-const SNAP_REACH = 0.6;
+const SNAP_REACH_NORMAL_PIECES = 0.6;
 const MIN_PIECE = 0.4;
 const CUT_JITTER = 0.2;
 const SPLIT_RESERVE = 0.25;
@@ -379,7 +379,7 @@ function snapToClear(
     const picks: number[] = [];
     for (const target of targets) {
         let best = -1;
-        let bestDistance = SNAP_REACH * normal;
+        let bestDistance = SNAP_REACH_NORMAL_PIECES * normal;
         indices.forEach((i, position) => {
             const distance = Math.abs(cumulative[position] - target);
             if (samples[i].clear && distance < bestDistance) {
