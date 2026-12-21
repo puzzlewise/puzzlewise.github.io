@@ -512,7 +512,7 @@ function identifyOuterFace(faces: Face[]): Face {
     let mostNegativeArea = Infinity;
 
     for (const face of faces) {
-        const area = computeSignedArea(face);
+        const area = computeYDownSignedArea(face);
         if (area < mostNegativeArea) {
             mostNegativeArea = area;
             outerFace = face;
@@ -523,7 +523,7 @@ function identifyOuterFace(faces: Face[]): Face {
     return outerFace;
 }
 
-function computeSignedArea(face: Face): number {
+function computeYDownSignedArea(face: Face): number {
     let area = 0;
     for (const current of walkLoop(face.outerEdge)) {
         const a = current.origin.position;
