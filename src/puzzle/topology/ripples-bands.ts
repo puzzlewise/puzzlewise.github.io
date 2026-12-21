@@ -154,7 +154,7 @@ const FRAME_CUT_MIN_BAND_WIDTHS = 0.35;
 const FRAME_CUT_MAX_BAND_WIDTHS = 0.88;
 const CUT_CLEARANCE_PIECE_LENGTHS = 0.25;
 const KNOB_EDGE_PX = minTabEdgeLength(DEFAULT_TAB_PLACEMENT) + 2;
-const KNOB_CLEARANCE_MAX = 0.4;
+const KNOB_CLEARANCE_MAX_PIECE_LENGTHS = 0.4;
 const SNAP_REACH = 0.6;
 const MIN_PIECE = 0.4;
 const CUT_JITTER = 0.2;
@@ -286,7 +286,7 @@ function stretchTargets(
 }
 
 function cutClearance(s: number): number {
-    const knobFits = KNOB_EDGE_PX <= KNOB_CLEARANCE_MAX * s;
+    const knobFits = KNOB_EDGE_PX <= KNOB_CLEARANCE_MAX_PIECE_LENGTHS * s;
     return Math.max(CUT_CLEARANCE_PIECE_LENGTHS * s, knobFits ? KNOB_EDGE_PX : 0);
 }
 
