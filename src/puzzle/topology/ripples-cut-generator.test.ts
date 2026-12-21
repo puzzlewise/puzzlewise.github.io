@@ -150,6 +150,14 @@ describe('ripples against crafted input', () => {
             expect(pieceCount).toBeLessThanOrEqual(MAX_TARGET_PIECES * 1.25);
         }
     });
+    it.each([
+        [{ width: 300, height: 20 }, { cols: 2, rows: 2, centers: 2, spacing: 15 }],
+        [{ width: 30, height: 8192 }, { cols: 4, rows: 4, centers: 3 }],
+    ])('returns only the borders for %j under %j because chooseLayout needs the frame wider than a band', (frame, config) => {
+        const result = generateRipples(frame, seeded(5), config);
+        expect(result.curves).toHaveLength(4);
+        expect(result.pieceCount).toBe(1);
+    });
     it('returns only the borders when no ring fits', () => {
         expect(generateRipples({ width: 3, height: 3 }, seeded(1), { cols: 4, rows: 4 }).curves).toHaveLength(4);
     });
