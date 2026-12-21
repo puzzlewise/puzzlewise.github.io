@@ -45,6 +45,17 @@ describe('classicStrategy', () => {
         );
     });
 
+    it('passes exactly the keys cols, rows, ha, hf, va and vf as the sine config because repro-bug.test.ts hand-copies it and cannot see an added key', () => {
+        vi.mocked(generateComposablePuzzle).mockClear();
+        getCutStyleStrategy('classic').generatePieces(grid, size, 123, {
+            classicConfig: { traceSetVersion: 1 },
+        });
+        const call = vi.mocked(generateComposablePuzzle).mock.calls[0];
+        expect(call?.[4]?.baseCutConfig).toStrictEqual({
+            cols: grid.cols, rows: grid.rows, ha: 0.11, hf: 2, va: 0.11, vf: 1,
+        });
+    });
+
     it('falls back to the legacy generator when classicConfig is absent', () => {
         vi.mocked(generateComposablePuzzle).mockClear();
         const strategy = getCutStyleStrategy('classic');
