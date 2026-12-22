@@ -608,6 +608,15 @@ describe('bootstrap', () => {
         expect(vi.mocked(loadSharedPuzzle).mock.calls.at(-1)?.[1]).toBe(saved);
     });
 
+    it('hands the saved game through the dev-hooks share binding so the replaced game can be reported', () => {
+        bootstrap(root);
+        const { loadShared } = vi.mocked(installDevHooks).mock.calls[0][0];
+        const saved = makeGameState();
+        void loadShared({} as SharePayload, saved);
+
+        expect(vi.mocked(loadSharedPuzzle).mock.calls.at(-1)?.[1]).toBe(saved);
+    });
+
     it('labels the dev-hooks start binding as a dev-console start', () => {
         bootstrap(root);
         const { start } = vi.mocked(installDevHooks).mock.calls[0][0];
