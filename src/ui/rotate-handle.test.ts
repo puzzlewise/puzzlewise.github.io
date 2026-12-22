@@ -242,6 +242,34 @@ describe('rotate-handle gesture', () => {
         handle.destroy();
     });
 
+    it('fires onCommit once per completed drag, after the last onRotate and before onRotateEnd, because the host runs merge detection there', () => {
+        const calls: string[] = [];
+        onRotateStart.mockImplementation(() => {
+            calls.push('start');
+            return { x: 150, y: 150 };
+        });
+        onRotate.mockImplementation(() => calls.push('rotate'));
+        onCommit.mockImplementation(() => calls.push('commit'));
+        onRotateEnd.mockImplementation(() => calls.push('end'));
+        const handle = makeHandle();
+        handle.show();
+        rotationFocus.setFocus(0);
+
+        const button = container.querySelector('.rotate-handle')! as HTMLButtonElement;
+        for (let drag = 0; drag < 2; drag++) {
+            dispatchPointerEvent(button, 'pointerdown', { clientX: 250, clientY: 150 });
+            dispatchPointerEvent(button, 'pointermove', { clientX: 150, clientY: 250 });
+            dispatchPointerEvent(button, 'pointerup', { clientX: 150, clientY: 250 });
+        }
+
+        expect(calls).toEqual([
+            'start', 'rotate', 'commit', 'end',
+            'start', 'rotate', 'commit', 'end',
+        ]);
+
+        handle.destroy();
+    });
+
     it('calls onRotateEnd on pointerup (commit)', () => {
         const handle = makeHandle();
         handle.show();
