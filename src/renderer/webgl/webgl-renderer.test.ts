@@ -1259,6 +1259,23 @@ describe('WebGlRenderer', () => {
             expect(onFillsOmitted.mock.calls).toEqual([[{ skipped: 1, errored: 1, error: warn.mock.calls[0][1] }]]);
         });
 
+        test('each installed game that draws pieces without a fill reports it once, so a second such game reports again', () => {
+            const onFillsOmitted = vi.fn();
+            const { host, renderer } = setup({ onFillsOmitted });
+            watchWarnings();
+            renderer.renderState(unfillableGame());
+            runUntilIdle(host);
+            expect(onFillsOmitted).toHaveBeenCalledTimes(1);
+
+            renderer.renderState(twoPieceGame());
+            runUntilIdle(host);
+            expect(onFillsOmitted).toHaveBeenCalledTimes(1);
+
+            renderer.renderState(unfillableGame());
+            runUntilIdle(host);
+            expect(onFillsOmitted).toHaveBeenCalledTimes(2);
+        });
+
         test('pieces without a fill get their halos under the Shadow preset and show in the debug views', () => {
             const { host, fake, renderer, drawFrames } = setup();
             watchWarnings();
