@@ -63,10 +63,12 @@ describe('share-link rescue guard', () => {
         expect(recordRescueAttempt('abc', throwingStorage())).toBe(false);
     });
 
-    it('returns false from recordRescueAttempt when storage silently drops the write, so the loader skips the rescue instead of reload-looping', () => {
-        const dropping = fakeStorage();
-        vi.spyOn(dropping, 'setItem').mockImplementation(() => {});
-        expect(recordRescueAttempt('abc', dropping)).toBe(false);
+    it('returns false when the write silently drops, since an unpersisted guard reload-loops forever', () => {
+        const storage = fakeStorage();
+        storage.setItem('share-link-rescue-attempt', 'older');
+        storage.setItem = () => {};
+
+        expect(recordRescueAttempt('abc', storage)).toBe(false);
     });
 
     it('treats a throwing storage as "not attempted" without throwing', () => {
