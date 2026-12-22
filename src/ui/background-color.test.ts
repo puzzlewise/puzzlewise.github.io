@@ -84,18 +84,22 @@ describe('loadColorPreference', () => {
         }
     });
 
-    it('migrates a legacy integer index to the same target as its id', () => {
-        localStorage.setItem(COLOR_PREFERENCE_KEY, '0');
-        expect(loadColorPreference()).toBe('indigo-darker');
-        localStorage.setItem(COLOR_PREFERENCE_KEY, '3');
-        expect(loadColorPreference()).toBe('gray-light');
-        localStorage.setItem(COLOR_PREFERENCE_KEY, '11');
-        expect(loadColorPreference()).toBe('violet-lighter');
-    });
-
     it('falls back to default for an unrecognized value', () => {
         localStorage.setItem(COLOR_PREFERENCE_KEY, 'totally-unknown');
         expect(loadColorPreference()).toBe(DEFAULT_COLOR_ID);
+    });
+
+    it('keeps every legacy index on its original color because old preferences hold the bare number', () => {
+        const byIndex = [
+            'indigo-darker', 'gray-darker', 'glaucous-dark', 'gray-light',
+            'brown-dark', 'green-darker', 'magenta-default', 'red-lighter',
+            'orange-lighter', 'green-lighter', 'blue-lighter', 'violet-lighter',
+        ];
+        const loaded = byIndex.map((_, index) => {
+            localStorage.setItem(COLOR_PREFERENCE_KEY, String(index));
+            return loadColorPreference();
+        });
+        expect(loaded).toEqual(byIndex);
     });
 
     it('ignores Object.prototype keys (returns a real string id)', () => {
