@@ -413,6 +413,21 @@ describe('loadSharedPuzzle', () => {
         expect(hideLoadingOverlay).toHaveBeenCalled();
     });
 
+    it.each([
+        { grid: [6, 8] as [number, number], orientation: 'portrait' },
+        { grid: [7, 7] as [number, number], orientation: 'landscape' },
+    ])('reports a canceled shared load of a $grid grid as $orientation, like the new-game-started payload', async ({ grid, orientation }) => {
+        vi.mocked(createNewGameAsync).mockRejectedValue(new GenerationCanceledError());
+
+        await loadSharedPuzzle(payload({ g: grid }), undefined, deps);
+
+        expect(umamiTrack).toHaveBeenCalledWith('generation-canceled', expect.objectContaining({
+            orientation,
+            cols: grid[0],
+            rows: grid[1],
+        }));
+    });
+
     it("reports a canceled __reproPuzzle replay as source 'repro', not 'shared'", async () => {
         vi.mocked(createNewGameAsync).mockImplementation(async (_u, _s, _v, _g, _o, signal) => {
             await new Promise((resolve) => setTimeout(resolve, 0));
