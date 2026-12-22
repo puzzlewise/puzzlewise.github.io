@@ -144,6 +144,23 @@ describe('rotate-handle gesture', () => {
         handle.destroy();
     });
 
+    it.each(['hide', 'destroy'] as const)(
+        'calls onRotateEnd once, without onCommit, when %s() lands mid-drag, so the host latch is released',
+        (teardown) => {
+            const handle = makeHandle();
+            handle.show();
+            rotationFocus.setFocus(0);
+
+            const button = container.querySelector('.rotate-handle')! as HTMLButtonElement;
+            dispatchPointerEvent(button, 'pointerdown', { clientX: 250, clientY: 150 });
+            handle[teardown]();
+
+            expect(onRotateEnd).toHaveBeenCalledTimes(1);
+            expect(onRotateEnd).toHaveBeenCalledWith(0);
+            expect(onCommit).not.toHaveBeenCalled();
+        },
+    );
+
     it('cancels gesture on pointercancel without calling onCommit', () => {
         const handle = makeHandle();
         handle.show();
@@ -270,6 +287,22 @@ describe('rotate-handle gesture', () => {
         dispatchPointerEvent(button, 'pointerdown', { clientX: 250, clientY: 150 });
 
         expect(onRotateStart).toHaveBeenCalledTimes(1);
+
+        handle.destroy();
+    });
+
+    it('calls onRotateEnd once, without onCommit, when focus clears mid-drag, so the host latch is released', () => {
+        const handle = makeHandle();
+        handle.show();
+        rotationFocus.setFocus(0);
+
+        const button = container.querySelector('.rotate-handle')! as HTMLButtonElement;
+        dispatchPointerEvent(button, 'pointerdown', { clientX: 250, clientY: 150 });
+        rotationFocus.clearFocus();
+
+        expect(onRotateEnd).toHaveBeenCalledTimes(1);
+        expect(onRotateEnd).toHaveBeenCalledWith(0);
+        expect(onCommit).not.toHaveBeenCalled();
 
         handle.destroy();
     });
