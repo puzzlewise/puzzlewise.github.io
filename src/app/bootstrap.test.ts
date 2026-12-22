@@ -170,7 +170,7 @@ import { runMoveReceiver } from '../move/move-receiver.js';
 import { runInIdleChunks } from './idle-chunks.js';
 import { warmEdgePathBounds } from '../game/index.js';
 import type { NewGameData, PuzzleCompletedData } from '../analytics/index.js';
-import { STORAGE_KEY, GEOMETRY_SEED_KEY } from '../persistence/storage.js';
+import { STORAGE_KEY, GEOMETRY_SEED_KEY, PROGRESS_KEY } from '../persistence/storage.js';
 import { loadGameContext, loadGameStartedAt, saveGameContext } from '../analytics/game-context.js';
 import type { LoadSharedPuzzleDeps } from './load-shared-puzzle.js';
 import { bootstrap } from './bootstrap.js';
@@ -727,6 +727,28 @@ describe('bootstrap', () => {
         const gathered = state.groups.map((g) => ({ ...g.position }));
         expect(gathered, 'gathering must move the groups for this test to mean anything').not.toEqual(before);
         expect(rendered.at(-1)).toEqual(gathered);
+    });
+
+    it('hands the session an applyTransform that pushes the view to the renderer without saving, because auto-pan calls it every frame of an edge drag', () => {
+        bootstrap(root);
+        createdSession().install(makeUnfinishedState());
+        const { applyTransform, onViewportChanged, viewportTransform } = vi.mocked(createGameSession).mock.calls[0][0];
+        const savedAfterFlush = (): string | null => {
+            window.dispatchEvent(new Event('pagehide'));
+            return localStorage.getItem(PROGRESS_KEY);
+        };
+        expect(savedAfterFlush()).toBeNull();
+        const setViewportTransform = vi.spyOn(WebGlRenderer.prototype, 'setViewportTransform');
+        onTestFinished(() => setViewportTransform.mockRestore());
+        viewportTransform.pan({ x: 30, y: -20 });
+        const panned = viewportTransform.getState();
+
+        applyTransform();
+
+        expect(setViewportTransform).toHaveBeenLastCalledWith(panned.scale, panned.offset.x, panned.offset.y);
+        expect(savedAfterFlush()).toBeNull();
+        onViewportChanged();
+        expect(savedAfterFlush(), 'onViewportChanged is the persisting one').not.toBeNull();
     });
 
     it('clears the cached new-game analytics when a game is installed (#507)', () => {
