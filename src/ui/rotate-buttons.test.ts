@@ -103,6 +103,31 @@ describe('createRotateButtons', () => {
             expect(cw!.classList.contains('rotate-button--fade-in')).toBe(true);
         });
 
+        it('forces a layout of the attached buttons before adding the fade-in class, or the browser skips the transition', () => {
+            const layoutStates: boolean[] = [];
+            const spy = vi
+                .spyOn(Element.prototype, 'getBoundingClientRect')
+                .mockImplementation(function (this: Element) {
+                    if (this.classList.contains('rotate-button')) {
+                        const buttons = [...getAllPairs()];
+                        layoutStates.push(
+                            buttons.length === 2 &&
+                                buttons.every((b) => !b.classList.contains('rotate-button--fade-in')),
+                        );
+                    }
+                    return new DOMRect();
+                });
+            try {
+                const handle = build();
+                handle.show();
+                rotationFocus.setFocus(7);
+            } finally {
+                spy.mockRestore();
+            }
+
+            expect(layoutStates).toContain(true);
+        });
+
         it('places buttons flanking the focused group bounds', () => {
             const handle = build();
             handle.show();
