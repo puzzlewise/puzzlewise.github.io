@@ -709,6 +709,26 @@ describe('bootstrap', () => {
         expect(root.querySelector('.completion-overlay')).toBeNull();
     });
 
+    it('renders the gathered layout after gather-and-zoom-to-fit because install rendered the pre-gather positions', () => {
+        bootstrap(root);
+        const { start } = vi.mocked(installDevHooks).mock.calls[0][0];
+        void start({ cols: 2, rows: 2 }, {});
+        const { fitView } = vi.mocked(startNewGame).mock.calls.at(-1)![2];
+        const state = makeUnfinishedState();
+        const before = state.groups.map((g) => ({ ...g.position }));
+        const rendered: Array<Array<{ x: number; y: number }>> = [];
+        const renderState = vi.spyOn(WebGlRenderer.prototype, 'renderState').mockImplementation((s) => {
+            rendered.push(s.groups.map((g) => ({ ...g.position })));
+        });
+        onTestFinished(() => renderState.mockRestore());
+
+        fitView(state);
+
+        const gathered = state.groups.map((g) => ({ ...g.position }));
+        expect(gathered, 'gathering must move the groups for this test to mean anything').not.toEqual(before);
+        expect(rendered.at(-1)).toEqual(gathered);
+    });
+
     it('clears the cached new-game analytics when a game is installed (#507)', () => {
         bootstrap(root);
         const session = createdSession();
