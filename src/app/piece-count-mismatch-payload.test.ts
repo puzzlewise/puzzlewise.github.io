@@ -243,6 +243,30 @@ describe('buildPieceCountMismatchData', () => {
         }
     });
 
+    function composableStateSerializingTo(length: number): GameState {
+        const configWith = (padding: number) => ({
+            baseCutGenerator: 'sine',
+            baseCutConfig: { pad: 'x'.repeat(padding) },
+            tabGenerator: 'classic',
+        });
+        const padding = length - JSON.stringify(configWith(0)).length;
+        return stateFixture({
+            cutStyle: 'composable',
+            classicConfig: undefined,
+            composableConfig: configWith(padding),
+        });
+    }
+
+    it('keeps a styleConfig of exactly 500 characters, the Umami string limit', () => {
+        const state = composableStateSerializingTo(500);
+        expect(JSON.stringify(state.composableConfig)).toHaveLength(500);
+
+        const data = buildPieceCountMismatchData(state, MISMATCH, 'fresh');
+
+        expect(data.styleConfig?.length).toBe(500);
+        expect(data.styleConfigOmitted).toBeUndefined();
+    });
+
     it('reports an unserializable styleConfig instead of throwing', () => {
         const circular: Record<string, unknown> = { ha: 0.15 };
         circular.self = circular;
