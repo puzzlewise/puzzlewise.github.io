@@ -229,6 +229,16 @@ describe('startNewGame', () => {
         expect(umamiTrack).not.toHaveBeenCalledWith('new-game-started', expect.anything());
     });
 
+    it('leaves the pan and zoom alone when generation fails, since the player keeps the puzzle they had', async () => {
+        vi.mocked(createNewGameAsync).mockRejectedValue(new Error('chunk boom'));
+
+        await expect(
+            startNewGame({ cols: 2, rows: 2 }, { cutStyle: 'classic', imageSource: 'blank' }, deps),
+        ).rejects.toThrow('chunk boom');
+
+        expect(resetViewport).not.toHaveBeenCalled();
+    });
+
     it('flags a boot-fallback game in analytics', async () => {
         await startNewGame({ cols: 2, rows: 2 }, { bootFallback: true, imageSource: 'blank' }, deps);
         expect(umamiTrack).toHaveBeenCalledWith(
