@@ -160,7 +160,7 @@ export async function startNewGame(
 
         const reportTo = servedBy ?? (fromAlternativeProxy ? undefined : proxyBaseUrl);
         if (reportTo && downloadLocation) {
-            triggerPhotoDownload(downloadLocation, reportTo).catch(() => {});
+            void triggerPhotoDownload(downloadLocation, reportTo);
         }
 
         if (attribution) {

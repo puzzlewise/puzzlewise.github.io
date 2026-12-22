@@ -302,21 +302,6 @@ describe('startNewGame', () => {
         expect(vi.mocked(triggerPhotoDownload).mock.calls).toEqual([[picked.downloadLocation, 'https://proxy.example']]);
     });
 
-    it('attaches a catch to the download report because a fire-and-forget report must not surface as an unhandled rejection', async () => {
-        useRegularProxy();
-        const picked = { ...makeCandidateImage(), servedBy: 'https://proxy.example' };
-        const report = { catch: vi.fn() };
-        vi.mocked(triggerPhotoDownload).mockImplementationOnce(() => report as unknown as Promise<void>);
-
-        await startNewGame(
-            { cols: 2, rows: 2 },
-            noTracedTabsOptions({ imageSource: undefined, pickedImage: picked }),
-            deps,
-        );
-
-        expect(report.catch).toHaveBeenCalledOnce();
-    });
-
     it('never sends the serving proxy URL to analytics', async () => {
         useRegularProxy();
         const picked = { ...makeCandidateImage(), fromAlternativeProxy: true as const, servedBy: 'https://alt.example' };
