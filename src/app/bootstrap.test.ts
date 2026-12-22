@@ -727,6 +727,18 @@ describe('bootstrap', () => {
             expect(runBootSequence).not.toHaveBeenCalled();
         });
 
+        it('installs the global handlers before handing over to the move receiver', () => {
+            history.replaceState(null, '', '/?receive-move');
+            Object.defineProperty(window, 'opener', { value: {}, configurable: true });
+
+            bootstrap(root);
+
+            expect(installGlobalHandlers).toHaveBeenCalledWith(root);
+            expect(vi.mocked(installGlobalHandlers).mock.invocationCallOrder[0]).toBeLessThan(
+                vi.mocked(runMoveReceiver).mock.invocationCallOrder[0],
+            );
+        });
+
         it('boots normally when ?receive-move has no opener', () => {
             history.replaceState(null, '', '/?receive-move');
             bootstrap(root);
@@ -1082,6 +1094,14 @@ describe('bootstrap', () => {
             expect(track).toHaveBeenCalledWith('renderer-failed', { kind: 'shader' });
             expect(consoleError).toHaveBeenCalledWith(expect.any(String), webgl.initError, log);
             expect(runBootSequence).not.toHaveBeenCalled();
+        });
+
+        it('has installed the global handlers by the time the renderer init throws, so analytics is up before anything can throw', () => {
+            webgl.initError = new TypeError('boom');
+
+            expect(() => bootstrap(root)).toThrow('boom');
+
+            expect(installGlobalHandlers).toHaveBeenCalledWith(root);
         });
 
         it('lets any other init error propagate', () => {
