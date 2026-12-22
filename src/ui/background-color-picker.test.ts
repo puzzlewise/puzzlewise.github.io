@@ -4,7 +4,8 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import { createBackgroundColorPicker } from './background-color-picker.js';
-import { BACKGROUND_COLOR_PRESETS } from './background-color.js';
+import { BACKGROUND_COLOR_PRESETS, DEFAULT_COLOR_ID } from './background-color.js';
+import { PALETTE_HUES } from './palette.js';
 import { createBackgroundIcon } from './tool-icons.js';
 
 describe('createBackgroundColorPicker', () => {
@@ -40,5 +41,19 @@ describe('createBackgroundColorPicker', () => {
 
         picker.dispose();
         document.body.removeChild(container);
+    });
+
+    it('lays the grid out with one track per hue so each tone stays on one line', () => {
+        const container = document.createElement('div');
+        const picker = createBackgroundColorPicker({
+            container,
+            selectedId: DEFAULT_COLOR_ID,
+            onSelect: vi.fn(),
+        });
+        container.querySelector<HTMLButtonElement>('button.bg-color-button')!.click();
+
+        const grid = container.querySelector<HTMLElement>('.swatch-grid')!;
+        expect(grid.style.getPropertyValue('--swatch-columns')).toBe(String(PALETTE_HUES.length));
+        picker.dispose();
     });
 });
