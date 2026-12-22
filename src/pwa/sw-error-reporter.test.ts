@@ -67,6 +67,15 @@ describe('createSwErrorReporter', () => {
         );
     });
 
+    it('posts plain data even for an uncloneable cause, since the report crosses realms via postMessage', () => {
+        const { post, reporter } = makeReporter();
+
+        reporter.report('sw-rejection', () => {});
+
+        const [report] = post.mock.calls[0];
+        expect(structuredClone(report)).toEqual(report);
+    });
+
     it('reports each distinct reason at most 5 times per session', () => {
         const { post, reporter } = makeReporter();
 
