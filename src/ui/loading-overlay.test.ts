@@ -255,4 +255,18 @@ describe('loading-overlay', () => {
         hideLoadingOverlay();
         expect(document.activeElement).toBe(before);
     });
+
+    it('keeps the focus captured on the first show when the overlay is shown again', () => {
+        const before = appWithButton();
+        before.focus();
+        showLoadingOverlay(undefined, { onCancel: vi.fn() });
+        const elsewhere = document.createElement('button');
+        document.body.appendChild(elsewhere);
+        elsewhere.focus();
+
+        showLoadingOverlay('Still building…', { onCancel: vi.fn() });
+        hideLoadingOverlay();
+
+        expect(document.activeElement).toBe(before);
+    });
 });
