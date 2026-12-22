@@ -1,6 +1,6 @@
 import type { GameState, GridSize, PieceGroup } from '../model/types.js';
 import type { Renderer } from '../renderer/index.js';
-import { buildGroupIndexes } from '../model/helpers.js';
+import { replaceGroups } from '../model/helpers.js';
 import type { ComposableConfig } from '../puzzle/composable-generator.js';
 import {
     type SharePayload,
@@ -49,10 +49,7 @@ export function solvePuzzle(deps: SolvePuzzleDeps): void {
         });
     }
 
-    state.groups = [solvedGroup];
-    const solvedIndexes = buildGroupIndexes(state.groups);
-    state.groupsById = solvedIndexes.groupsById;
-    state.pieceToGroup = solvedIndexes.pieceToGroup;
+    replaceGroups(state, [solvedGroup]);
     state.completed = true;
     deps.renderer.renderState(state);
 

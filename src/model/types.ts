@@ -72,10 +72,10 @@ export type Orientation = 'landscape' | 'portrait';
 
 export interface GameState {
     pieces: Piece[];
-    groups: PieceGroup[];
+    readonly groups: readonly PieceGroup[];
     piecesById: Map<number, Piece>;
-    groupsById: Map<number, PieceGroup>;
-    pieceToGroup: Map<number, PieceGroup>;
+    readonly groupsById: Map<number, PieceGroup>;
+    readonly pieceToGroup: Map<number, PieceGroup>;
     imageUrl: string | null;
     imageSize: Size;
     gridSize: GridSize;

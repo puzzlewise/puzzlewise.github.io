@@ -224,7 +224,7 @@ export function computeSplitGatheredPositions(
 }
 
 export function applyGatheredPositions(
-    groups: PieceGroup[],
+    groups: readonly PieceGroup[],
     positions: Map<number, Point>,
 ): void {
     for (const group of groups) {
