@@ -107,6 +107,36 @@ describe('sharePuzzle', () => {
         expect(onError).toHaveBeenCalledTimes(1);
     });
 
+    it('reports the clipboard fallback only once the write has succeeded', async () => {
+        let finishWrite = (): void => {};
+        const writeText = vi.fn(() => new Promise<void>((resolve) => {
+            finishWrite = resolve;
+        }));
+        stubNavigator({ clipboard: { writeText } } as unknown as Navigator);
+
+        const shared = sharePuzzle({
+            url: 'u', title: 't', text: 'd',
+            onClipboardFallback, onError,
+        });
+        expect(onClipboardFallback).not.toHaveBeenCalled();
+
+        finishWrite();
+        await shared;
+        expect(onClipboardFallback).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not report the clipboard fallback when the write is rejected', async () => {
+        const writeText = vi.fn().mockRejectedValue(new Error('no clip'));
+        stubNavigator({ clipboard: { writeText } } as unknown as Navigator);
+
+        await sharePuzzle({
+            url: 'u', title: 't', text: 'd',
+            onClipboardFallback, onError,
+        });
+
+        expect(onClipboardFallback).not.toHaveBeenCalled();
+    });
+
     it('calls onError when neither share nor clipboard is available', async () => {
         stubNavigator({} as Navigator);
 
@@ -116,5 +146,6 @@ describe('sharePuzzle', () => {
         });
 
         expect(onError).toHaveBeenCalledTimes(1);
+        expect(onClipboardFallback).not.toHaveBeenCalled();
     });
 });
