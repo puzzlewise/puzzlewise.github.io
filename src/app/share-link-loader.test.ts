@@ -83,6 +83,15 @@ describe('createShareLinkLoader', () => {
         expect(loader.isRescueReloadPending()).toBe(true);
     });
 
+    it('keeps the loading overlay up when a rescue update is applied, so the page does not flash blank before the reload', async () => {
+        history.replaceState(null, '', '/#p=not-a-real-payload');
+        attemptRescue.mockResolvedValue('updated');
+
+        await make().tryLoad();
+
+        expect(document.querySelector('.loading-overlay')).not.toBeNull();
+    });
+
     it('toasts and strips the hash when no update fixes the link', async () => {
         history.replaceState(null, '', '/#p=not-a-real-payload');
         await make().tryLoad();
