@@ -751,6 +751,20 @@ describe('bootstrap', () => {
         expect(savedAfterFlush(), 'onViewportChanged is the persisting one').not.toBeNull();
     });
 
+    it('drops the save that clearing the outgoing selection arms, because the new puzzle takes the save slot', () => {
+        bootstrap(root);
+        const session = createdSession();
+        const { selectionManager } = vi.mocked(createGameSession).mock.calls[0][0];
+        session.install(makeUnfinishedState());
+        selectionManager.toolActive = true;
+        selectionManager.select(0);
+
+        session.install(makeUnfinishedState());
+        window.dispatchEvent(new Event('pagehide'));
+
+        expect(localStorage.getItem(PROGRESS_KEY)).toBeNull();
+    });
+
     it('clears the cached new-game analytics when a game is installed (#507)', () => {
         bootstrap(root);
         const session = createdSession();
