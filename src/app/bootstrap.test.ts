@@ -591,6 +591,14 @@ describe('bootstrap', () => {
         expect(call?.[3] ?? 'shared').toBe('shared');
     });
 
+    it('labels the dev-hooks share binding as a repro replay so it does not pollute real-recipient analytics', () => {
+        bootstrap(root);
+        const { loadShared } = vi.mocked(installDevHooks).mock.calls[0][0];
+        void loadShared({} as SharePayload, undefined);
+
+        expect(vi.mocked(loadSharedPuzzle).mock.calls.at(-1)?.[3]).toBe('repro');
+    });
+
     it('labels the dev-hooks start binding as a dev-console start', () => {
         bootstrap(root);
         const { start } = vi.mocked(installDevHooks).mock.calls[0][0];
