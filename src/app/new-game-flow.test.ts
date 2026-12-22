@@ -29,7 +29,7 @@ import { loadCutStylePreference } from '../game/cut-styles.js';
 import { loadComposableConfigPreference } from '../game/composable-config.js';
 import { loadFractalConfigPreference } from '../game/fractal-config.js';
 import { loadWavyConfigPreference } from '../game/wavy-config.js';
-import { loadImageSourcePreference } from '../game/image-source.js';
+import { loadImageSourcePreference, saveImageSourcePreference } from '../game/image-source.js';
 import { loadImageCategoryPreference, loadVibrantPreference } from '../game/image-categories.js';
 import { loadState, saveNewPuzzle } from '../persistence/index.js';
 import { makeSavedGameState } from '../test-helpers/fixtures.js';
@@ -156,6 +156,12 @@ describe('openNewGameDialog', () => {
 
     it('persists the image source as random for a photo or surprise pick', () => {
         selectWith({ imageChoice: { kind: 'surprise' } });
+        expect(loadImageSourcePreference()).toBe('random');
+    });
+
+    it('replaces a remembered blank image source when a photo is picked, so the next boot without a save starts a photo puzzle', () => {
+        saveImageSourcePreference('blank');
+        selectWith({ imageChoice: { kind: 'photo', photo: makeCandidate(), slot: 0 } });
         expect(loadImageSourcePreference()).toBe('random');
     });
 
