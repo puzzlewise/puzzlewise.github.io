@@ -8,6 +8,10 @@ vi.mock('../ui/loading-overlay.js', () => ({
     showLoadingOverlay: vi.fn(),
     hideLoadingOverlay: vi.fn(),
 }));
+vi.mock('../ui/index.js', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('../ui/index.js')>()),
+    createNewGameDialog: vi.fn(),
+}));
 
 import { hideLoadingOverlay } from '../ui/loading-overlay.js';
 import { SelectionManager, ViewportTransform } from '../interaction/index.js';
@@ -20,11 +24,12 @@ import { saveWavyConfigPreference } from '../game/wavy-config.js';
 import { saveImageSourcePreference } from '../game/image-source.js';
 import { saveImageCategoryPreference, saveVibrantPreference } from '../game/image-categories.js';
 import { saveSizePreference } from '../game/puzzle-sizes.js';
-import { saveRotationEnabledPreference } from '../ui/index.js';
+import { createNewGameDialog, saveRotationEnabledPreference } from '../ui/index.js';
 import type { GameState, GridSize } from '../model/types.js';
 import { runBootSequence, type BootSequenceDeps } from './boot-sequence.js';
 import type { StartNewGameOptions } from './start-new-game.js';
 import { createSaveCoordinator } from './save-coordinator.js';
+import { openNewGameDialog } from './new-game-flow.js';
 
 function dismissCorruptSaveDialog(container: HTMLElement): void {
     const btn = Array.from(
@@ -199,6 +204,49 @@ describe('runBootSequence', () => {
         });
 
         expect(failing.mock.calls[1][0]).toEqual(failing.mock.calls[0][0]);
+    });
+
+    it('passes every option the New Game dialog passes, apart from how it picked the image, so a first-load save matches the last choice', async () => {
+        const composableConfig = {
+            baseCut: 'sine' as const,
+            horizontalAmplitude: 0.2,
+            horizontalFrequency: 1.5,
+            verticalAmplitude: 0.3,
+            verticalFrequency: 2,
+            tabGenerator: 'classic' as const,
+            borderless: true,
+            jitter: 0.15,
+            smooth: false,
+            ripplesCenters: 2,
+            ripplesSpacing: 9,
+            ripplesProportion: 1.875,
+            ripplesSeam: 1,
+        };
+        saveCutStylePreference('composable');
+        saveComposableConfigPreference(composableConfig);
+        saveFractalConfigPreference({ borderless: true });
+        saveWavyConfigPreference({ borderless: true });
+        await runBootSequence(deps());
+        openNewGameDialog({ container: document.createElement('div'), start });
+        const dialog = vi.mocked(createNewGameDialog).mock.calls[0][0];
+        dialog.onSelect({
+            sizeId: dialog.selectedSizeId,
+            cutStyleId: 'composable',
+            composableConfig,
+            fractalConfig: { borderless: true },
+            wavyConfig: { borderless: true },
+            rotationEnabled: false,
+            imageChoice: { kind: 'surprise' },
+            imageCategory: 'nature',
+            vibrant: false,
+        });
+
+        const imagePickOptions = new Set(['queryOverride', 'pickedImage', 'altProxyUrl']);
+        const bootOptions: Record<string, unknown> = { ...start.mock.calls[0][1] };
+        const dialogOptions = Object.entries(start.mock.calls[1][1]).filter(([key]) => !imagePickOptions.has(key));
+        expect(Object.keys(bootOptions).sort()).toEqual(dialogOptions.map(([key]) => key).sort());
+        const definedInDialog = dialogOptions.filter(([, value]) => value !== undefined).map(([key]) => key);
+        expect(definedInDialog.filter((key) => bootOptions[key] === undefined)).toEqual([]);
     });
 
     it('starts both the preferred and the fallback puzzle at the remembered size', async () => {
