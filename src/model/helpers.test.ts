@@ -1,5 +1,4 @@
-import { describe, it, expect } from 'vitest';
-import { listRepoFiles, readIfPresent } from '../test-helpers/repo-files.js';
+import { describe, it, expect, expectTypeOf } from 'vitest';
 import {
     addGroup,
     getBorderEdges,
@@ -9,10 +8,11 @@ import {
     localToWorld,
     moveGroup,
     normalizeDegrees,
+    replaceGroups,
     rotatePoint,
     signedAngularDelta,
 } from './helpers.js';
-import type { Piece, PieceGroup, Edge } from './types.js';
+import type { Edge, GameState, Piece, PieceGroup } from './types.js';
 import { makeGameState } from '../test-helpers/fixtures.js';
 import { computePieceBounds } from './derive.js';
 
@@ -387,38 +387,48 @@ describe('signedAngularDelta', () => {
 });
 
 describe('state.groups growth', () => {
-    const GROUPS_MUTATION =
-        /\.groups\s*(?:\.(?:push|unshift|splice|pop|shift|fill|sort|reverse|copyWithin)\(|\.length\s*=(?!=)|\[[^\]]*\]\s*=(?!=)|=(?![=>]))/;
-
-    function sourceFilesMutatingGroups(): string[] {
-        return listRepoFiles('src')
-            .filter((path) => path.endsWith('.ts') && !path.endsWith('.test.ts') && path !== 'src/model/helpers.ts')
-            .filter((path) => GROUPS_MUTATION.test(readIfPresent(path) ?? ''));
+    function writesOutsideHelpers(state: GameState, added: PieceGroup): void {
+        // @ts-expect-error
+        state.groups.push(added);
+        // @ts-expect-error
+        state.groups.splice(0, 1);
+        // @ts-expect-error
+        state.groups[0] = added;
+        // @ts-expect-error
+        state.groups.length = 0;
+        // @ts-expect-error
+        state.groups = [added];
+        // @ts-expect-error
+        state.groupsById = new Map();
+        // @ts-expect-error
+        state.pieceToGroup = new Map();
     }
 
-    it('detects push, unshift, splice, index assignment and reassignment of groups', () => {
-        for (const line of [
-            'state.groups.push(g);',
-            'state.groups.unshift(g);',
-            'state.groups.splice(0, 0, g);',
-            'state.groups[2] = g;',
-            'state.groups = [g];',
-            'state.groups.length = 0;',
-        ]) {
-            expect(GROUPS_MUTATION.test(line), line).toBe(true);
-        }
-        for (const line of ['state.groups.map((g) => g);', 'if (state.groups.length === 1) {}', 'a.groups == b.groups;']) {
-            expect(GROUPS_MUTATION.test(line), line).toBe(false);
-        }
+    it('refuses, at compile time, every write to the groups and every reassignment of their indexes outside helpers.ts, so groupsById and pieceToGroup cannot fall out of step', () => {
+        expectTypeOf(writesOutsideHelpers).toBeFunction();
     });
 
-    it('is mutated outside helpers.ts only by files that rebuild the indexes with buildGroupIndexes so groupsById and pieceToGroup stay in sync', () => {
-        expect(listRepoFiles('src').filter((path) => path.endsWith('.ts')).length).toBeGreaterThan(100);
-        const withoutRebuild = sourceFilesMutatingGroups().filter(
-            (path) => !(readIfPresent(path) ?? '').includes('buildGroupIndexes('),
-        );
+    it('keeps the indexes in step when replaceGroups swaps in a new set of groups', () => {
+        const replaced: PieceGroup = { id: 3, pieces: new Map([[1, { x: 0, y: 0 }]]), position: { x: 0, y: 0 }, rotation: 0 };
+        const state = makeGameState({ groups: [replaced] });
+        const replacement: PieceGroup = { id: 9, pieces: new Map([[4, { x: 0, y: 0 }], [5, { x: 1, y: 0 }]]), position: { x: 0, y: 0 }, rotation: 0 };
 
-        expect(withoutRebuild).toEqual([]);
+        replaceGroups(state, [replacement]);
+
+        expect(state.groups).toEqual([replacement]);
+        expect(state.groupsById).toEqual(new Map([[9, replacement]]));
+        expect(state.pieceToGroup).toEqual(new Map([[4, replacement], [5, replacement]]));
+    });
+
+    it('copies the groups replaceGroups is given, so the caller keeps no writable alias to them', () => {
+        const state = makeGameState();
+        const kept: PieceGroup = { id: 1, pieces: new Map([[1, { x: 0, y: 0 }]]), position: { x: 0, y: 0 }, rotation: 0 };
+        const given = [kept];
+
+        replaceGroups(state, given);
+        given.push({ id: 2, pieces: new Map([[2, { x: 0, y: 0 }]]), position: { x: 0, y: 0 }, rotation: 0 });
+
+        expect(state.groups).toEqual([kept]);
     });
 
     it('keeps the indexes in step when addGroup grows the groups', () => {

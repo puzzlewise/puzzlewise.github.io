@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { generateProceduralPuzzle } from '../puzzle/procedural-generator.js';
 import { computeMergedOffsets, applyProgress } from './reconstruct-groups.js';
 import { createNewGame } from './init.js';
-import { buildGroupIndexes } from '../model/helpers.js';
+import { replaceGroups } from '../model/helpers.js';
 import { sealPieceGeometry } from '../model/seal-geometry.js';
 import type { GameState, PieceGroup } from '../model/types.js';
 
@@ -191,10 +191,7 @@ function replaceWithAutoGroupPartition(state: GameState, mergedIds: number[]): v
             rotation: 0,
         });
     }
-    state.groups = newGroups;
-    const indexes = buildGroupIndexes(newGroups);
-    state.groupsById = indexes.groupsById;
-    state.pieceToGroup = indexes.pieceToGroup;
+    replaceGroups(state, newGroups);
 }
 
 describe('applyProgress: starting auto-groups (Plan 3)', () => {

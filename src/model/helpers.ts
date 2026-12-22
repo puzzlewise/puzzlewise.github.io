@@ -8,7 +8,7 @@ export function buildPiecesById(pieces: Piece[]): Map<number, Piece> {
     return map;
 }
 
-export function buildGroupIndexes(groups: PieceGroup[]): {
+export function buildGroupIndexes(groups: readonly PieceGroup[]): {
     groupsById: Map<number, PieceGroup>;
     pieceToGroup: Map<number, PieceGroup>;
 } {
@@ -57,8 +57,26 @@ export function getGroupForPiece(
     return group;
 }
 
+interface WritableGroups {
+    groups: PieceGroup[];
+    groupsById: Map<number, PieceGroup>;
+    pieceToGroup: Map<number, PieceGroup>;
+}
+
+function writableGroups(state: GameState): WritableGroups {
+    return state as unknown as WritableGroups;
+}
+
+export function replaceGroups(state: GameState, groups: readonly PieceGroup[]): void {
+    const writable = writableGroups(state);
+    writable.groups = [...groups];
+    const indexes = buildGroupIndexes(groups);
+    writable.groupsById = indexes.groupsById;
+    writable.pieceToGroup = indexes.pieceToGroup;
+}
+
 export function addGroup(state: GameState, group: PieceGroup): void {
-    state.groups.push(group);
+    writableGroups(state).groups.push(group);
     state.groupsById.set(group.id, group);
     for (const pieceId of group.pieces.keys()) {
         state.pieceToGroup.set(pieceId, group);
@@ -71,7 +89,7 @@ export function removeGroup(state: GameState, groupId: number): void {
 
     const index = state.groups.indexOf(group);
     if (index !== -1) {
-        state.groups.splice(index, 1);
+        writableGroups(state).groups.splice(index, 1);
     }
     state.groupsById.delete(groupId);
     for (const pieceId of group.pieces.keys()) {

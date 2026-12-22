@@ -1,5 +1,5 @@
 import type { GameState, Piece, PieceGroup, Point } from '../model/types.js';
-import { buildGroupIndexes, normalizeDegrees } from '../model/helpers.js';
+import { normalizeDegrees, replaceGroups } from '../model/helpers.js';
 
 export function computeMergedOffsets(
     pieces: Piece[],
@@ -68,7 +68,7 @@ export function applyProgress(state: GameState, progress: ProgressInput): boolea
 
     let idCursor = Math.max(0, ...state.groups.map((g) => g.id)) + 1;
 
-    state.groups = state.groups.filter((g) => {
+    const groups = state.groups.filter((g) => {
         for (const pid of g.pieces.keys()) {
             if (absorbedIds.has(pid)) return false;
         }
@@ -86,12 +86,10 @@ export function applyProgress(state: GameState, progress: ProgressInput): boolea
             position: { x: 0, y: 0 },
             rotation,
         };
-        state.groups.push(group);
+        groups.push(group);
     });
 
-    const indexes = buildGroupIndexes(state.groups);
-    state.groupsById = indexes.groupsById;
-    state.pieceToGroup = indexes.pieceToGroup;
+    replaceGroups(state, groups);
 
     if (progress.sr && progress.sr.length >= 2) {
         for (let i = 0; i + 1 < progress.sr.length; i += 2) {

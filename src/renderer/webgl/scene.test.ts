@@ -2,7 +2,7 @@ import { describe, test, expect } from 'vitest';
 import { Scene } from './scene.js';
 import { buildPieceFill } from './piece-mesh.js';
 import { mergeGroups } from '../../game/group-merging.js';
-import { removeGroup } from '../../model/helpers.js';
+import { addGroup, removeGroup } from '../../model/helpers.js';
 import { makeGameState, makeMatedPiecePair, makeRectPiece } from '../../test-helpers/fixtures.js';
 import type { GameState, Piece, PieceGroup, Point } from '../../model/types.js';
 
@@ -173,8 +173,7 @@ describe('Scene', () => {
         scene.setSelected(99, true);
         scene.setDragging(99, true);
         expect(scene.groupState(99)).toEqual({ selected: false, dragging: false });
-        state.groups.push(group(99, [], { x: 0, y: 0 }));
-        state.groupsById.set(99, state.groups[2]);
+        addGroup(state, group(99, [], { x: 0, y: 0 }));
         scene.sync(state);
         expect(scene.groupState(99)).toEqual({ selected: false, dragging: false });
     });
