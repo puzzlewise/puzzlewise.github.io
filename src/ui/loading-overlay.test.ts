@@ -1,13 +1,46 @@
 /**
  * @vitest-environment jsdom
  */
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from 'vitest';
 import {
     showLoadingOverlay,
     hideLoadingOverlay,
     yieldForPaint,
 } from './loading-overlay.js';
 import indexHtml from '../../index.html?raw';
+
+function emulateInertSemantics(): void {
+    const realFocus = HTMLElement.prototype.focus;
+    const realSetAttribute = Element.prototype.setAttribute;
+    const focusSpy = vi
+        .spyOn(HTMLElement.prototype, 'focus')
+        .mockImplementation(function (this: HTMLElement, options?: FocusOptions) {
+            if (this.closest('[inert]')) return;
+            realFocus.call(this, options);
+        });
+    const setAttributeSpy = vi
+        .spyOn(Element.prototype, 'setAttribute')
+        .mockImplementation(function (this: Element, name: string, value: string) {
+            realSetAttribute.call(this, name, value);
+            const active = document.activeElement;
+            if (name === 'inert' && active instanceof HTMLElement && this.contains(active)) {
+                active.blur();
+            }
+        });
+    onTestFinished(() => {
+        focusSpy.mockRestore();
+        setAttributeSpy.mockRestore();
+    });
+}
+
+function appWithButton(): HTMLButtonElement {
+    const app = document.createElement('div');
+    app.id = 'app';
+    const button = document.createElement('button');
+    app.appendChild(button);
+    document.body.appendChild(app);
+    return button;
+}
 
 describe('loading-overlay', () => {
     beforeEach(() => {
@@ -209,5 +242,17 @@ describe('loading-overlay', () => {
         showLoadingOverlay(undefined, { onCancel: vi.fn() });
         showLoadingOverlay();
         expect(document.querySelector('.loading-overlay__cancel')).toBeNull();
+    });
+
+    it('captures the focus to restore before the app turns inert, because inert drops focus', () => {
+        emulateInertSemantics();
+        const before = appWithButton();
+        before.focus();
+
+        showLoadingOverlay('Checking for app update…');
+        expect(document.activeElement).not.toBe(before);
+
+        hideLoadingOverlay();
+        expect(document.activeElement).toBe(before);
     });
 });
