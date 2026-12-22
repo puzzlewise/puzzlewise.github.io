@@ -5,6 +5,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { createPieceOutlineColorPicker } from './piece-outline-color-picker.js';
 import { PIECE_OUTLINE_COLOR_PRESETS } from './piece-outline-color.js';
+import { PALETTE_HUES } from './palette.js';
 
 describe('createPieceOutlineColorPicker', () => {
     it('adds the outline-color button to the container', () => {
@@ -48,5 +49,19 @@ describe('createPieceOutlineColorPicker', () => {
 
         cleanup();
         document.body.removeChild(container);
+    });
+
+    it('lays the grid out with one track per hue so each tone stays on one line', () => {
+        const container = document.createElement('div');
+        const cleanup = createPieceOutlineColorPicker({
+            container,
+            selectedId: PIECE_OUTLINE_COLOR_PRESETS[0].id,
+            onSelect: vi.fn(),
+        });
+        container.querySelector<HTMLButtonElement>('button.outline-color-button')!.click();
+
+        const grid = container.querySelector<HTMLElement>('.swatch-grid')!;
+        expect(grid.style.getPropertyValue('--swatch-columns')).toBe(String(PALETTE_HUES.length));
+        cleanup();
     });
 });
