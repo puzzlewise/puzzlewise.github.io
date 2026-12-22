@@ -3,6 +3,9 @@ import { CLIP_MAX_POINTS, CLIP_SEGMENT_EPSILON, CLIP_TEXTURE_WIDTH } from './cor
 import { CLIP_DEPTH_EXTENTS, CLIP_LIMIT_EXTENTS } from './inner-tails.js';
 import { GeometryStore } from './geometry-store.js';
 import * as shaders from './shaders.js';
+import { buildStrokeMesh } from './stroke-mesh.js';
+import { makeRectPiece } from '../../test-helpers/fixtures.js';
+import { straightCorner } from '../../test-helpers/stroke-corners.js';
 
 describe('shaders', () => {
     test('no shader uses flat varyings (Safari 17 provoking-vertex bug)', () => {
@@ -58,6 +61,28 @@ describe('shaders', () => {
         expect(shaders.MAIN_VS).toContain(`vec2 offset = ${normal.name} * (${side.name} * extent);`);
         expect(shaders.SILHOUETTE_VS).toContain(`vec2 local = ${position.name} + ${normal.name} * (${side.name} * extent);`);
         for (const source of [shaders.MAIN_VS, shaders.SILHOUETTE_VS]) expect(source).not.toMatch(/normalize|length\(/);
+    });
+
+    test('the vertex shader passes the clip tags on from the one attribute GeometryStore writes them to, because stroke fragments never read their image position', () => {
+        const sharp = () => buildStrokeMesh([{ x: 0, y: 0 }, { x: 6, y: 0 }], false, 1,
+            { start: straightCorner(0, 40), end: straightCorner(180, 140, { x: 6, y: 0 }) });
+        const first = sharp();
+        const firstTexels = (first.startClip!.length + first.endClip!.length) / 4;
+        const pieces = [makeRectPiece({ id: 0, col: 0 }), makeRectPiece({ id: 1, col: 1 })];
+        const store = new GeometryStore(pieces, (id) => id);
+        store.addStrokes({ pieceId: 1, edgeOutlines: [] }, new Map([[5, first], [6, sharp()]]));
+
+        const tail = store.strokeParts(6)!.startClipTail;
+        const vertices = store.vertices();
+        expect(firstTexels).toBeGreaterThan(0);
+        expect(tail.length).toBeGreaterThan(0);
+        const carriers = Object.values(shaders.MAIN_ATTRIBUTES).filter((attribute) => attribute.size === 2
+            && Array.from(tail).every((index) => {
+                const at = index * shaders.MAIN_VERTEX_FLOATS + attribute.offsetFloats;
+                return vertices[at] === firstTexels && vertices[at + 1] === -1;
+            }));
+        expect(carriers).toHaveLength(1);
+        expect(shaders.MAIN_VS).toContain(`v_clip = ${carriers[0].name};`);
     });
 
     test('the vertical blur pass tints its coverage with the premultiplied color it is blended under the halo with', () => {
