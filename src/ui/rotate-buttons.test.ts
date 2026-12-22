@@ -245,6 +245,30 @@ describe('createRotateButtons', () => {
             expect(getAllPairs().length).toBe(0);
         });
 
+        it('the quick fade-out removal fallback fires 100 ms after the 100 ms fade, so it cannot race a normal transitionend', () => {
+            const handle = build();
+            handle.show();
+            rotationFocus.setFocus(7);
+
+            rotationFocus.clearFocus();
+            vi.advanceTimersByTime(199);
+            expect(getAllPairs().length).toBe(2);
+            vi.advanceTimersByTime(1);
+            expect(getAllPairs().length).toBe(0);
+        });
+
+        it('the slow fade-out removal fallback fires 100 ms after the 750 ms fade, so it cannot race a normal transitionend', () => {
+            const handle = build();
+            handle.show();
+            rotationFocus.setFocus(7);
+
+            vi.advanceTimersByTime(5000);
+            vi.advanceTimersByTime(849);
+            expect(getAllPairs().length).toBe(2);
+            vi.advanceTimersByTime(1);
+            expect(getAllPairs().length).toBe(0);
+        });
+
         it('re-tapping the same piece during quick fade-out rescues the pair', () => {
             const handle = build();
             handle.show();
