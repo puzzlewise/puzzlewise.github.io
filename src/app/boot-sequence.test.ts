@@ -144,6 +144,25 @@ describe('runBootSequence', () => {
         expect(failing.mock.calls[1][1].bootFallback).toBe(true);
     });
 
+    it('substitutes a Classic puzzle when the preferred start fails after its state became current', async () => {
+        let current: GameState | undefined;
+        const session = {
+            install,
+            restoreSelection,
+            hasGame: () => hasGame,
+            current: () => current,
+        };
+        const failing = vi.fn()
+            .mockImplementationOnce(async () => {
+                current = makeSavedGameState();
+                throw new Error('render boom');
+            })
+            .mockImplementationOnce(async () => { hasGame = true; });
+        await runBootSequence(deps({ session, start: failing }));
+        expect(failing).toHaveBeenCalledTimes(2);
+        expect(failing.mock.calls[1][1].bootFallback).toBe(true);
+    });
+
     it('drops the per-style configs but keeps size, image, vibrancy and rotation in the fallback', async () => {
         saveCutStylePreference('fractal');
         saveFractalConfigPreference({ borderless: true });
