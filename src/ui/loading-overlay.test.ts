@@ -134,6 +134,22 @@ describe('loading-overlay', () => {
         expect(onCancel).toHaveBeenCalledOnce();
     });
 
+    it('answers Escape when the Cancel button was already in the markup', () => {
+        hideLoadingOverlay();
+        const overlay = document.createElement('div');
+        overlay.className = 'loading-overlay';
+        const button = document.createElement('button');
+        button.className = 'loading-overlay__cancel';
+        overlay.appendChild(button);
+        document.body.appendChild(overlay);
+
+        const onCancel = vi.fn();
+        showLoadingOverlay(undefined, { onCancel });
+
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+        expect(onCancel).toHaveBeenCalledOnce();
+    });
+
     it('re-showing the overlay repoints Cancel at the new handler', () => {
         const first = vi.fn();
         const second = vi.fn();
