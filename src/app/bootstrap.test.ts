@@ -679,6 +679,24 @@ describe('bootstrap', () => {
         expect(createdCompletionPresenter().show).toHaveBeenCalledWith(session.current());
     });
 
+    it('re-renders the game installed when the completion zoom settles, not the completed one it started from', () => {
+        bootstrap(root);
+        const session = createdSession();
+        const completed = makeCompletedState();
+        session.install(completed);
+        const { applyMerge } = vi.mocked(createGameSession).mock.calls[0][0];
+        applyMerge(completed, { group: completed.groups[0], mergeCount: 1 } satisfies MergeResult, [0]);
+        const { renderCurrent } = vi.mocked(zoomToFitCompletedPuzzle).mock.calls[0][2];
+
+        const fresh = makeUnfinishedState();
+        session.install(fresh);
+        const renderState = vi.spyOn(WebGlRenderer.prototype, 'renderState').mockImplementation(() => {});
+        onTestFinished(() => renderState.mockRestore());
+        renderCurrent();
+
+        expect(renderState).toHaveBeenCalledExactlyOnceWith(fresh);
+    });
+
     it('skips the completion overlay when a fresh game is installed by the time the zoom settles', () => {
         bootstrap(root);
         const session = createdSession();
