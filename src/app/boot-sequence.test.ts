@@ -19,6 +19,7 @@ import { saveFractalConfigPreference } from '../game/fractal-config.js';
 import { saveWavyConfigPreference } from '../game/wavy-config.js';
 import { saveImageSourcePreference } from '../game/image-source.js';
 import { saveImageCategoryPreference, saveVibrantPreference } from '../game/image-categories.js';
+import { saveSizePreference } from '../game/puzzle-sizes.js';
 import { saveRotationEnabledPreference } from '../ui/index.js';
 import type { GameState, GridSize } from '../model/types.js';
 import { runBootSequence, type BootSequenceDeps } from './boot-sequence.js';
@@ -179,6 +180,16 @@ describe('runBootSequence', () => {
         });
 
         expect(failing.mock.calls[1][0]).toEqual(failing.mock.calls[0][0]);
+    });
+
+    it('starts both the preferred and the fallback puzzle at the remembered size', async () => {
+        saveSizePreference('96');
+        const failing = vi.fn()
+            .mockRejectedValueOnce(new Error('boom'))
+            .mockImplementationOnce(async () => { hasGame = true; });
+        await runBootSequence(deps({ start: failing }));
+        expect(failing.mock.calls[0][0]).toEqual({ cols: 12, rows: 8 });
+        expect(failing.mock.calls[1][0]).toEqual({ cols: 12, rows: 8 });
     });
 
     it('converts a composable slider preference into the generator config for the preferred start', async () => {
