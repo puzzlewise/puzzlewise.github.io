@@ -73,6 +73,23 @@ describe('share-link rescue guard', () => {
         expect(wasRescueAttempted('abc', throwingStorage())).toBe(false);
         expect(() => clearRescueAttempt(throwingStorage())).not.toThrow();
     });
+
+    it('keeps the guard in sessionStorage so a stale one cannot outlive the tab', () => {
+        const session = fakeStorage();
+        const local = fakeStorage();
+        vi.stubGlobal('sessionStorage', session);
+        vi.stubGlobal('localStorage', local);
+        try {
+            expect(recordRescueAttempt('abc')).toBe(true);
+            expect(session.length).toBe(1);
+            expect(local.length).toBe(0);
+            expect(wasRescueAttempted('abc')).toBe(true);
+            clearRescueAttempt();
+            expect(session.length).toBe(0);
+        } finally {
+            vi.unstubAllGlobals();
+        }
+    });
 });
 
 function makeDeps(overrides: Partial<ShareLinkRescueDeps> = {}) {
