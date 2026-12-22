@@ -216,6 +216,21 @@ describe('WebGlRenderer', () => {
         expect(drawFrames().length).toBe(before + 1);
     });
 
+    test('a resize that changes the canvas backing size draws before returning, because resizing clears the canvas and waiting for a frame would present a blank one', () => {
+        const { host, fake, renderer, canvas } = setup();
+        renderer.renderState(twoPieceGame());
+        host.runFrame();
+        const draws = () => fake.calls.filter((call) => call.name === 'drawElements').length;
+        const before = draws();
+        vi.stubGlobal('devicePixelRatio', 2);
+
+        renderer['resize']();
+
+        expect(canvas.width).toBe(2);
+        expect(draws()).toBeGreaterThan(before);
+        expect(host.pendingFrames()).toBe(0);
+    });
+
     test('init registers no webglcontextcreationerror listener on any target, because its status message carries GPU vendor and driver ids the app does not collect without consent', () => {
         const added: string[] = [];
         const original = EventTarget.prototype.addEventListener;
