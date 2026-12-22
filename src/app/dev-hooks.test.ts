@@ -195,6 +195,23 @@ describe('installDevHooks', () => {
         expect(loadShared).toHaveBeenCalledTimes(1);
     });
 
+    it('__reproPuzzle refuses an image URL the share codec rejects, as a share link would', async () => {
+        installDevHooks(deps());
+
+        const result = await hooks().__reproPuzzle({ ...validReproParams(), imageUrl: 'javascript:alert(1)' });
+
+        expect(result).toBe(false);
+        expect(loadShared).not.toHaveBeenCalled();
+    });
+
+    it('__reproPuzzle clamps an oversized imageSize through the share codec so a replay matches a share link', async () => {
+        installDevHooks(deps());
+
+        await hooks().__reproPuzzle({ ...validReproParams(), imageSize: { width: 100000, height: 100 } });
+
+        expect(loadShared.mock.calls[0][0].is).toEqual([8192, 100]);
+    });
+
     it('__reproPuzzle reports a generation failure as source=repro, loudly, and toasts', async () => {
         loadShared.mockRejectedValue(new Error('topology boom'));
         installDevHooks(deps());
