@@ -246,6 +246,72 @@ describe('installDevHooks', () => {
         );
     });
 
+    it('__startVennPuzzle and __newComposableGame return undefined because the console prints what a hook returns', () => {
+        installDevHooks(deps());
+
+        expect(hooks().__startVennPuzzle()).toBeUndefined();
+        expect(hooks().__newComposableGame()).toBeUndefined();
+    });
+
+    it('__startVennPuzzle honors each override key the console callers pass', () => {
+        installDevHooks(deps());
+
+        hooks().__startVennPuzzle({
+            leftCenter: { x: 1, y: 2 },
+            leftRadius: 3,
+            rightCenter: { x: 4, y: 5 },
+            rightRadius: 6,
+            tabs: true,
+        });
+
+        expect(start).toHaveBeenCalledWith({ cols: 1, rows: 1 }, {
+            cutStyle: 'composable',
+            composableConfig: {
+                baseCutGenerator: 'venn',
+                baseCutConfig: {
+                    leftCenter: { x: 1, y: 2 },
+                    leftRadius: 3,
+                    rightCenter: { x: 4, y: 5 },
+                    rightRadius: 6,
+                },
+                tabGenerator: 'classic',
+                tabConfig: {},
+            },
+            imageSource: 'blank',
+        });
+    });
+
+    it('__newComposableGame honors each override key the console callers pass', () => {
+        installDevHooks(deps());
+
+        hooks().__newComposableGame({
+            cols: 3,
+            rows: 2,
+            baseCutGenerator: 'custom-cut',
+            baseCutConfig: { a: 1 },
+            tabGenerator: 'custom-tab',
+            tabConfig: { b: 2 },
+            minPieceArea: 7,
+            rotation: 'free',
+            imageSource: 'blank',
+            seed: 99,
+        });
+
+        expect(start).toHaveBeenCalledWith({ cols: 3, rows: 2 }, expect.objectContaining({
+            cutStyle: 'composable',
+            composableConfig: {
+                baseCutGenerator: 'custom-cut',
+                baseCutConfig: { a: 1 },
+                tabGenerator: 'custom-tab',
+                tabConfig: { b: 2 },
+                minPieceArea: 7,
+            },
+            imageSource: 'blank',
+            rotationEnabled: true,
+            seed: 99,
+        }));
+    });
+
     it('__newComposableGame defaults to an 8x6 composable grid', () => {
         installDevHooks(deps());
         hooks().__newComposableGame();
