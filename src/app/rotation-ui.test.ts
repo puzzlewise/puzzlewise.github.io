@@ -422,6 +422,21 @@ describe('createRotationUi', () => {
             expect(after.y).toBeCloseTo(before.y);
         });
 
+        it('keeps pivoting on the piece latched at drag start after the mates move out of range mid-drag', () => {
+            state = makeTwoMatedEndsRow(1).state;
+            make();
+
+            handleOptions().onRotateStart(11);
+            for (const mateGroupId of [10, 12]) {
+                getGroup(state!, mateGroupId).position.x += 1000;
+            }
+            handleOptions().onRotate(11, 30);
+
+            const center = getWorldPosition({ x: 50, y: 50 }, 1, getGroup(state!, 11));
+            expect(center.x).toBeCloseTo(150);
+            expect(center.y).toBeCloseTo(50);
+        });
+
         it('never applies the latch to a group it was not computed for', () => {
             state = makeTwoMatedEndsRow(5).state;
             make();
