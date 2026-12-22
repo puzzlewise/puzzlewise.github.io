@@ -685,6 +685,31 @@ describe('WebGlRenderer', () => {
             expect(copies()).toBe(3);
         });
 
+        test('merging every pair of 40 groups at once still gives each merged group a halo slot, because a merge keeps earlier halos until the new ones are built', () => {
+            const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+            const { host, renderer } = setup();
+            renderer.setAppearance(SHADOW);
+            const pieces = Array.from({ length: 40 }, (_, id) => makeRectPiece({ id }));
+            const game = makeGameState({ pieces, groups: pieces.map((_, id) => group(id, id * 150)), imageUrl: null });
+            renderer.renderState(game);
+            runUntilIdle(host);
+            const slots = () => renderer['res']!.halos!.slots['slots'].size;
+            expect(slots()).toBe(40);
+
+            const pairs: PieceGroup[] = Array.from({ length: 20 }, (_, i) => ({
+                id: 2 * i,
+                pieces: new Map([[2 * i, { x: 0, y: 0 }], [2 * i + 1, { x: 200, y: 0 }]]),
+                position: { x: 2 * i * 150, y: 0 },
+                rotation: 0,
+            }));
+            host.runTask(() => renderer.renderState({ ...game, groups: pairs, groupsById: new Map(pairs.map((g) => [g.id, g])) }));
+            expect(slots()).toBeGreaterThan(40 + 16);
+            runUntilIdle(host);
+
+            expect(warn).not.toHaveBeenCalled();
+            expect(slots()).toBe(20);
+        });
+
         test('a merge keeps drawing the absorbed group\'s halo until the merged one lands, then frees its slot', () => {
             const { host, fake, renderer } = setup();
             renderer.setAppearance(SHADOW);
