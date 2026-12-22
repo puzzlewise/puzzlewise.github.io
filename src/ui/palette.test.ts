@@ -86,6 +86,17 @@ describe('onColorSchemeChange', () => {
         expect(remove).toHaveBeenCalledTimes(1);
     });
 
+    it.each([true, false])('does not call back on subscribing because only later changes count (dark=%s)', (matches) => {
+        vi.stubGlobal('matchMedia', () => ({
+            matches,
+            addEventListener: vi.fn(),
+            removeEventListener: vi.fn(),
+        }));
+        const cb = vi.fn();
+        onColorSchemeChange(cb);
+        expect(cb).not.toHaveBeenCalled();
+    });
+
     it('is a no-op when matchMedia is unavailable', () => {
         vi.stubGlobal('matchMedia', undefined);
         const off = onColorSchemeChange(vi.fn());
