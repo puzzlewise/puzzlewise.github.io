@@ -621,6 +621,25 @@ describe('startNewGame', () => {
         }));
     });
 
+    it('does not wait for the Unsplash download report, so a slow proxy cannot delay the install', async () => {
+        useRegularProxy();
+        vi.mocked(triggerPhotoDownload).mockReturnValueOnce(new Promise<void>(() => {}));
+        vi.mocked(createNewGameAsync).mockResolvedValue(makeAsyncGenerationResult());
+
+        const started = startNewGame(
+            { cols: 2, rows: 2 },
+            { cutStyle: 'wavy', pickedImage: makeCandidateImage() },
+            deps,
+        );
+        const outcome = await Promise.race([
+            started.then(() => 'settled'),
+            new Promise((resolve) => setTimeout(() => resolve('waiting'), 50)),
+        ]);
+
+        expect(triggerPhotoDownload).toHaveBeenCalledTimes(1);
+        expect(outcome).toBe('settled');
+    });
+
     it('does not report an Unsplash download when generation fails', async () => {
         useRegularProxy();
         vi.mocked(createNewGameAsync).mockRejectedValue(new Error('generation boom'));
