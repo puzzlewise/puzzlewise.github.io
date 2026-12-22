@@ -77,6 +77,31 @@ describe('rotate-handle gesture', () => {
         handle.destroy();
     });
 
+    it('forces a layout of the attached handle before adding the fade-in class, or the browser skips the transition', () => {
+        const layoutStates: boolean[] = [];
+        const spy = vi
+            .spyOn(Element.prototype, 'getBoundingClientRect')
+            .mockImplementation(function (this: Element) {
+                if (this.classList.contains('rotate-handle')) {
+                    layoutStates.push(
+                        container.contains(this) &&
+                            !this.classList.contains('rotate-handle--fade-in'),
+                    );
+                }
+                return new DOMRect();
+            });
+        try {
+            const handle = makeHandle();
+            handle.show();
+            rotationFocus.setFocus(0);
+            handle.destroy();
+        } finally {
+            spy.mockRestore();
+        }
+
+        expect(layoutStates).toContain(true);
+    });
+
     it('cancels touchstart on the handle', () => {
         const handle = makeHandle();
         handle.show();
