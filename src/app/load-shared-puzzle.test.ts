@@ -11,6 +11,7 @@ import type { ReplacedGameData } from '../analytics/index.js';
 import type { BackgroundColorControl } from './install-background-color.js';
 import { makeGameState } from '../test-helpers/fixtures.js';
 import { diagnostics } from '../diagnostics.js';
+import { buildShape } from '../test-helpers/build-shape.js';
 
 vi.mock('../ui/index.js', async (importOriginal) => ({
     ...(await importOriginal<typeof import('../ui/index.js')>()),
@@ -32,6 +33,7 @@ import { showLoadingOverlay, hideLoadingOverlay, showToast } from '../ui/index.j
 import { preloadTracedTabGenerator } from '../puzzle/topology/traced-tab-loader.js';
 import { createNewGameAsync, GenerationCanceledError } from '../game/index.js';
 import { loadSharedPuzzle, type LoadSharedPuzzleDeps } from './load-shared-puzzle.js';
+import { digest } from '../test-helpers/digest.js';
 
 const realCreateNewGameAsync = vi.mocked(createNewGameAsync).getMockImplementation()!;
 
@@ -103,6 +105,13 @@ describe('loadSharedPuzzle', () => {
         );
         expect(fitView).toHaveBeenCalledWith(installedState);
         expect(persistNewPuzzle.mock.calls[0][0]).toBe(installedState);
+    });
+
+    it('regenerates the exact geometry the link recorded, so a share link reproduces the same puzzle', async () => {
+        await loadSharedPuzzle(payload({ s: 12345, g: [8, 6], is: [1080, 720] }), undefined, deps);
+
+        const shapes = install.mock.calls[0][0].pieces.map((p) => buildShape(p.edges)).join('|');
+        expect(digest(shapes)).toBe('d0c36051');
     });
 
     it('never loads the traced chunk on the main thread', async () => {
