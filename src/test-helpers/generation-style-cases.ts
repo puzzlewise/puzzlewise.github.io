@@ -53,9 +53,9 @@ export const styles: StyleCase[] = [
     },
 ];
 
-export function generateRaw(style: StyleCase): GeneratedPiece[] {
+export function generateRaw(style: StyleCase, size = imageSize): GeneratedPiece[] {
     const strategy = getCutStyleStrategy(style.options.cutStyle);
-    const grid = strategy.scaleGrid(style.grid, imageSize, style.options);
-    const puzzleSize = strategy.inscribePuzzleSize(imageSize, grid, style.options);
+    const grid = strategy.scaleGrid(style.grid, size, style.options);
+    const puzzleSize = strategy.inscribePuzzleSize(size, grid, style.options);
     return strategy.generatePieces(grid, puzzleSize, SEED, style.options).pieces;
 }

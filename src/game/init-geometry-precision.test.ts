@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { createNewGame } from './init.js';
 import { parseEdgePath } from '../model/edge-path.js';
+import { finalizePieceGeometry } from '../model/finalize-geometry.js';
 import type { PathSegment } from '../model/edge-path.js';
 import { GEOMETRY_PRECISION_DECIMALS } from '../model/quantize-geometry.js';
 import { recombine, serializeProgress, serializeStatic } from '../persistence/serialization.js';
@@ -86,6 +87,19 @@ describe('generated geometry precision', () => {
             });
         });
     }
+});
+
+describe('the raw-geometry helper', () => {
+    const offRatio = { width: 1000, height: 720 };
+
+    it.each(styles)('builds the same $name puzzle as createNewGame, or comparisons against it are meaningless', (style) => {
+        const state = createNewGame('img', offRatio, viewport, style.grid, {
+            ...style.options,
+            seed: SEED,
+        });
+
+        expect(finalizePieceGeometry(generateRaw(style, offRatio))).toEqual(state.pieces);
+    });
 });
 
 const SIZE_GUARD_CHARS = 800_000;
