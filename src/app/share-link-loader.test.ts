@@ -91,6 +91,26 @@ describe('createShareLinkLoader', () => {
         expect(document.querySelector('.loading-overlay')).toBeNull();
     });
 
+    it('strips an invalid link in place, adding no history entry that Back would reopen', async () => {
+        history.replaceState(null, '', '/#p=not-a-real-payload');
+        const entries = history.length;
+
+        await make().tryLoad();
+
+        expect(window.location.hash).toBe('');
+        expect(history.length).toBe(entries);
+    });
+
+    it('strips a valid link in place, adding no history entry that Back would reopen', async () => {
+        history.replaceState(null, '', '/#p=' + encodePayload(decodablePayload()));
+        const entries = history.length;
+
+        await make().tryLoad();
+
+        expect(window.location.hash).toBe('');
+        expect(history.length).toBe(entries);
+    });
+
     it('does not retry the rescue for the same link after a reload', async () => {
         history.replaceState(null, '', '/#p=not-a-real-payload');
         attemptRescue.mockResolvedValueOnce('updated');
