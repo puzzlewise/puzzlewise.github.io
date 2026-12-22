@@ -210,6 +210,22 @@ describe('attemptShareLinkRescue', () => {
         expect(h.applyUpdate).not.toHaveBeenCalled();
     });
 
+    it('resolves unavailable at the default deadline when no registration ever arrives', async () => {
+        vi.useFakeTimers();
+        try {
+            const h = makeDeps({ schedule: undefined });
+            const settled = vi.fn();
+            void attemptShareLinkRescue(h.deps).then(settled);
+
+            await vi.advanceTimersByTimeAsync(7999);
+            expect(settled).not.toHaveBeenCalled();
+            await vi.advanceTimersByTimeAsync(1);
+            expect(settled).toHaveBeenCalledWith('unavailable');
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it('cancels the deadline and unsubscribes after settling', async () => {
         const h = makeDeps({ getRegistration: () => Promise.resolve(registration()) });
         await attemptShareLinkRescue(h.deps);
