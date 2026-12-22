@@ -126,6 +126,24 @@ describe('rotate-handle gesture', () => {
         handle.destroy();
     });
 
+    it('calls onRotateEnd once, without onCommit, when a second pointer cancels the drag, so the host latch is released', () => {
+        const handle = makeHandle();
+        handle.show();
+        rotationFocus.setFocus(0);
+
+        const button = container.querySelector('.rotate-handle')! as HTMLButtonElement;
+        dispatchPointerEvent(button, 'pointerdown', { clientX: 250, clientY: 150 });
+        window.dispatchEvent(
+            new PointerEvent('pointerdown', { pointerId: 2, bubbles: true, clientX: 500, clientY: 500 }),
+        );
+
+        expect(onRotateEnd).toHaveBeenCalledTimes(1);
+        expect(onRotateEnd).toHaveBeenCalledWith(0);
+        expect(onCommit).not.toHaveBeenCalled();
+
+        handle.destroy();
+    });
+
     it('cancels gesture on pointercancel without calling onCommit', () => {
         const handle = makeHandle();
         handle.show();
