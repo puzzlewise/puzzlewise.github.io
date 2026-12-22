@@ -343,6 +343,51 @@ describe('createRotateButtons', () => {
         });
     });
 
+    describe('default viewport size', () => {
+        afterEach(() => {
+            vi.unstubAllGlobals();
+        });
+
+        function buildWithDefaultViewport() {
+            return createRotateButtons({
+                container,
+                rotationFocus,
+                onRotate,
+                getFocusedGroupScreenBounds: (id) => bounds.get(id) ?? null,
+            });
+        }
+
+        it('clamps against the visual viewport in CSS pixels, not scaled by devicePixelRatio, because screen bounds are in CSS pixels', () => {
+            vi.stubGlobal('devicePixelRatio', 2);
+            vi.stubGlobal('visualViewport', { width: 400, height: 600 });
+            vi.stubGlobal('innerWidth', 1024);
+            vi.stubGlobal('innerHeight', 768);
+            bounds.set(7, { left: 800, right: 1100, top: 1000, bottom: 1200 });
+            const handle = buildWithDefaultViewport();
+            handle.show();
+            rotationFocus.setFocus(7);
+
+            const { cw } = getPair();
+            expect(cw!.style.left).toBe('344px');
+            expect(cw!.style.top).toBe('544px');
+        });
+
+        it('falls back to the window inner size when visualViewport is unavailable', () => {
+            vi.stubGlobal('devicePixelRatio', 2);
+            vi.stubGlobal('visualViewport', undefined);
+            vi.stubGlobal('innerWidth', 500);
+            vi.stubGlobal('innerHeight', 700);
+            bounds.set(7, { left: 800, right: 1100, top: 1000, bottom: 1200 });
+            const handle = buildWithDefaultViewport();
+            handle.show();
+            rotationFocus.setFocus(7);
+
+            const { cw } = getPair();
+            expect(cw!.style.left).toBe('444px');
+            expect(cw!.style.top).toBe('644px');
+        });
+    });
+
     describe('destroy', () => {
         it('removes any visible pair', () => {
             const handle = build();
