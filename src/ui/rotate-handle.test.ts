@@ -242,6 +242,47 @@ describe('rotate-handle gesture', () => {
         handle.destroy();
     });
 
+    it('ignores a second pointerdown from the pointer already dragging, so onRotateStart fires once per drag', () => {
+        const handle = makeHandle();
+        handle.show();
+        rotationFocus.setFocus(0);
+
+        const button = container.querySelector('.rotate-handle')! as HTMLButtonElement;
+        dispatchPointerEvent(button, 'pointerdown', { clientX: 250, clientY: 150 });
+        dispatchPointerEvent(button, 'pointerdown', { clientX: 250, clientY: 150 });
+
+        expect(onRotateStart).toHaveBeenCalledTimes(1);
+
+        handle.destroy();
+    });
+
+    it('fires onRotateStart exactly once per drag, before its first onRotate, so the host latches the pivot once', () => {
+        const calls: string[] = [];
+        onRotateStart.mockImplementation(() => {
+            calls.push('start');
+            return { x: 150, y: 150 };
+        });
+        onRotate.mockImplementation(() => calls.push('rotate'));
+        const handle = makeHandle();
+        handle.show();
+        rotationFocus.setFocus(0);
+
+        const button = container.querySelector('.rotate-handle')! as HTMLButtonElement;
+        for (let drag = 0; drag < 2; drag++) {
+            dispatchPointerEvent(button, 'pointerdown', { clientX: 250, clientY: 150 });
+            dispatchPointerEvent(button, 'pointermove', { clientX: 200, clientY: 200 });
+            dispatchPointerEvent(button, 'pointermove', { clientX: 150, clientY: 250 });
+            dispatchPointerEvent(button, 'pointerup', { clientX: 150, clientY: 250 });
+        }
+
+        expect(calls).toEqual([
+            'start', 'rotate', 'rotate',
+            'start', 'rotate', 'rotate',
+        ]);
+
+        handle.destroy();
+    });
+
     it('fires onCommit once per completed drag, after the last onRotate and before onRotateEnd, because the host runs merge detection there', () => {
         const calls: string[] = [];
         onRotateStart.mockImplementation(() => {
