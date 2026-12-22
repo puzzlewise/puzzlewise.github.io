@@ -589,6 +589,15 @@ describe('createNewGameDialog — offline images', () => {
         expect(status().textContent).toBe('7 ready');
     });
 
+    it('reports a single saved photo as a success, because only a count of 0 means the download failed', async () => {
+        openWithOfflineImages(vi.fn().mockResolvedValue(1));
+
+        downloadButton()!.click();
+        await flush();
+
+        expect(status().textContent).toBe('1 ready');
+    });
+
     it('reports a failed download', async () => {
         openWithOfflineImages(vi.fn().mockResolvedValue(0), 2);
 
