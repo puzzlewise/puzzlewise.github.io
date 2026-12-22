@@ -440,6 +440,22 @@ describe('startNewGame', () => {
         expect(yieldOrder).toBeLessThan(createOrder);
     });
 
+    it('holds generation until the paint yield settles so the loading overlay shows before a synchronous fallback blocks the main thread', async () => {
+        let releasePaint!: () => void;
+        vi.mocked(yieldForPaint).mockImplementationOnce(
+            () => new Promise<void>((resolve) => { releasePaint = resolve; }),
+        );
+
+        const started = startNewGame({ cols: 2, rows: 2 }, noTracedTabsOptions(), deps);
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(yieldForPaint).toHaveBeenCalledTimes(1);
+        expect(createNewGameAsync).not.toHaveBeenCalled();
+
+        releasePaint();
+        await started;
+        expect(createNewGameAsync).toHaveBeenCalledTimes(1);
+    });
+
     it('reports piece-count-mismatch with repro params when generation flags one', async () => {
         warnSpy = vi.spyOn(diagnostics, 'warn').mockImplementation(() => {});
         vi.mocked(createNewGameAsync).mockImplementation(async (imageUrl, imageSize, viewport, grid, options, signal) => {
