@@ -269,4 +269,15 @@ describe('loading-overlay', () => {
 
         expect(document.activeElement).toBe(before);
     });
+
+    it('lifts inert from the app before restoring focus, because focus inside an inert subtree is rejected', () => {
+        emulateInertSemantics();
+        const before = appWithButton();
+        before.focus();
+        showLoadingOverlay(undefined, { onCancel: vi.fn() });
+
+        hideLoadingOverlay();
+
+        expect(document.activeElement).toBe(before);
+    });
 });
