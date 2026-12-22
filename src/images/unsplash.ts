@@ -301,14 +301,18 @@ export async function triggerPhotoDownload(
     proxyBaseUrl: string,
     fetchFn: typeof fetch = fetch,
 ): Promise<void> {
-    const url = `${proxyBaseUrl}${PROXY_DOWNLOAD_PATH}`
-        + `?url=${encodeURIComponent(downloadLocation)}`;
+    try {
+        const url = `${proxyBaseUrl}${PROXY_DOWNLOAD_PATH}`
+            + `?url=${encodeURIComponent(downloadLocation)}`;
 
-    const response = await fetchFn(url);
+        const response = await fetchFn(url);
 
-    if (!response.ok) {
-        diagnostics.warn(
-            `Image proxy error on download trigger: ${response.status} ${response.statusText}`,
-        );
+        if (!response.ok) {
+            diagnostics.warn(
+                `Image proxy error on download trigger: ${response.status} ${response.statusText}`,
+            );
+        }
+    } catch (error) {
+        diagnostics.warn('Image proxy download trigger failed:', error);
     }
 }

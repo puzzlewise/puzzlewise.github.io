@@ -243,6 +243,17 @@ describe('triggerPhotoDownload', () => {
         expect(warnSpy).toHaveBeenCalledOnce();
         warnSpy.mockRestore();
     });
+
+    it('warns but does not throw when the request itself fails', async () => {
+        const mockFetch = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'));
+
+        const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        await expect(
+            triggerPhotoDownload('https://api.unsplash.com/x/download', PROXY, mockFetch as unknown as typeof fetch),
+        ).resolves.toBeUndefined();
+        expect(warnSpy).toHaveBeenCalledOnce();
+        warnSpy.mockRestore();
+    });
 });
 
 describe('image-fetch-http-error tracking', () => {
