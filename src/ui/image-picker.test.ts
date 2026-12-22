@@ -89,6 +89,29 @@ describe('createImagePicker', () => {
         expect(onThumbnailError).toHaveBeenCalledWith(1, candidates[1]);
     });
 
+    it('calls onPick once with the latest candidate after refreshes, because tiles are reused and stacked click listeners would pick stale candidates', async () => {
+        const onPick = vi.fn();
+        const first = [1, 2].map(makeCandidate);
+        const second = [3, 4].map(makeCandidate);
+        const third = [5, 6].map(makeCandidate);
+        const fetchCandidates = vi
+            .fn()
+            .mockResolvedValueOnce(ok(first))
+            .mockResolvedValueOnce(ok(second))
+            .mockResolvedValueOnce(ok(third));
+        const picker = createImagePicker({ fetchCandidates, onPick });
+        container.appendChild(picker.element);
+        await flush();
+        picker.refresh('refresh');
+        await flush();
+        picker.refresh('refresh');
+        await flush();
+
+        container.querySelectorAll<HTMLButtonElement>('[data-testid="image-picker-tile"]')[0].click();
+
+        expect(onPick).toHaveBeenCalledExactlyOnceWith({ kind: 'photo', photo: third[0], slot: 0 });
+    });
+
     it('reports a credit tap without preventing navigation', async () => {
         const onCreditOpen = vi.fn();
         const candidates = [makeCandidate(1)];
