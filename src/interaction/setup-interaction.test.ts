@@ -679,6 +679,7 @@ describe('snap proximity rotation', () => {
 
     const midpointCenterX = 150 + D * (F + 0.5 * (1 - F));
     const toXMidpoint = 320 + (midpointCenterX - (150 + D));
+    const canceledDragStartX = midpointCenterX - 50;
 
     function dragPieceOne(container: FakeContainer, toX: number): void {
         const tableTarget = container as unknown as EventTarget;
@@ -775,6 +776,57 @@ describe('snap proximity rotation', () => {
             expect(state.groupsById.get(8)!.rotation).toBeCloseTo(rotationAfterEnd);
         },
     );
+
+    it('rotates a group held at the canceled-drag start position, so the cancel test is not vacuous', () => {
+        vi.mocked(globalThis.requestAnimationFrame).mockImplementation((cb) => {
+            cb(0);
+            return 1;
+        });
+        const container = createFakeContainer();
+        const state = makeFreeRotationState();
+        state.groupsById.get(8)!.position.x = canceledDragStartX;
+
+        setupInteraction({
+            container: container as unknown as HTMLElement,
+            renderer: createFakeRenderer(() => 1),
+            viewportTransform: new ViewportTransform(),
+            getState: () => state,
+            onStateChanged: vi.fn(),
+            onDrop: vi.fn(),
+            onViewportChanged: vi.fn(),
+            getSnapTolerances,
+        });
+
+        dragPieceOne(container, 300);
+
+        expect(state.groupsById.get(8)!.rotation).not.toBeCloseTo(18);
+    });
+
+    it('stops rotating before a canceled drag restores the group, so the restore does not rotate it', () => {
+        vi.mocked(globalThis.requestAnimationFrame).mockImplementation((cb) => {
+            cb(0);
+            return 1;
+        });
+        const container = createFakeContainer();
+        const state = makeFreeRotationState();
+        state.groupsById.get(8)!.position.x = canceledDragStartX;
+
+        setupInteraction({
+            container: container as unknown as HTMLElement,
+            renderer: createFakeRenderer(() => 1),
+            viewportTransform: new ViewportTransform(),
+            getState: () => state,
+            onStateChanged: vi.fn(),
+            onDrop: vi.fn(),
+            onViewportChanged: vi.fn(),
+            getSnapTolerances,
+        });
+
+        dragPieceOne(container, 600);
+        container.fire('pointercancel', fakePointerEvent({ pointerId: 1 }));
+
+        expect(state.groupsById.get(8)!.rotation).toBeCloseTo(18);
+    });
 
     it('does not rotate during a multi-selection drag', () => {
         const container = createFakeContainer();
