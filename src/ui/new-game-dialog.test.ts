@@ -817,6 +817,36 @@ describe('createNewGameDialog — composable borderless toggle', () => {
         );
     });
 
+    it.each(['triangular', 'ripples'])(
+        'reports the raw borderless checkbox state with the %s base cut, so the saved preference keeps the sine choice',
+        (baseCut) => {
+            const onSelect = vi.fn();
+            createNewGameDialog({
+                container,
+                selectedSizeId: '48',
+                selectedCutStyleId: 'composable',
+                composableSupportsBorderless: true,
+                onSelect,
+            });
+
+            const checkbox = container.querySelector<HTMLInputElement>(
+                '[data-testid="composable-borderless-toggle"]',
+            )!;
+            checkbox.checked = true;
+            checkbox.dispatchEvent(new Event('change'));
+            container
+                .querySelector<HTMLInputElement>(`input[type="radio"][value="${baseCut}"]`)!
+                .click();
+            pickSurprise(container);
+
+            expect(onSelect).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    composableConfig: expect.objectContaining({ baseCut, borderless: true }),
+                }),
+            );
+        },
+    );
+
     it('omits the borderless checkbox when the generator does not support it', () => {
         createNewGameDialog({
             container,
