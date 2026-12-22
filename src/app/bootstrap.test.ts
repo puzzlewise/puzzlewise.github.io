@@ -678,6 +678,37 @@ describe('bootstrap', () => {
         expect(createdCompletionPresenter().show).toHaveBeenCalledTimes(beforeSettle);
     });
 
+    it("removes the previous game's completion overlay when another finished game is installed", () => {
+        bootstrap(root);
+        const session = createdSession();
+        const first = makeCompletedState();
+        first.completed = true;
+        session.install(first);
+        const firstOverlay = root.querySelector('.completion-overlay');
+        expect(firstOverlay, 'the first completed game shows its overlay').not.toBeNull();
+
+        const second = makeCompletedState();
+        second.completed = true;
+        session.install(second);
+
+        const overlays = Array.from(root.querySelectorAll('.completion-overlay'));
+        expect(overlays.length).toBeGreaterThan(0);
+        expect(overlays).not.toContain(firstOverlay);
+    });
+
+    it("removes the previous game's completion overlay when an unfinished game is installed", () => {
+        bootstrap(root);
+        const session = createdSession();
+        const finished = makeCompletedState();
+        finished.completed = true;
+        session.install(finished);
+        expect(root.querySelector('.completion-overlay'), 'the finished game shows its overlay').not.toBeNull();
+
+        session.install(makeUnfinishedState());
+
+        expect(root.querySelector('.completion-overlay')).toBeNull();
+    });
+
     it('clears the cached new-game analytics when a game is installed (#507)', () => {
         bootstrap(root);
         const session = createdSession();
