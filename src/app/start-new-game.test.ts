@@ -247,6 +247,15 @@ describe('startNewGame', () => {
         expect(getImageProxyBaseUrl).not.toHaveBeenCalled();
     });
 
+    it("reports a first-run start as first-run on new-game-started, though its bundled image classifies by URL as bundled", async () => {
+        await startNewGame({ cols: 2, rows: 2 }, noTracedTabsOptions({ imageSource: 'first-run' }), deps);
+
+        expect(umamiTrack).toHaveBeenCalledWith(
+            'new-game-started',
+            expect.objectContaining({ imageSource: 'first-run' }),
+        );
+    });
+
     it('uses a player-picked photo directly, without a second Unsplash fetch', async () => {
         useRegularProxy();
         const picked = makeCandidateImage();
