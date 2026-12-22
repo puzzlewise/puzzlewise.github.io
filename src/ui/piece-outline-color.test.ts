@@ -69,6 +69,22 @@ describe('loadPieceOutlineColorPreference', () => {
             DEFAULT_PIECE_OUTLINE_COLOR_ID,
         );
     });
+
+    it('still loads every released swatch id because players have them stored', () => {
+        const hues = [
+            'red', 'pink', 'magenta', 'purple', 'violet', 'indigo', 'blue', 'sky',
+            'cyan', 'teal', 'green', 'lime', 'grass', 'yellow', 'amber', 'orange',
+            'coral', 'brown', 'gray', 'glaucous',
+        ];
+        const tones = ['lighter', 'light', 'default', 'dark', 'darker', 'darker-2', 'darker-3'];
+        const released = hues.flatMap((hue) => tones.map((tone) => `${hue}-${tone}`));
+
+        const loaded = released.map((id) => {
+            localStorage.setItem('puzzle-piece-outline-color', id);
+            return loadPieceOutlineColorPreference();
+        });
+        expect(loaded).toEqual(released);
+    });
 });
 
 describe('applyPieceOutlineColor', () => {
