@@ -339,6 +339,23 @@ describe('bootstrap', () => {
         expect(runBootSequence).not.toHaveBeenCalled();
     });
 
+    it('reports a pending share-link rescue reload to the boot sequence so it keeps the overlay up', async () => {
+        vi.mocked(initPwaUpdates).mockReturnValueOnce({
+            attemptShareLinkRescue: vi.fn(async () => 'updated' as const),
+        } as unknown as ReturnType<typeof initPwaUpdates>);
+        history.replaceState(null, '', '/#p=not-a-real-payload');
+        onTestFinished(() => {
+            history.replaceState(null, '', '/');
+            sessionStorage.clear();
+        });
+        bootstrap(root);
+        const boot = vi.mocked(runBootSequence).mock.calls[0][0];
+
+        expect(boot.isRescueReloadPending()).toBe(false);
+        expect(await boot.tryLoadShared()).toBe(true);
+        expect(boot.isRescueReloadPending()).toBe(true);
+    });
+
     it('installs cross-tab invalidation of the geometry-ownership token', () => {
         bootstrap(root);
         localStorage.setItem(GEOMETRY_SEED_KEY, '5');
