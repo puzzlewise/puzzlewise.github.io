@@ -267,6 +267,16 @@ describe('buildPieceCountMismatchData', () => {
         expect(data.styleConfigOmitted).toBeUndefined();
     });
 
+    it('omits a styleConfig one character past the 500-character Umami limit', () => {
+        const state = composableStateSerializingTo(501);
+        expect(JSON.stringify(state.composableConfig)).toHaveLength(501);
+
+        const data = buildPieceCountMismatchData(state, MISMATCH, 'fresh');
+
+        expect(data.styleConfig).toBeUndefined();
+        expect(data.styleConfigOmitted).toBe(true);
+    });
+
     it('reports an unserializable styleConfig instead of throwing', () => {
         const circular: Record<string, unknown> = { ha: 0.15 };
         circular.self = circular;
