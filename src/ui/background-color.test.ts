@@ -265,6 +265,12 @@ describe('adoptSharedBackgroundColor', () => {
         expect(localStorage.getItem(COLOR_PREFERENCE_KEY)).toBeNull();
     });
 
+    it('keeps a stored default color because choosing the default is still choosing', () => {
+        saveColorPreference(DEFAULT_COLOR_ID);
+        expect(adoptSharedBackgroundColor('green-darker')).toBe('kept-own');
+        expect(localStorage.getItem(COLOR_PREFERENCE_KEY)).toBe(DEFAULT_COLOR_ID);
+    });
+
     it('rejects an unknown swatch id without storing anything', () => {
         expect(adoptSharedBackgroundColor('hotdog-stand')).toBe('invalid');
         expect(localStorage.getItem(COLOR_PREFERENCE_KEY)).toBeNull();
