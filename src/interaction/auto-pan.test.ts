@@ -188,6 +188,31 @@ describe('AutoPanController', () => {
             expect(requestAnimationFrame).toHaveBeenCalledTimes(3);
         });
 
+        it('pans a stalled frame by 0.1 s at most, so a backgrounded tab cannot jump the view', () => {
+            controller.start(42);
+            controller.updatePointer({ x: 0, y: 400 });
+            rafCallback!(16);
+
+            rafCallback!(5016);
+
+            expect(panCalls).toHaveLength(1);
+            expect(panCalls[0].x).toBeCloseTo(MAX_PAN_SPEED_PX_PER_SEC * 0.1);
+        });
+
+        it('pans the viewport against the edge and carries the group toward it, keeping it under the pointer', () => {
+            controller.start(42);
+            controller.updatePointer({ x: 1000, y: 800 });
+            rafCallback!(16);
+
+            rafCallback!(66);
+
+            const step = MAX_PAN_SPEED_PX_PER_SEC * 0.05;
+            expect(panCalls[0].x).toBeCloseTo(-step);
+            expect(panCalls[0].y).toBeCloseTo(-step);
+            expect(moveCalls[0].delta.x).toBeCloseTo(step);
+            expect(moveCalls[0].delta.y).toBeCloseTo(step);
+        });
+
         it('restarts RAF when pointer re-enters an edge zone after a zero-velocity tick', () => {
             controller.start(42);
             controller.updatePointer({ x: 500, y: 400 });
