@@ -1,4 +1,5 @@
 import { BACKGROUND_COLOR_PRESETS } from './background-color.js';
+import { PALETTE_HUES } from './palette.js';
 import { createSwatchPicker, type SwatchPickerHandle } from './swatch-picker.js';
 import { createBackgroundIcon } from './tool-icons.js';
 
@@ -23,6 +24,6 @@ export function createBackgroundColorPicker(
         swatches: BACKGROUND_COLOR_PRESETS,
         selectedId: options.selectedId,
         onSelect: options.onSelect,
-        columnCount: 20,
+        columnCount: PALETTE_HUES.length,
     });
 }

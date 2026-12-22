@@ -1,4 +1,5 @@
 import { PIECE_OUTLINE_COLOR_PRESETS } from './piece-outline-color.js';
+import { PALETTE_HUES } from './palette.js';
 import { createSwatchPicker } from './swatch-picker.js';
 
 export interface PieceOutlineColorPickerOptions {
@@ -22,7 +23,7 @@ export function createPieceOutlineColorPicker(
         swatches: PIECE_OUTLINE_COLOR_PRESETS,
         selectedId: options.selectedId,
         onSelect: options.onSelect,
-        columnCount: 20,
+        columnCount: PALETTE_HUES.length,
     });
     return () => picker.dispose();
 }
