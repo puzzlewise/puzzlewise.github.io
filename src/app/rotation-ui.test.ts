@@ -366,8 +366,8 @@ describe('createRotationUi', () => {
             make();
             state!.groupsById.get(9)!.rotation = 45;
 
-            expect(handleOptions().getGroupRotation(9)).toBe(45);
-            expect(handleOptions().getGroupRotation(4242)).toBeNull();
+            expect(handleOptions().getGroupRotationDegrees(9)).toBe(45);
+            expect(handleOptions().getGroupRotationDegrees(4242)).toBeNull();
         });
     });
 

@@ -48,7 +48,7 @@ describe('rotate-handle gesture', () => {
             onRotateEnd: onRotateEnd as (groupId: number) => void,
             getFocusedGroupScreenBounds: () => ({ left: 100, right: 200, top: 100, bottom: 200 }),
             getViewportSize: () => ({ width: 800, height: 600 }),
-            getGroupRotation: () => 0,
+            getGroupRotationDegrees: () => 0,
             screenToWorld: (cx, cy) => ({ x: cx, y: cy }),
             ...opts,
         });
@@ -182,7 +182,7 @@ describe('rotate-handle gesture', () => {
     it('uses the current group rotation to compute additive delta after re-rotation', () => {
         let currentRotation = 0;
         const handle = makeHandle({
-            getGroupRotation: () => currentRotation,
+            getGroupRotationDegrees: () => currentRotation,
             onRotate: vi.fn((_, delta) => { currentRotation += delta; }),
         });
         handle.show();
@@ -231,7 +231,7 @@ describe('rotate-handle gesture', () => {
     });
 
     it('never opens the gesture when the group rotation is unavailable', () => {
-        const handle = makeHandle({ getGroupRotation: () => null });
+        const handle = makeHandle({ getGroupRotationDegrees: () => null });
         handle.show();
         rotationFocus.setFocus(0);
 
@@ -411,7 +411,7 @@ describe('rotate-handle icon', () => {
             onRotateEnd: () => {},
             getFocusedGroupScreenBounds: () => ({ left: 100, right: 200, top: 100, bottom: 200 }),
             getViewportSize: () => ({ width: 800, height: 600 }),
-            getGroupRotation: () => 0,
+            getGroupRotationDegrees: () => 0,
             screenToWorld: (x, y) => ({ x, y }),
         });
         handle.show();
