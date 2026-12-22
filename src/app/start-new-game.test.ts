@@ -124,6 +124,12 @@ describe('startNewGame', () => {
         expect(resetOrder).toBeLessThan(installOrder);
     });
 
+    it('forwards the requested seed to generation so __newComposableGame({ seed }) rebuilds the same puzzle', async () => {
+        await startNewGame({ cols: 2, rows: 2 }, noTracedTabsOptions({ seed: 12345 }), deps);
+
+        expect(install.mock.calls[0][0].seed).toBe(12345);
+    });
+
     it('shows the loading overlay and always hides it', async () => {
         await startNewGame({ cols: 2, rows: 2 }, noTracedTabsOptions(), deps);
         expect(showLoadingOverlay).toHaveBeenCalled();
