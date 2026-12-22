@@ -219,6 +219,32 @@ describe('runBootSequence', () => {
         });
     });
 
+    it('leaves the composable config out of the fallback start because a saved config may be what failed', async () => {
+        saveCutStylePreference('composable');
+        saveComposableConfigPreference({
+            baseCut: 'sine',
+            horizontalAmplitude: 0.2,
+            horizontalFrequency: 1.5,
+            verticalAmplitude: 0.3,
+            verticalFrequency: 2,
+            tabGenerator: 'classic',
+            borderless: true,
+            jitter: 0.15,
+            smooth: false,
+            ripplesCenters: 2,
+            ripplesSpacing: 9,
+            ripplesProportion: 1.875,
+            ripplesSeam: 1,
+        });
+        const failing = vi.fn()
+            .mockRejectedValueOnce(new Error('boom'))
+            .mockImplementationOnce(async () => { hasGame = true; });
+        await runBootSequence(deps({ start: failing }));
+        expect(failing.mock.calls[0][1].composableConfig).toBeDefined();
+        expect(failing.mock.calls[1][1].composableConfig).toBeUndefined();
+        expect(failing.mock.calls[1][1].cutStyle).toBeUndefined();
+    });
+
     it('does not convert a stale composable preference when the cut style is not composable', async () => {
         saveCutStylePreference('fractal');
         saveComposableConfigPreference({
