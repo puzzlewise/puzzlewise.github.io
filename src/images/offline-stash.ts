@@ -218,8 +218,7 @@ export async function downloadOfflineImages(
                 } catch (error) {
                     diagnostics.warn('Offline thumbnail download failed:', error);
                 }
-                triggerPhotoDownload(result.downloadLocation, proxyBaseUrl, fetchFn)
-                    .catch(() => {});
+                void triggerPhotoDownload(result.downloadLocation, proxyBaseUrl, fetchFn);
                 const { servedBy: _servedBy, ...display } = toDisplayImage(result);
                 const entry: StashedImage = {
                     ...display,
