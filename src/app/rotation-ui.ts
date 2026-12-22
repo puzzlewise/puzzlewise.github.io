@@ -149,7 +149,7 @@ export function createRotationUi(deps: {
             snapPosition.stop();
         },
         getFocusedGroupScreenBounds,
-        getGroupRotation: (groupId) => getState()?.groupsById.get(groupId)?.rotation ?? null,
+        getGroupRotationDegrees: (groupId) => getState()?.groupsById.get(groupId)?.rotation ?? null,
         screenToWorld: (clientX, clientY) => viewportTransform.screenToWorld({ x: clientX, y: clientY }),
     });
 

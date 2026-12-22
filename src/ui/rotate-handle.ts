@@ -19,7 +19,7 @@ export interface RotateHandleOptions {
         | { left: number; right: number; top: number; bottom: number }
         | null;
     getViewportSize?: () => { width: number; height: number };
-    getGroupRotation: (groupId: number) => number | null;
+    getGroupRotationDegrees: (groupId: number) => number | null;
     screenToWorld: (clientX: number, clientY: number) => { x: number; y: number };
 }
 
@@ -138,7 +138,7 @@ export function createRotateHandle(
 
         button.addEventListener('pointerdown', (event) => {
             if (drag !== null) return;
-            const initialRotation = options.getGroupRotation(groupId);
+            const initialRotation = options.getGroupRotationDegrees(groupId);
             if (initialRotation === null) return;
             const pivot = options.onRotateStart(groupId);
             if (!pivot) return;
@@ -173,7 +173,7 @@ export function createRotateHandle(
             const angleRad = Math.atan2(Q.y - drag.pivot.y, Q.x - drag.pivot.x);
             const deltaDeg = ((angleRad - drag.initialAngleRad) * 180) / Math.PI;
             const targetRotation = drag.initialRotation + deltaDeg;
-            const currentRotation = options.getGroupRotation(groupId);
+            const currentRotation = options.getGroupRotationDegrees(groupId);
             if (currentRotation === null) return;
             options.onRotate(groupId, targetRotation - currentRotation);
         });
