@@ -14,6 +14,14 @@ import { convertToStandardPieces } from './convert.js';
 
 const TILES_PER_PIECE = 4.9;
 
+export function fractalGridAspect(
+    cols: number,
+    rows: number,
+    borderless: boolean,
+): number {
+    return borderless ? cols / rows : (cols - 1) / (rows - 1);
+}
+
 export function scaleFractalGrid(
     targetPieces: number,
     imageAspect: number,
@@ -39,9 +47,7 @@ export function scaleFractalGrid(
         for (const cols of candidates) {
             if (cols < 3) continue;
 
-            const actualAspect = borderless
-                ? cols / rows
-                : (cols - 1) / (rows - 1);
+            const actualAspect = fractalGridAspect(cols, rows, borderless);
             const aspectError = Math.abs(actualAspect - imageAspect) / imageAspect;
 
             const pieceCount = (cols * rows) / TILES_PER_PIECE;

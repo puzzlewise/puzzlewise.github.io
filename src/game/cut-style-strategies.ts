@@ -2,6 +2,7 @@ import type { GeneratedPiece, GridSize, Size } from '../model/types.js';
 import { generateProceduralPuzzle } from '../puzzle/procedural-generator.js';
 import {
     generateFractalPuzzle,
+    fractalGridAspect,
     scaleFractalGrid,
 } from '../puzzle/fractal/index.js';
 import type { FractalConfig } from '../puzzle/fractal/index.js';
@@ -112,9 +113,11 @@ const fractalStrategy: CutStyleStrategy = {
             ctx.fractalConfig?.borderless === true,
         ),
     inscribePuzzleSize: (imageSize, generationGrid, ctx) => {
-        const gridAspect = ctx.fractalConfig?.borderless === true
-            ? generationGrid.cols / generationGrid.rows
-            : (generationGrid.cols - 1) / (generationGrid.rows - 1);
+        const gridAspect = fractalGridAspect(
+            generationGrid.cols,
+            generationGrid.rows,
+            ctx.fractalConfig?.borderless === true,
+        );
 
         return inscribeToGridAspect(imageSize, gridAspect);
     },
