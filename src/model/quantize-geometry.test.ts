@@ -67,13 +67,15 @@ describe('quantizePieceGeometry', () => {
     });
 
     it('normalizes negative zero so it survives a JSON round-trip', () => {
-        const edge = makeEdge({ start: { x: -0.001, y: -0.001 } });
+        const edge = makeEdge({ curvePoints: [{ x: -0.001, y: -0.001 }] });
 
         const [piece] = quantizePieceGeometry([makePiece({ edges: [edge] })]);
         const roundTripped = JSON.parse(JSON.stringify(piece)) as GeneratedPiece;
 
-        expect(Object.is(piece.edges[0].start.x, -0)).toBe(false);
-        expect(piece.edges[0].start).toEqual(roundTripped.edges[0].start);
+        const [point] = piece.edges[0].curvePoints!;
+        expect(Object.is(point.x, -0)).toBe(false);
+        expect(Object.is(point.y, -0)).toBe(false);
+        expect(piece.edges[0].curvePoints).toEqual(roundTripped.edges[0].curvePoints);
     });
 
     it('rounds the image offset to 2 decimals', () => {
