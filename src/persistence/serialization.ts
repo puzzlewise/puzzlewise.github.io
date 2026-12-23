@@ -10,7 +10,7 @@ import type {
     Size,
 } from '../model/types.js';
 import { buildGroupIndexes, buildPiecesById } from '../model/helpers.js';
-import { getImageDimensions } from '../model/derive.js';
+import { computePieceBounds, getImageDimensions } from '../model/derive.js';
 import { alignLegacyGroupOffsets, alignLegacyMates } from '../model/align-mates.js';
 import { deriveMatePath } from '../model/edge-path.js';
 import { sealPieceGeometry } from '../model/seal-geometry.js';
@@ -303,8 +303,12 @@ function restoreV11Pieces(pieces: SerializedPiece[]) {
         if (!Array.isArray(piece.edges)) {
             throw new Error(`Invalid state: piece ${i} has no edges`);
         }
+        const edges = piece.edges as Edge[];
+        if (!isUsableBounds(computePieceBounds({ edges }))) {
+            throw new Error(`Invalid state: piece ${i} has no usable bounds`);
+        }
         const { bounds: _ignoredBounds, shape: _ignoredShape, ...rest } = piece;
-        return { ...rest, edges: piece.edges as Edge[] };
+        return { ...rest, edges };
     });
 }
 
