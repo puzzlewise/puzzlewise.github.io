@@ -839,7 +839,7 @@ html, body {
 
 .swatch-grid {
   display: grid;
-  grid-template-columns: repeat(var(--swatch-columns, 20), minmax(0, 1fr));
+  grid-template-columns: repeat(var(--swatch-columns), minmax(0, 1fr));
   gap: 4px;
   width: min(440px, calc(100vw - 16px));
   padding: 8px;

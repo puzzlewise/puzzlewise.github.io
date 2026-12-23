@@ -14,10 +14,8 @@ export interface SwatchPickerOptions {
     swatches: readonly SwatchEntry[];
     selectedId: string;
     onSelect: (id: string) => void;
-    columnCount?: number;
+    columnCount: number;
 }
-
-const DEFAULT_COLUMNS = 20;
 
 export function createSwatch(
     entry: SwatchEntry,
@@ -45,7 +43,7 @@ export function createSwatchGrid(
     selectedId: string,
     onSelect: (id: string) => void,
     onDismiss: () => void,
-    opts: { ariaLabel: string; columnCount?: number; panelClassName?: string },
+    opts: { ariaLabel: string; columnCount: number; panelClassName?: string },
 ): HTMLDivElement {
     const grid = document.createElement('div');
     grid.className = opts.panelClassName
@@ -53,10 +51,7 @@ export function createSwatchGrid(
         : 'swatch-grid';
     grid.setAttribute('role', 'listbox');
     grid.setAttribute('aria-label', opts.ariaLabel);
-    grid.style.setProperty(
-        '--swatch-columns',
-        String(opts.columnCount ?? DEFAULT_COLUMNS),
-    );
+    grid.style.setProperty('--swatch-columns', String(opts.columnCount));
 
     for (const entry of swatches) {
         const swatch = createSwatch(entry, entry.id === selectedId);
