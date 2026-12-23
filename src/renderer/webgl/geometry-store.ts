@@ -40,6 +40,7 @@ export interface StrokeParts {
 type ClipTailKey = 'startClipTail' | 'endClipTail' | 'bothClipTails';
 
 const NO_INDICES = new Uint32Array(0);
+const NO_CLIP_RECORD = -1;
 
 export interface HaloQuad {
     refSlot: number;
@@ -157,7 +158,10 @@ export class GeometryStore {
         const base = this.reserve(vertexCount);
         for (let i = 0; i < vertexCount; i++) {
             this.write(base + i, info, mesh.fillVerticesLocal[2 * i], mesh.fillVerticesLocal[2 * i + 1], 0, 0, 0, KIND_FILL);
-            if (imageFramePositions) this.place(base + i, imageFramePositions[2 * i], imageFramePositions[2 * i + 1]);
+            if (imageFramePositions) {
+                this.writePosition(base + i, imageFramePositions[2 * i], imageFramePositions[2 * i + 1]);
+                this.writeImagePosition(base + i, imageFramePositions[2 * i], imageFramePositions[2 * i + 1]);
+            }
         }
         this.fills.set(mesh.pieceId, offsetIndices(mesh.fillIndices, base));
     }
@@ -211,14 +215,14 @@ export class GeometryStore {
     }
 
     private clipTails(info: PieceInfo, stroke: StrokeMesh): Pick<StrokeParts, ClipTailKey> {
-        const start = stroke.startClip ? this.addClipRecord(info, stroke.startClip) : -1;
-        const end = stroke.endClip ? this.addClipRecord(info, stroke.endClip) : -1;
+        const start = stroke.startClip ? this.addClipRecord(info, stroke.startClip) : NO_CLIP_RECORD;
+        const end = stroke.endClip ? this.addClipRecord(info, stroke.endClip) : NO_CLIP_RECORD;
         const tagged = (startTag: number, endTag: number): Uint32Array =>
-            startTag < 0 && endTag < 0 ? NO_INDICES : this.taggedCopy(info, stroke, startTag, endTag);
+            startTag === NO_CLIP_RECORD && endTag === NO_CLIP_RECORD ? NO_INDICES : this.taggedCopy(info, stroke, startTag, endTag);
         return {
-            startClipTail: tagged(start, -1),
-            endClipTail: tagged(-1, end),
-            bothClipTails: start >= 0 && end >= 0 ? tagged(start, end) : NO_INDICES,
+            startClipTail: tagged(start, NO_CLIP_RECORD),
+            endClipTail: tagged(NO_CLIP_RECORD, end),
+            bothClipTails: start !== NO_CLIP_RECORD && end !== NO_CLIP_RECORD ? tagged(start, end) : NO_INDICES,
         };
     }
 
@@ -243,9 +247,7 @@ export class GeometryStore {
         const base = this.reserve(copies.size);
         for (const [source, target] of copies) {
             this.writeStrokeVertex(base + target, info, stroke, source, KIND_STROKE);
-            const o = (base + target) * MAIN_VERTEX_FLOATS + A.imagePosition.offsetFloats;
-            this.data[o] = startTag;
-            this.data[o + 1] = endTag;
+            this.writeClipTags(base + target, startTag, endTag);
         }
         return Uint32Array.from(triangles, (source) => base + copies.get(source)!);
     }
@@ -292,21 +294,27 @@ export class GeometryStore {
         d[o + A.side.offsetFloats] = side;
         d[o + A.slot.offsetFloats] = info.slot;
         d[o + A.kind.offsetFloats] = kind;
-        if (kind === KIND_STROKE) {
-            d[o + A.imagePosition.offsetFloats] = -1;
-            d[o + A.imagePosition.offsetFloats + 1] = -1;
-        }
-        this.place(index, x - info.imageOffset.x, y - info.imageOffset.y, kind !== KIND_STROKE);
+        this.writePosition(index, x - info.imageOffset.x, y - info.imageOffset.y);
+        if (kind === KIND_STROKE) this.writeClipTags(index, NO_CLIP_RECORD, NO_CLIP_RECORD);
+        else this.writeImagePosition(index, x - info.imageOffset.x, y - info.imageOffset.y);
     }
 
-    private place(index: number, x: number, y: number, imagePosition = true): void {
-        const d = this.data;
-        const o = index * MAIN_VERTEX_FLOATS;
-        d[o + A.position.offsetFloats] = x;
-        d[o + A.position.offsetFloats + 1] = y;
-        if (!imagePosition) return;
-        d[o + A.imagePosition.offsetFloats] = x;
-        d[o + A.imagePosition.offsetFloats + 1] = y;
+    private writePosition(index: number, x: number, y: number): void {
+        const o = index * MAIN_VERTEX_FLOATS + A.position.offsetFloats;
+        this.data[o] = x;
+        this.data[o + 1] = y;
+    }
+
+    private writeImagePosition(index: number, x: number, y: number): void {
+        const o = index * MAIN_VERTEX_FLOATS + A.imagePosition.offsetFloats;
+        this.data[o] = x;
+        this.data[o + 1] = y;
+    }
+
+    private writeClipTags(index: number, startTag: number, endTag: number): void {
+        const o = index * MAIN_VERTEX_FLOATS + A.imagePosition.offsetFloats;
+        this.data[o] = startTag;
+        this.data[o + 1] = endTag;
     }
 
     private reserve(vertexCount: number): number {
