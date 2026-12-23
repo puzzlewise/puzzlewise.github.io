@@ -11,7 +11,11 @@ interface ArcOp { type: 'arc'; pieceIdx: number; arcIdx: number }
 interface LineOp { type: 'line'; sx: number; sy: number; ex: number; ey: number }
 type Op = ArcOp | LineOp;
 
+interface ArcRange { start: number; end: number }
+
 interface RectBorder { xMin: number; yMin: number; xMax: number; yMax: number }
+
+const ARCS_PER_EXTRA_LOOP = 4;
 
 const BORDERED_CELL_OFFSET_BY_QUAD: ReadonlyArray<{ dx: number; dy: number }> = [
     { dx: 0, dy: -1 },
@@ -257,56 +261,74 @@ function buildSubPaths(
         const arcs = allPieceArcs[pi];
         if (arcs.length === 0) continue;
 
-        const ranges: Array<[number, number]> = [];
-        if (mainArcCount[pi] > 0) ranges.push([0, mainArcCount[pi]]);
-        for (let k = mainArcCount[pi]; k < arcs.length; k += 4) {
-            ranges.push([k, k + 4]);
-        }
-
-        for (const [spStart, spEnd] of ranges) {
-            const n = spEnd - spStart;
-
+        for (const range of subPathArcRanges(mainArcCount[pi], arcs.length)) {
             if (borderless) {
                 const subOps: Op[] = [];
-                for (let i = 0; i < n; i++) {
-                    subOps.push({ type: 'arc', pieceIdx: pi, arcIdx: spStart + i });
+                for (let ai = range.start; ai < range.end; ai++) {
+                    subOps.push({ type: 'arc', pieceIdx: pi, arcIdx: ai });
                 }
                 pieceSubPaths[pi].push(subOps);
                 continue;
             }
 
-            let rot = 0;
-            while (rot < n && isMateless[pi][spStart + rot]) rot++;
-            if (rot === n) continue;
+            const startOffset = firstNonMatelessOffset(isMateless[pi], range);
+            if (startOffset === null) continue;
 
-            const subOps: Op[] = [];
-            let i = 0;
-            while (i < n) {
-                const ai = spStart + ((i + rot) % n);
-                if (!isMateless[pi][ai]) {
-                    subOps.push({ type: 'arc', pieceIdx: pi, arcIdx: ai });
-                    i++;
-                    continue;
-                }
-                let j = i;
-                while (j < n && isMateless[pi][spStart + ((j + rot) % n)]) j++;
-                const firstAi = spStart + ((i + rot) % n);
-                const lastAi = spStart + ((j - 1 + rot) % n);
-                const runStart = allPieceArcs[pi][firstAi];
-                const runEnd = allPieceArcs[pi][lastAi];
-                for (const ln of borderPathBetween(
-                    runStart.sx, runStart.sy, runEnd.ex, runEnd.ey, rectBorder,
-                )) {
-                    subOps.push({ type: 'line', ...ln });
-                }
-                i = j;
-            }
-
-            pieceSubPaths[pi].push(subOps);
+            pieceSubPaths[pi].push(
+                trimmedSubPathOps(pi, arcs, isMateless[pi], range, startOffset, rectBorder),
+            );
         }
     }
 
     return pieceSubPaths;
+}
+
+function subPathArcRanges(mainArcCount: number, arcCount: number): ArcRange[] {
+    const ranges: ArcRange[] = [];
+    if (mainArcCount > 0) ranges.push({ start: 0, end: mainArcCount });
+    for (let k = mainArcCount; k < arcCount; k += ARCS_PER_EXTRA_LOOP) {
+        ranges.push({ start: k, end: k + ARCS_PER_EXTRA_LOOP });
+    }
+    return ranges;
+}
+
+function firstNonMatelessOffset(isMateless: boolean[], { start, end }: ArcRange): number | null {
+    const n = end - start;
+    let offset = 0;
+    while (offset < n && isMateless[start + offset]) offset++;
+    return offset === n ? null : offset;
+}
+
+function trimmedSubPathOps(
+    pieceIdx: number,
+    arcs: ArcData[],
+    isMateless: boolean[],
+    { start, end }: ArcRange,
+    startOffset: number,
+    rectBorder: RectBorder,
+): Op[] {
+    const n = end - start;
+    const subOps: Op[] = [];
+    let i = 0;
+    while (i < n) {
+        const ai = start + ((i + startOffset) % n);
+        if (!isMateless[ai]) {
+            subOps.push({ type: 'arc', pieceIdx, arcIdx: ai });
+            i++;
+            continue;
+        }
+        let j = i;
+        while (j < n && isMateless[start + ((j + startOffset) % n)]) j++;
+        const runStart = arcs[ai];
+        const runEnd = arcs[start + ((j - 1 + startOffset) % n)];
+        for (const ln of borderPathBetween(
+            runStart.sx, runStart.sy, runEnd.ex, runEnd.ey, rectBorder,
+        )) {
+            subOps.push({ type: 'line', ...ln });
+        }
+        i = j;
+    }
+    return subOps;
 }
 
 function allocateEdgeIds(pieceSubPaths: Op[][][]): {
