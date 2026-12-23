@@ -358,7 +358,7 @@ export const MAX_BLUR_TAPS = 64;
 
 export const PASS_UNIFORMS = {
     silhouette: 'u_silhouette',
-    halo: 'u_halo',
+    haloImage: 'u_halo',
     source: 'u_source',
     size: 'u_size',
     weights: 'u_weights',
@@ -390,7 +390,7 @@ precision highp float;
 precision highp int;
 
 uniform sampler2D ${pu.silhouette};
-uniform sampler2D ${pu.halo};
+uniform sampler2D ${pu.haloImage};
 uniform ivec2 ${pu.size};
 uniform float ${pu.weights}[${MAX_BLUR_TAPS}];
 uniform int ${pu.radius};
@@ -402,7 +402,7 @@ float alphaAt(ivec2 p) {
     if (p.x < 0 || p.x >= ${pu.size}.x) return 0.0;
     ivec2 at = p + ${pu.regionOrigin};
     float s = texelFetch(${pu.silhouette}, at, 0).r;
-    return s + texelFetch(${pu.halo}, at, 0).a * (1.0 - s);
+    return s + texelFetch(${pu.haloImage}, at, 0).a * (1.0 - s);
 }
 
 void main() {

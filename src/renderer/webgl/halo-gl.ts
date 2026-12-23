@@ -198,7 +198,7 @@ export class HaloAtlas {
         gl.uniform1f(su.gutter, ATLAS_GUTTER);
         gl.useProgram(programs.blurX);
         gl.uniform1i(bx.silhouette, SILHOUETTE_TEXTURE_UNIT);
-        gl.uniform1i(bx.halo, HALO_IMAGE_TEXTURE_UNIT);
+        gl.uniform1i(bx.haloImage, HALO_IMAGE_TEXTURE_UNIT);
         gl.useProgram(programs.blurY);
         gl.uniform1i(by.source, BLUR_TEXTURE_UNIT);
         gl.useProgram(programs.mip);
