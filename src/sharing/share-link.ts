@@ -6,7 +6,7 @@ import {
     listTabGeneratorIds,
 } from '../puzzle/topology/generator-registry.js';
 import { clampGridDim } from '../puzzle/topology/grid-dim.js';
-import { legacyDisableTabsToTabGenerator } from '../game/composable-config.js';
+import { legacyDisableTabsToTabGenerator, SINE_AMPLITUDE_MAX, SINE_FREQUENCY_MAX } from '../game/composable-config.js';
 import { CURRENT_TRACE_SET_VERSION, normalizeTraceSetVersion } from '../puzzle/composable/traces/trace-set-version.js';
 import { PUZZLE_SIZE_OPTIONS } from '../game/puzzle-sizes.js';
 import { isSafeHttpUrl, isSafeImageUrl } from './safe-url.js';
@@ -102,11 +102,7 @@ function assertPayloadNumbersFinite(payload: SharePayload): void {
 
 const MAX_IMAGE_DIM = 8192;
 
-const MAX_SINE_FREQUENCY = 10;
-
 const MAX_LINK_GRID_DIM = Math.max(...PUZZLE_SIZE_OPTIONS.flatMap((o) => [o.cols, o.rows]));
-
-const MAX_SINE_AMPLITUDE = 0.5;
 
 function clampDim(n: number, max: number): number {
     if (!Number.isFinite(n)) return 1;
@@ -115,7 +111,7 @@ function clampDim(n: number, max: number): number {
 
 function clampSineConfig(cf: NonNullable<SharePayload['cf']>): void {
     if (cf.bg !== 'sine') return;
-    const caps = { hf: MAX_SINE_FREQUENCY, vf: MAX_SINE_FREQUENCY, ha: MAX_SINE_AMPLITUDE, va: MAX_SINE_AMPLITUDE } as const;
+    const caps = { hf: SINE_FREQUENCY_MAX, vf: SINE_FREQUENCY_MAX, ha: SINE_AMPLITUDE_MAX, va: SINE_AMPLITUDE_MAX } as const;
     for (const key of ['hf', 'vf', 'ha', 'va'] as const) {
         const v = cf.bgc[key];
         if (typeof v === 'number' && Number.isFinite(v)) {

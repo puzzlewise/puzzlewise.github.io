@@ -22,7 +22,7 @@ import { classicTabTemplate } from '../puzzle/composable/tab-shapes.js';
 import type { PieceDefinition } from '../puzzle/composable/types.js';
 import { generateComposablePuzzle, type ComposableConfig } from '../puzzle/composable-generator.js';
 import { CASES } from '../test-helpers/generated-fill-cases.js';
-import { SINE_AMPLITUDE_MAX, SINE_FREQUENCY_MAX } from '../ui/new-game-dialog.js';
+import { SINE_AMPLITUDE_MAX, SINE_FREQUENCY_MAX } from '../game/composable-config.js';
 import { PUZZLE_SIZE_OPTIONS } from '../game/puzzle-sizes.js';
 import { buildShape } from '../test-helpers/build-shape.js';
 

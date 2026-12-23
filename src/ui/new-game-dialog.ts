@@ -11,7 +11,7 @@ import {
 } from './image-picker.js';
 import type { CandidateFetchResult, CandidateImage } from '../images/index.js';
 import { RIPPLES_DEFAULTS, RIPPLES_LIMITS } from '../puzzle/topology/ripples-config.js';
-import { JITTER_MAX } from '../game/composable-config.js';
+import { JITTER_MAX, SINE_AMPLITUDE_MAX, SINE_FREQUENCY_MAX } from '../game/composable-config.js';
 
 export interface ComposableSliderConfig {
     baseCut: 'sine' | 'triangular' | 'ripples';
@@ -28,9 +28,6 @@ export interface ComposableSliderConfig {
     ripplesProportion: number;
     ripplesSeam: number;
 }
-
-export const SINE_AMPLITUDE_MAX = 0.5;
-export const SINE_FREQUENCY_MAX = 10;
 
 export interface FractalDialogConfig {
     borderless: boolean;
