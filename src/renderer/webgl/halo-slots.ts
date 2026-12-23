@@ -58,7 +58,7 @@ interface Want {
 interface Group {
     refPiece: number;
     slot: Slot | null;
-    want: Want | null | undefined;
+    want: Want | 'hidden' | 'unrequested';
     retiring: Slot[];
     failedSize: SlotSize | null;
 }
@@ -84,7 +84,12 @@ export interface HaloMove {
     to: AtlasRect;
 }
 
-const sameWant = (content: Content | null, want: Want | null | undefined): boolean =>
+const wantedHalo = (group: Group | undefined): Want | null => {
+    const want = group?.want;
+    return typeof want === 'object' ? want : null;
+};
+
+const sameWant = (content: Content | null, want: Want | null): boolean =>
     !!content && !!want && content.state === want.state && content.key === want.key;
 
 export class HaloSlots {
@@ -109,7 +114,7 @@ export class HaloSlots {
         for (const [groupId, rect] of plan.slots) {
             const slot = this.addSlot(rect);
             if (!slot) continue;
-            this.groups.set(groupId, { refPiece: -1, slot, want: undefined, retiring: [], failedSize: null });
+            this.groups.set(groupId, { refPiece: -1, slot, want: 'unrequested', retiring: [], failedSize: null });
         }
     }
 
@@ -130,11 +135,12 @@ export class HaloSlots {
         if (!layout) return;
         const group = this.groupFor(groupId);
         group.refPiece = layout.refPiece;
-        if (group.want?.state !== state || group.want.key !== key) group.want = { state, key };
+        const previous = wantedHalo(group);
+        if (previous?.state !== state || previous.key !== key) group.want = { state, key };
         this.ensureSlot(groupId, group, slotSize(layout.fills));
         if (group.failedSize) this.dropOtherStates(group);
         const slot = group.slot;
-        if (slot && sameWant(slot.content, group.want)) {
+        if (slot && sameWant(slot.content, wantedHalo(group))) {
             this.settle(group);
             return;
         }
@@ -144,7 +150,7 @@ export class HaloSlots {
     hide(groupId: number): void {
         const group = this.groups.get(groupId);
         if (!group) return;
-        group.want = null;
+        group.want = 'hidden';
         this.queue.delete(groupId);
         this.setShown(group, false);
         this.freeRetiring(group);
@@ -163,7 +169,7 @@ export class HaloSlots {
         }
         const successor = this.source.groupOfPiece(group.refPiece);
         const heir = successor === undefined || successor === groupId ? undefined : this.groupFor(successor);
-        if (heir && heir.want !== null) heir.retiring.push(...drawn);
+        if (heir && heir.want !== 'hidden') heir.retiring.push(...drawn);
         else for (const slot of drawn) this.freeSlot(slot);
         this.layoutRevision++;
     }
@@ -257,10 +263,10 @@ export class HaloSlots {
     nextBuild(state?: HaloState): HaloBuild | null {
         for (const groupId of this.queue) {
             const group = this.groups.get(groupId);
-            if (state !== undefined && group?.want && group.want.state !== state) continue;
+            const want = wantedHalo(group);
+            if (state !== undefined && want && want.state !== state) continue;
             this.queue.delete(groupId);
             const slot = group?.slot;
-            const want = group?.want;
             if (!group || !slot || !want || sameWant(slot.content, want)) continue;
             const silhouette = this.source.silhouette(groupId);
             if (!silhouette) continue;
@@ -295,7 +301,7 @@ export class HaloSlots {
     private groupFor(groupId: number): Group {
         let group = this.groups.get(groupId);
         if (!group) {
-            group = { refPiece: -1, slot: null, want: undefined, retiring: [], failedSize: null };
+            group = { refPiece: -1, slot: null, want: 'unrequested', retiring: [], failedSize: null };
             this.groups.set(groupId, group);
         }
         return group;
@@ -314,7 +320,7 @@ export class HaloSlots {
     }
 
     private dropOtherStates(group: Group): void {
-        const keep = group.retiring.filter((slot) => slot.content?.state === group.want?.state);
+        const keep = group.retiring.filter((slot) => slot.content?.state === wantedHalo(group)?.state);
         if (keep.length === group.retiring.length) return;
         for (const slot of group.retiring) if (!keep.includes(slot)) this.freeSlot(slot);
         group.retiring = keep;
