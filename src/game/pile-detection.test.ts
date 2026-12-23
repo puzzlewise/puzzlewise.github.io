@@ -243,6 +243,8 @@ describe('shouldSuppressMerge', () => {
         });
 
         const piece5 = makeSquarePiece(5);
+        const piece6 = makeSquarePiece(6);
+        const piece7 = makeSquarePiece(7);
 
         const group0 = makeGroup(0, 0, { x: 100, y: 100 });
         const group1 = makeGroup(1, 1, { x: 200, y: 100 });
@@ -250,8 +252,10 @@ describe('shouldSuppressMerge', () => {
         const group3 = makeGroup(3, 3, { x: 0, y: 100 });
         const group4 = makeGroup(4, 4, { x: 100, y: 0 });
         const group5 = makeGroup(5, 5, { x: 105, y: 105 });
+        const group6 = makeGroup(6, 6, { x: 110, y: 110 });
+        const group7 = makeGroup(7, 7, { x: 115, y: 115 });
 
-        const state = makeGameState({ pieces: [piece0, piece1, piece2, piece3, piece4, piece5], groups: [group0, group1, group2, group3, group4, group5] });
+        const state = makeGameState({ pieces: [piece0, piece1, piece2, piece3, piece4, piece5, piece6, piece7], groups: [group0, group1, group2, group3, group4, group5, group6, group7] });
 
         expect(shouldSuppressMerge(0, state)).toBe(false);
     });
