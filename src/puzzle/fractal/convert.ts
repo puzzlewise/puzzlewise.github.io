@@ -13,6 +13,22 @@ type Op = ArcOp | LineOp;
 
 interface RectBorder { xMin: number; yMin: number; xMax: number; yMax: number }
 
+const BORDERED_CELL_OFFSET_BY_QUAD: ReadonlyArray<{ dx: number; dy: number }> = [
+    { dx: 0, dy: -1 },
+    { dx: -1, dy: -1 },
+    { dx: -1, dy: 0 },
+    { dx: 0, dy: 0 },
+];
+
+const GAP_OWNER_PRIORITY_QUADS = [3, 2, 0, 1] as const;
+
+const DIAMOND_CLOSED_LOOP_QUADS = [2, 3, 0, 1] as const;
+
+function tileWithArcBorderingCell(cellX: number, cellY: number, quad: number): Tile {
+    const { dx, dy } = BORDERED_CELL_OFFSET_BY_QUAD[quad];
+    return makeTile(cellX - dx, cellY - dy);
+}
+
 export function convertToStandardPieces(
     fractalPieces: DiagonalConnection[][],
     orphanDiscs: Array<{ tile: Tile; ownerPieceIdx: number }>,
@@ -102,15 +118,8 @@ function computeGapFills(
             if (a.sign !== 1) continue;
             const tx = Math.round((a.cx - rad - frameOffset) / (2 * rad));
             const ty = Math.round((a.cy - rad - frameOffset) / (2 * rad));
-            let cx: number, cy: number;
-            switch (a.quad) {
-                case 0: cx = tx; cy = ty - 1; break;
-                case 1: cx = tx - 1; cy = ty - 1; break;
-                case 2: cx = tx - 1; cy = ty; break;
-                case 3: cx = tx; cy = ty; break;
-                default: continue;
-            }
-            coveredCells.add(`${cx},${cy}`);
+            const { dx, dy } = BORDERED_CELL_OFFSET_BY_QUAD[a.quad];
+            coveredCells.add(`${tx + dx},${ty + dy}`);
         }
     }
 
@@ -132,16 +141,11 @@ function computeGapFills(
 
             const cx = con.cell.x;
             const cy = con.cell.y;
-            const borderArcs = [
-                `${cx},${cy},3`,
-                `${cx + 1},${cy},2`,
-                `${cx},${cy + 1},0`,
-                `${cx + 1},${cy + 1},1`,
-            ];
 
             let owner = pi;
-            for (const arcKey of borderArcs) {
-                const arcOwner = concaveArcOwner.get(arcKey);
+            for (const quad of GAP_OWNER_PRIORITY_QUADS) {
+                const tile = tileWithArcBorderingCell(cx, cy, quad);
+                const arcOwner = concaveArcOwner.get(`${tile.x},${tile.y},${quad}`);
                 if (arcOwner !== undefined) {
                     owner = arcOwner;
                     break;
@@ -164,13 +168,8 @@ function appendDiamondFillerArcs(
 ): void {
     for (const [owner, gaps] of gapFills) {
         for (const { cellX, cellY } of gaps) {
-            const sides: Array<{ tile: Tile; quad: number }> = [
-                { tile: makeTile(cellX + 1, cellY), quad: 2 },
-                { tile: makeTile(cellX, cellY), quad: 3 },
-                { tile: makeTile(cellX, cellY + 1), quad: 0 },
-                { tile: makeTile(cellX + 1, cellY + 1), quad: 1 },
-            ];
-            for (const { tile, quad } of sides) {
+            for (const quad of DIAMOND_CLOSED_LOOP_QUADS) {
+                const tile = tileWithArcBorderingCell(cellX, cellY, quad);
                 allPieceArcs[owner].push(
                     makeArc(tile, rad, frameOffset, quad, 1),
                 );
