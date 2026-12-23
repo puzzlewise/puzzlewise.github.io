@@ -469,18 +469,22 @@ function linkHalfEdges(_vertices: Vertex[], halfEdges: HalfEdge[]): void {
             continue;
         }
 
-        outgoing.sort((a, b) => outgoingAngle(a) - outgoingAngle(b));
-
-        const n = outgoing.length;
-        for (let i = 0; i < n; i++) {
-            const prevInCW = outgoing[(i - 1 + n) % n];
-            outgoing[i].twin.next = prevInCW;
-            prevInCW.prev = outgoing[i].twin;
-        }
+        linkForClockwiseFacesAtVertex(outgoing);
     }
 }
 
-function outgoingAngle(he: HalfEdge): number {
+function linkForClockwiseFacesAtVertex(outgoing: HalfEdge[]): void {
+    outgoing.sort((a, b) => yDownClockwiseAngle(a) - yDownClockwiseAngle(b));
+
+    const n = outgoing.length;
+    for (let i = 0; i < n; i++) {
+        const prevInCW = outgoing[(i - 1 + n) % n];
+        outgoing[i].twin.next = prevInCW;
+        prevInCW.prev = outgoing[i].twin;
+    }
+}
+
+function yDownClockwiseAngle(he: HalfEdge): number {
     const t = he.curve.tangentAt(0);
     return Math.atan2(t.y, t.x);
 }
