@@ -10,7 +10,8 @@ import {
     makeWideRowScenario,
 } from '../test-helpers/fixtures.js';
 import { measureEdgeAlignment } from './merge-detection.js';
-import { buildProximityContext, computeSnapProximityRotation, ROTATION_COMPLETE_AT_FRACTION as F, type ProximityContext } from './snap-proximity-rotation.js';
+import { buildProximityContext, type ProximityContext } from './snap-proximity-context.js';
+import { computeSnapProximityRotation, ROTATION_COMPLETE_AT_FRACTION as F } from './snap-proximity-rotation.js';
 import { getBorderEdges, getGroup, getPiece } from '../model/helpers.js';
 import { rotateGroup } from './rotate-group.js';
 

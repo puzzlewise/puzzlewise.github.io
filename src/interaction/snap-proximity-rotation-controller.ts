@@ -1,11 +1,9 @@
 import type { GameState } from '../model/types.js';
 import { tryGetGroup } from '../model/helpers.js';
 import { rotateGroup } from '../game/rotate-group.js';
-import {
-    buildProximityContext,
-    computeSnapProximityRotation,
-} from '../game/snap-proximity-rotation.js';
-import type { ProximityContext, SnapTolerances } from '../game/snap-proximity-rotation.js';
+import { buildProximityContext } from '../game/snap-proximity-context.js';
+import type { ProximityContext, SnapTolerances } from '../game/snap-proximity-context.js';
+import { computeSnapProximityRotation } from '../game/snap-proximity-rotation.js';
 
 export interface SnapProximityRotationOptions {
     getState: () => GameState;
