@@ -68,12 +68,13 @@ export function applyProgress(state: GameState, progress: ProgressInput): boolea
 
     let idCursor = Math.max(0, ...state.groups.map((g) => g.id)) + 1;
 
-    const groups = state.groups.filter((g) => {
-        for (const pid of g.pieces.keys()) {
-            if (absorbedIds.has(pid)) return false;
-        }
-        return true;
-    });
+    const groups: PieceGroup[] = [];
+    for (const g of state.groups) {
+        const absorbedCount = [...g.pieces.keys()].filter((pid) => absorbedIds.has(pid)).length;
+        const partlyAbsorbed = absorbedCount > 0 && absorbedCount < g.pieces.size;
+        if (partlyAbsorbed) return false;
+        if (absorbedCount === 0) groups.push(g);
+    }
 
     const isFree = state.rotationMode === 'free';
 
