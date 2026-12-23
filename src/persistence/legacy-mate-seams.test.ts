@@ -8,6 +8,10 @@ import { processDrop } from '../game/group-merging.js';
 import { buildPieceFill } from '../renderer/webgl/piece-mesh.js';
 import { v11UnroundedGridBlob, v11UnroundedGridProgress, v13GridBlob, v13GridProgress } from '../test-helpers/v13-save.js';
 import { buildShape } from '../test-helpers/build-shape.js';
+import {
+    TEST_MERGE_TOLERANCE_PX,
+    TEST_MERGE_ROTATION_TOLERANCE_DEG,
+} from '../test-helpers/merge-tolerances.js';
 
 const STEP = 0.01;
 const PHASE = 0.0037;
@@ -113,7 +117,7 @@ function mergedOnStoredGeometry(
             y: anchorOffset.y + anchor.imageOffset.y - piece.imageOffset.y,
         }, target);
         moved.position = { x: solved.x + jitter[i].x, y: solved.y + jitter[i].y };
-        processDrop(moved.id, state);
+        processDrop(moved.id, state, TEST_MERGE_TOLERANCE_PX, TEST_MERGE_ROTATION_TOLERANCE_DEG);
     }
     return serializeProgress(state);
 }
@@ -191,7 +195,7 @@ describe('pre-v14 saves with groups merged before the alignment', () => {
             y: target.position.y + anchor.y + p0.imageOffset.y - p3.imageOffset.y - 0.9,
         };
 
-        processDrop(loose.id, state);
+        processDrop(loose.id, state, TEST_MERGE_TOLERANCE_PX, TEST_MERGE_ROTATION_TOLERANCE_DEG);
 
         const offset = state.pieceToGroup.get(3)!.pieces.get(3)!;
         expect(state.pieceToGroup.get(3)).toBe(target);
