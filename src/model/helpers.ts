@@ -75,14 +75,6 @@ export function replaceGroups(state: GameState, groups: readonly PieceGroup[]): 
     writable.pieceToGroup = indexes.pieceToGroup;
 }
 
-export function addGroup(state: GameState, group: PieceGroup): void {
-    writableGroups(state).groups.push(group);
-    state.groupsById.set(group.id, group);
-    for (const pieceId of group.pieces.keys()) {
-        state.pieceToGroup.set(pieceId, group);
-    }
-}
-
 export function removeGroup(state: GameState, groupId: number): void {
     const group = state.groupsById.get(groupId);
     if (!group) return;
