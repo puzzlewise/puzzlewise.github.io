@@ -104,7 +104,7 @@ export function assertTracedTemplate(raw: unknown, label: string): TracedTemplat
     return raw as TracedTemplate;
 }
 
-export const TRACED_TEMPLATES: readonly TracedTemplate[] = [
+export const TRACE_SET_V1: readonly TracedTemplate[] = [
     assertTracedTemplate(tab02, '02-tab-a'),
     assertTracedTemplate(tab03, '03-tab-b'),
     assertTracedTemplate(tab04, '04-tab-c'),
@@ -126,8 +126,6 @@ export const TRACED_TEMPLATES: readonly TracedTemplate[] = [
     assertTracedTemplate(tab20, '20-tab-s'),
     assertTracedTemplate(tab21, '21-tab-t'),
 ] as const;
-
-const TRACE_SET_V1: readonly TracedTemplate[] = TRACED_TEMPLATES;
 
 const TRACE_SET_V2_ADDITIONS: readonly TracedTemplate[] = [
     assertTracedTemplate(tab22, '22-tab-u'),
