@@ -3,7 +3,7 @@ import type { FractalConfig } from '../puzzle/fractal/index.js';
 import type { ComposableConfig } from '../puzzle/composable-generator.js';
 import type { AutoGroup } from '../puzzle/topology/auto-group.js';
 import type { PieceCountMismatch } from '../puzzle/topology/generator.js';
-import { buildGroupIndexes, buildPiecesById } from '../model/helpers.js';
+import { buildGroupIndexes, buildPiecesById, solvedPiecePosition } from '../model/helpers.js';
 import { generateSeed } from '../puzzle/seeded-random.js';
 import type { CutStyle } from './cut-styles.js';
 import { getCutStyleStrategy } from './cut-style-strategies.js';
@@ -205,6 +205,7 @@ function buildGroupPieceMap(
         throw new Error(`Anchor piece ${anchorId} missing from piece map`);
     }
     out.set(anchorId, { x: 0, y: 0 });
+    const solvedAnchor = solvedPiecePosition(anchor);
 
     for (let i = 1; i < group.pieceIds.length; i++) {
         const pieceId = group.pieceIds[i];
@@ -212,9 +213,10 @@ function buildGroupPieceMap(
         if (!piece) {
             throw new Error(`Piece ${pieceId} missing from piece map`);
         }
+        const solved = solvedPiecePosition(piece);
         out.set(pieceId, {
-            x: anchor.imageOffset.x - piece.imageOffset.x,
-            y: anchor.imageOffset.y - piece.imageOffset.y,
+            x: solved.x - solvedAnchor.x,
+            y: solved.y - solvedAnchor.y,
         });
     }
     return out;

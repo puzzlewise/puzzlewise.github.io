@@ -112,6 +112,10 @@ export function getMateEdge(
     return { piece: matePiece, edge: mateEdge };
 }
 
+export function solvedPiecePosition(piece: Pick<Piece, 'imageOffset'>): Point {
+    return { x: -piece.imageOffset.x, y: -piece.imageOffset.y };
+}
+
 export function moveGroup(
     group: PieceGroup,
     delta: Point,

@@ -1,4 +1,5 @@
 import type { GameState, Piece, Point, Size } from '../../model/types.js';
+import { solvedPiecePosition } from '../../model/helpers.js';
 import type { RendererAppearance } from '../appearance.js';
 import type { Renderer } from '../types.js';
 import { markPuzzleTable } from '../puzzle-table.js';
@@ -341,8 +342,7 @@ export class WebGlRenderer implements Renderer {
             solvedFills: silhouetteBounds(
                 meshes.map((mesh, i) => ({
                     bounds: mesh.bounds,
-                    x: -state.pieces[i].imageOffset.x,
-                    y: -state.pieces[i].imageOffset.y,
+                    ...solvedPiecePosition(state.pieces[i]),
                 })),
                 false,
             ),
