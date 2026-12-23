@@ -447,34 +447,15 @@ describe('createGameSession', () => {
                 .toBeGreaterThan(activeSnapTolerances(makeState()).tolerancePx);
         });
 
-        it('re-renders, re-applies selection visuals and saves on a state change', () => {
+        it('re-renders and saves on a state change', () => {
             const session = make();
             const state = makeState();
             session.install(state);
-            selectionManager.toolActive = true;
-            selectionManager.select(7);
-            selectionManager.select(8);
             renderer.renderState.mockClear();
-            renderer.setGroupSelected.mockClear();
 
             lastInteractionOptions().onStateChanged();
 
             expect(renderer.renderState).toHaveBeenCalledWith(state);
-            expect(renderer.setGroupSelected.mock.calls).toEqual([[7, true], [8, true]]);
-            expect(renderer.setGroupSelected.mock.invocationCallOrder[0])
-                .toBeGreaterThan(renderer.renderState.mock.invocationCallOrder[0]);
-            expect(save).toHaveBeenCalledWith(state);
-        });
-
-        it('leaves selection visuals alone when nothing is selected', () => {
-            const session = make();
-            const state = makeState();
-            session.install(state);
-            renderer.setGroupSelected.mockClear();
-
-            lastInteractionOptions().onStateChanged();
-
-            expect(renderer.setGroupSelected).not.toHaveBeenCalled();
             expect(save).toHaveBeenCalledWith(state);
         });
     });

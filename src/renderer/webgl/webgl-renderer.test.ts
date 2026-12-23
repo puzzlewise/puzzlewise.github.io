@@ -758,8 +758,8 @@ describe('WebGlRenderer', () => {
 
             const merged = mergedPair();
             host.runTask(() => {
-                renderer.renderState({ ...game, groups: [merged], groupsById: new Map([[0, merged]]) });
                 renderer.setGroupSelected(0, true);
+                renderer.renderState({ ...game, groups: [merged], groupsById: new Map([[0, merged]]) });
             });
             runUntilIdle(host);
 
@@ -767,6 +767,25 @@ describe('WebGlRenderer', () => {
             const draws = withMainVao(fake.calls, 'drawElements').filter((c) => fake.calls.indexOf(c) >= start);
             expect(draws.length).toBeGreaterThan(1);
             for (const draw of draws) expect(drawnHalos(fake.calls.slice(0, fake.calls.indexOf(draw)))).toBe(1);
+        });
+
+        test('a selected group keeps its glow when it moves and when another group merges into it', () => {
+            const { host, fake, renderer } = setup();
+            const game = twoPieceGame();
+            renderer.renderState(game);
+            renderer.setGroupSelected(0, true);
+            runUntilIdle(host);
+            expect(drawnHalos(fake.calls)).toBe(1);
+
+            game.groups[0].position = { x: 40, y: 0 };
+            host.runTask(() => renderer.renderState(game));
+            runUntilIdle(host);
+            expect(drawnHalos(fake.calls)).toBe(1);
+
+            const merged = mergedPair();
+            host.runTask(() => renderer.renderState({ ...game, groups: [merged], groupsById: new Map([[0, merged]]) }));
+            runUntilIdle(host);
+            expect(drawnHalos(fake.calls)).toBe(1);
         });
 
         test('a glowing group merged into one with no halo stops drawing its glow', () => {

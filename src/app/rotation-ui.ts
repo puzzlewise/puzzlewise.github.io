@@ -2,7 +2,6 @@ import type { GameState, Point } from '../model/types.js';
 import type { MergeResult } from '../game/group-merging.js';
 import type { Renderer } from '../renderer/index.js';
 import type { ViewportTransform, RotationFocus } from '../interaction/index.js';
-import type { SelectionManager } from '../interaction/selection-manager.js';
 import { createRotateButtons, createRotateHandle } from '../ui/index.js';
 import { createFrameCoalescer } from '../interaction/frame-coalescer.js';
 import { SnapProximityPositionController } from '../interaction/snap-proximity-position-controller.js';
@@ -20,7 +19,6 @@ export function createRotationUi(deps: {
     container: HTMLElement;
     renderer: Renderer;
     viewportTransform: ViewportTransform;
-    selectionManager: SelectionManager;
     rotationFocus: RotationFocus;
     getState: () => GameState | undefined;
     save: (state: GameState) => void;
@@ -34,7 +32,6 @@ export function createRotationUi(deps: {
         container,
         renderer,
         viewportTransform,
-        selectionManager,
         rotationFocus,
         getState,
         save,
@@ -71,9 +68,6 @@ export function createRotationUi(deps: {
             rotateGroup(group, state.piecesById, deltaDeg);
 
             renderer.renderState(state);
-            for (const selectedId of selectionManager.selectedGroupIds) {
-                renderer.setGroupSelected(selectedId, true);
-            }
             save(state);
         },
         getFocusedGroupScreenBounds,
@@ -90,9 +84,6 @@ export function createRotationUi(deps: {
         const state = getState();
         if (!state) return;
         renderer.renderState(state);
-        for (const selectedId of selectionManager.selectedGroupIds) {
-            renderer.setGroupSelected(selectedId, true);
-        }
     });
 
     const rotateHandle = createRotateHandle({

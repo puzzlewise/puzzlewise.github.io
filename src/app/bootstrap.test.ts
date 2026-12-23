@@ -169,6 +169,8 @@ import { track, whenAnalyticsReady } from '../analytics/index.js';
 import { runMoveReceiver } from '../move/move-receiver.js';
 import { runInIdleChunks } from './idle-chunks.js';
 import { warmEdgePathBounds } from '../game/index.js';
+import { mergeGroups } from '../game/group-merging.js';
+import { removeGroup } from '../model/helpers.js';
 import type { NewGameData, PuzzleCompletedData } from '../analytics/index.js';
 import { STORAGE_KEY, GEOMETRY_SEED_KEY, PROGRESS_KEY } from '../persistence/storage.js';
 import { loadGameContext, loadGameStartedAt, saveGameContext } from '../analytics/game-context.js';
@@ -824,6 +826,36 @@ describe('bootstrap', () => {
         window.dispatchEvent(new Event('pagehide'));
 
         expect(localStorage.getItem(PROGRESS_KEY)).toBeNull();
+    });
+
+    it('highlights the merged group when either of the two merged groups was selected', () => {
+        const setGroupSelected = vi.spyOn(WebGlRenderer.prototype, 'setGroupSelected');
+        onTestFinished(() => setGroupSelected.mockRestore());
+        bootstrap(root);
+        const session = createdSession();
+        const { selectionManager, applyMerge } = vi.mocked(createGameSession).mock.calls[0][0];
+
+        for (const selectedId of [0, 1]) {
+            const state = makeUnfinishedState();
+            session.install(state);
+            selectionManager.toolActive = true;
+            selectionManager.select(selectedId);
+            const [survivor, absorbed] = state.groups;
+            mergeGroups(state, {
+                movedGroup: absorbed,
+                targetGroup: survivor,
+                movedPiece: state.pieces[1],
+                snapDelta: { x: 100, y: 0 },
+            });
+            removeGroup(state, absorbed.id);
+
+            applyMerge(state, { group: survivor, mergeCount: 1 }, [absorbed.id]);
+
+            expect(survivor.pieces.size).toBe(2);
+            expect([...selectionManager.selectedGroupIds]).toEqual([survivor.id]);
+            const lastForSurvivor = setGroupSelected.mock.calls.findLast(([id]) => id === survivor.id);
+            expect(lastForSurvivor, `with group ${selectedId} selected`).toEqual([survivor.id, true]);
+        }
     });
 
     it('clears the cached new-game analytics when a game is installed (#507)', () => {
