@@ -337,34 +337,38 @@ function splitCurvesAtIntersections(
             continue;
         }
 
-        let current = curves[i];
-        const pieces: Curve[] = [];
-
-        let lastSplitSeg = -1;
-        let lastSplitLocalT = 1;
-
-        for (let j = deduped.length - 1; j >= 0; j--) {
-            const { segmentIndex, localT } = deduped[j];
-
-            let adjustedLocalT: number;
-            if (segmentIndex === lastSplitSeg) {
-                adjustedLocalT = localT / lastSplitLocalT;
-            } else {
-                adjustedLocalT = localT;
-                lastSplitSeg = segmentIndex;
-            }
-            lastSplitLocalT = localT;
-
-            const [before, after] = current.splitAtSegmentLocal(segmentIndex, adjustedLocalT);
-            pieces.unshift(after);
-            current = before;
-        }
-        pieces.unshift(current);
-
-        allSegments.push(...pieces);
+        allSegments.push(...splitCurveAtSortedSplits(curves[i], deduped));
     }
 
     return allSegments;
+}
+
+function splitCurveAtSortedSplits(curve: Curve, splits: SegmentSplit[]): Curve[] {
+    let current = curve;
+    const pieces: Curve[] = [];
+
+    let lastSplitSeg = -1;
+    let remainingSegmentUpperT = 1;
+
+    for (let j = splits.length - 1; j >= 0; j--) {
+        const { segmentIndex, localT } = splits[j];
+
+        let adjustedLocalT: number;
+        if (segmentIndex === lastSplitSeg) {
+            adjustedLocalT = localT / remainingSegmentUpperT;
+        } else {
+            adjustedLocalT = localT;
+            lastSplitSeg = segmentIndex;
+        }
+        remainingSegmentUpperT = localT;
+
+        const [before, after] = current.splitAtSegmentLocal(segmentIndex, adjustedLocalT);
+        pieces.unshift(after);
+        current = before;
+    }
+    pieces.unshift(current);
+
+    return pieces;
 }
 
 function splitClosedCurves(segments: Curve[]): Curve[] {
