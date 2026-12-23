@@ -474,10 +474,14 @@ function createIsTabMap(
     return Array.from({ length: height }, () =>
         Array.from({ length: width }, () => {
             const isTab = random() < 0.5;
-            random(); random(); random(); random(); random();
+            drawUnusedLegacyTabParams(random);
             return isTab;
         }),
     );
+}
+
+function drawUnusedLegacyTabParams(random: () => number): void {
+    random(); random(); random(); random(); random();
 }
 
 function lerp(a: number, b: number, t: number): number {
