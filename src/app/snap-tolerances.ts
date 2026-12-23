@@ -7,7 +7,6 @@ export function activeSnapTolerances(state: GameState): SnapTolerances {
         tolerancePx: getActiveTolerance(
             state.imageSize.width,
             state.gridSize.cols,
-            state.cutStyle,
         ),
         rotationToleranceDeg: getActiveRotationTolerance(),
     };
