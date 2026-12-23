@@ -33,7 +33,7 @@ function findLocalOuterFace(component: Component, graph: TopologyGraph): Face | 
     for (const faceId of component.faces) {
         const face = graph.faces.find(f => f.id === faceId);
         if (!face) continue;
-        const area = sampledSignedArea(face);
+        const area = sampledYDownSignedArea(face);
         if (area < mostNegative) {
             mostNegative = area;
             bestFace = face;
@@ -91,7 +91,7 @@ function polygonArea(polygon: Point[]): number {
     return Math.abs(a / 2);
 }
 
-function sampledSignedArea(face: Face): number {
+function sampledYDownSignedArea(face: Face): number {
     const points = walkLoop(face.outerEdge).flatMap(he => he.curve.sample(8));
 
     let area = 0;
