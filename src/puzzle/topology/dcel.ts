@@ -511,7 +511,7 @@ function identifyOuterFace(faces: Face[]): Face {
     return outerFace;
 }
 
-function computeYDownSignedArea(face: Face): number {
+export function computeYDownSignedArea(face: Face): number {
     let area = 0;
     for (const current of walkLoop(face.outerEdge)) {
         const a = current.origin.position;

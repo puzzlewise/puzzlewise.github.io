@@ -1,8 +1,7 @@
 import type { GeneratedPiece, Point, Size } from '../../model/types.js';
 import { CHAIN_EPSILON } from '../../model/path-format.js';
-import { buildDCEL, getFaceEdges } from './dcel.js';
-import type { Face, HalfEdge } from './dcel.js';
-import { walkLoop } from './half-edge-loop.js';
+import { buildDCEL, computeYDownSignedArea, getFaceEdges } from './dcel.js';
+import type { Face } from './dcel.js';
 import { facesToPieceDefinitions } from './faces-to-pieces.js';
 import type { EdgeDefinition } from '../composable/types.js';
 import { composePuzzle } from '../composable/compose.js';
@@ -80,16 +79,7 @@ export function generateTopologyPuzzle(
         onCandidate: config?.tabDebug?.onCandidate,
     });
 
-    const computeArea = (face: { outerEdge: HalfEdge }) => {
-        let area = 0;
-        for (const current of walkLoop(face.outerEdge)) {
-            const a = current.origin.position;
-            const b = current.twin.origin.position;
-            area += (a.x * b.y - b.x * a.y);
-        }
-        return area / 2;
-    };
-    logFaceDetails('dcel-faces', graph.faces, computeArea as (face: Face) => number);
+    logFaceDetails('dcel-faces', graph.faces, computeYDownSignedArea);
 
     const pieceDefs = facesToPieceDefinitions(graph);
 
