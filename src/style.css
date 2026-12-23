@@ -1359,8 +1359,16 @@ details.info-section[open] > .info-section-summary {
   align-items: center;
   justify-content: center;
   background: rgba(0, 0, 0, 0.6);
-  z-index: 10004;
   animation: fade-in 0.2s ease-out;
+}
+
+.corrupt-save-overlay,
+.move-overlay {
+  z-index: 10004;
+}
+
+.renderer-failure-overlay {
+  z-index: 10001;
 }
 
 .corrupt-save-dialog,
@@ -1392,10 +1400,6 @@ details.info-section[open] > .info-section-summary {
   line-height: 1.5;
   opacity: 0.85;
   margin: 0 0 20px;
-}
-
-.renderer-failure-overlay {
-  z-index: 10001;
 }
 
 .renderer-failure-body:last-child {
