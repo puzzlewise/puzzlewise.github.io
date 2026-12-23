@@ -123,10 +123,10 @@ export const triangularCutGenerator: BaseCutGenerator = {
         const maybePos = (j: number, k: number): Point | undefined =>
             smooth ? nodes.get(key(j, k)) : undefined;
         const even = (j: number) => j % 2 === 0;
-        const drK = (j: number, k: number) => even(j) ? k : k + 1;
-        const dlK = (j: number, k: number) => even(j) ? k - 1 : k;
-        const drStartK = (j: number, k: number) => even(j) ? k - 1 : k;
-        const dlStartK = (j: number, k: number) => even(j) ? k : k + 1;
+        const downRightColumnBelow = (j: number, k: number) => even(j) ? k : k + 1;
+        const downLeftColumnBelow = (j: number, k: number) => even(j) ? k - 1 : k;
+        const downRightLineColumnAbove = (j: number, k: number) => even(j) ? k - 1 : k;
+        const downLeftLineColumnAbove = (j: number, k: number) => even(j) ? k : k + 1;
 
         const curves: Curve[] = [
             Curve.line({ x: 0, y: 0 }, { x: w, y: 0 }),
@@ -163,14 +163,14 @@ export const triangularCutGenerator: BaseCutGenerator = {
             for (let k = kMin + 1; k < kMax; k++) {
                 if (j % 2 === 0) {
                     pushEdge(pos(j, k), pos(j + 1, k),
-                        maybePos(j - 1, drStartK(j, k)), maybePos(j + 2, drK(j + 1, k)));
+                        maybePos(j - 1, downRightLineColumnAbove(j, k)), maybePos(j + 2, downRightColumnBelow(j + 1, k)));
                     pushEdge(pos(j, k), pos(j + 1, k - 1),
-                        maybePos(j - 1, dlStartK(j, k)), maybePos(j + 2, dlK(j + 1, k - 1)));
+                        maybePos(j - 1, downLeftLineColumnAbove(j, k)), maybePos(j + 2, downLeftColumnBelow(j + 1, k - 1)));
                 } else {
                     pushEdge(pos(j, k), pos(j + 1, k + 1),
-                        maybePos(j - 1, drStartK(j, k)), maybePos(j + 2, drK(j + 1, k + 1)));
+                        maybePos(j - 1, downRightLineColumnAbove(j, k)), maybePos(j + 2, downRightColumnBelow(j + 1, k + 1)));
                     pushEdge(pos(j, k), pos(j + 1, k),
-                        maybePos(j - 1, dlStartK(j, k)), maybePos(j + 2, dlK(j + 1, k)));
+                        maybePos(j - 1, downLeftLineColumnAbove(j, k)), maybePos(j + 2, downLeftColumnBelow(j + 1, k)));
                 }
             }
         }
