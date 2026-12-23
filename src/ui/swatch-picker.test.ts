@@ -61,6 +61,7 @@ describe('createSwatchGrid', () => {
     it('always carries the base swatch-grid class', () => {
         const grid = createSwatchGrid(SWATCHES, 'a', vi.fn(), vi.fn(), {
             ariaLabel: 'Test',
+            columnCount: 3,
         });
         expect(grid.classList.contains('swatch-grid')).toBe(true);
     });
@@ -68,6 +69,7 @@ describe('createSwatchGrid', () => {
     it('adds the per-instance panel class for independent positioning', () => {
         const grid = createSwatchGrid(SWATCHES, 'a', vi.fn(), vi.fn(), {
             ariaLabel: 'Test',
+            columnCount: 3,
             panelClassName: 'outline-color-panel',
         });
         expect(grid.classList.contains('swatch-grid')).toBe(true);
@@ -204,6 +206,7 @@ describe('button icon', () => {
             swatches: [{ id: 'a', label: 'A', color: '#aaa' }],
             selectedId: 'a',
             onSelect: () => {},
+            columnCount: 1,
         });
 
         expect([...container.querySelector('.pick-btn')!.childNodes]).toEqual([icon]);
@@ -224,6 +227,7 @@ describe('setSelected', () => {
             ],
             selectedId: 'a',
             onSelect,
+            columnCount: 2,
         });
 
         picker.setSelected('b');
@@ -243,6 +247,7 @@ describe('setSelected', () => {
             swatches: [{ id: 'a', label: 'A', color: '#aaa' }],
             selectedId: 'a',
             onSelect: () => {},
+            columnCount: 1,
         });
         document.querySelector<HTMLButtonElement>('.pick-btn')!.click();
         picker.setSelected('b');

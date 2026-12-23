@@ -381,9 +381,9 @@ describe('swatch grid on touch devices', () => {
         }
     });
 
-    it('keeps the desktop grid at 20 fluid columns', () => {
+    it('lays hues out as fluid columns on desktop', () => {
         expect(declarationsFor(styleCss, '.swatch-grid')).toMatch(
-            /grid-template-columns:\s*repeat\(var\(--swatch-columns, 20\),\s*minmax\(0, 1fr\)\)/,
+            /grid-template-columns:\s*repeat\(var\(--swatch-columns\),\s*minmax\(0, 1fr\)\)/,
         );
     });
 });
