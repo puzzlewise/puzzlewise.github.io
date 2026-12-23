@@ -4,7 +4,7 @@ import { rotationModeForNewGame } from '../game/cut-styles.js';
 import type { ComposableConfig } from '../puzzle/composable-generator.js';
 import type { FractalDialogConfig, WavyDialogConfig } from '../ui/index.js';
 import { showLoadingOverlay, hideLoadingOverlay, yieldForPaint } from '../ui/index.js';
-import { getImageProxyBaseUrl, resolveImageProxy, triggerPhotoDownload, type CandidateImage, type PageDraw } from '../images/index.js';
+import { getImageProxyBaseUrl, resolveImageProxy, triggerPhotoDownload, type CandidateImage, type DisplayImage, type PageDraw } from '../images/index.js';
 import { createNewGameAsync, GenerationCanceledError } from '../game/index.js';
 import { diagnostics } from '../diagnostics.js';
 import { track } from '../analytics/index.js';
@@ -105,30 +105,25 @@ export async function startNewGame(
         const proxyBaseUrl = fetchesPhotos ? getImageProxyBaseUrl() : null;
         const fetchProxy = fetchesPhotos ? resolveImageProxy(altProxyUrl) : undefined;
 
+        const photo: DisplayImage | null = imageSource !== 'blank' && pickedImage
+            ? pickedImage
+            : fetchProxy
+                ? await resolveUnsplashImage(fetchProxy, imageCategory ?? 'any', vibrant, orientation, controller.signal, queryOverride)
+                : null;
+
         let downloadLocation: string | undefined;
         let pageDraw: PageDraw | undefined;
         let fromAlternativeProxy = false;
         let servedBy: string | undefined;
 
-        if (imageSource !== 'blank' && pickedImage) {
-            imageUrl = pickedImage.imageUrl;
-            imageSize = pickedImage.imageSize;
-            attribution = pickedImage.attribution;
-            downloadLocation = pickedImage.downloadLocation;
-            pageDraw = pickedImage.pageDraw;
-            fromAlternativeProxy = pickedImage.fromAlternativeProxy === true;
-            servedBy = pickedImage.servedBy;
-        } else if (fetchProxy) {
-            const resolved = await resolveUnsplashImage(fetchProxy, imageCategory ?? 'any', vibrant, orientation, controller.signal, queryOverride);
-            if (resolved) {
-                imageUrl = resolved.imageUrl;
-                imageSize = resolved.imageSize;
-                attribution = resolved.attribution;
-                downloadLocation = resolved.downloadLocation;
-                pageDraw = resolved.pageDraw;
-                fromAlternativeProxy = resolved.fromAlternativeProxy === true;
-                servedBy = resolved.servedBy;
-            }
+        if (photo) {
+            imageUrl = photo.imageUrl;
+            imageSize = photo.imageSize;
+            attribution = photo.attribution;
+            downloadLocation = photo.downloadLocation;
+            pageDraw = photo.pageDraw;
+            fromAlternativeProxy = photo.fromAlternativeProxy === true;
+            servedBy = photo.servedBy;
         }
 
         if (imageUrl !== null) deps.prefetchPhoto(imageUrl);
