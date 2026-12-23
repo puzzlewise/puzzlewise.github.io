@@ -14,7 +14,6 @@ import {
     getActiveRotationTolerance,
     getSortedPresets,
     getReferencePieceWidth,
-    getStyleSnapMultiplier,
 } from './merge-tolerance.js';
 
 describe('merge-tolerance', () => {
@@ -58,18 +57,6 @@ describe('merge-tolerance', () => {
     describe('getReferencePieceWidth', () => {
         it('computes imageWidth / cols', () => {
             expect(getReferencePieceWidth(1080, 8)).toBe(135);
-        });
-    });
-
-    describe('getStyleSnapMultiplier', () => {
-        it('returns 1.0 for all known styles', () => {
-            expect(getStyleSnapMultiplier('classic')).toBe(1.0);
-            expect(getStyleSnapMultiplier('fractal')).toBe(1.0);
-            expect(getStyleSnapMultiplier('composable')).toBe(1.0);
-        });
-
-        it('returns 1.0 for unknown styles', () => {
-            expect(getStyleSnapMultiplier('unknown')).toBe(1.0);
         });
     });
 

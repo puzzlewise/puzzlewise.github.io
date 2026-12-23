@@ -1,9 +1,4 @@
-import type { CutStyle } from '../game/cut-styles.js';
-
-
 import { createIdPreferenceStore } from './preference-store.js';
-
-export type CutStyleOrOther = CutStyle | (string & {});
 
 export interface MergeTolerancePreset {
     id: string;
@@ -66,12 +61,6 @@ export const saveTolerancePreference = store.save;
 
 export const loadTolerancePreference = store.load;
 
-const STYLE_SNAP_MULTIPLIERS: Record<string, number> = {};
-
-export function getStyleSnapMultiplier(style: CutStyleOrOther): number {
-    return STYLE_SNAP_MULTIPLIERS[style] ?? 1.0;
-}
-
 export function getReferencePieceWidth(
     imageWidth: number,
     cols: number,
@@ -82,12 +71,10 @@ export function getReferencePieceWidth(
 export function getActiveTolerance(
     imageWidth: number,
     cols: number,
-    cutStyle: CutStyleOrOther = 'classic',
 ): number {
     const preset = getTolerancePreset(loadTolerancePreference());
     const pieceWidth = getReferencePieceWidth(imageWidth, cols);
-    const styleMultiplier = getStyleSnapMultiplier(cutStyle);
-    return preset.fraction * pieceWidth * styleMultiplier;
+    return preset.fraction * pieceWidth;
 }
 
 export function getActiveRotationTolerance(): number {
