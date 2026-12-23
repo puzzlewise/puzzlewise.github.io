@@ -126,7 +126,7 @@ export function generateTopologyPuzzle(
         );
     }
 
-    const composed = composePuzzle(pieceDefs, null, random, { disableTabs: true });
+    const composed = composePuzzle(pieceDefs);
 
     const { pieces, autoGroups: finalAutoGroups } = applyBorderless
         ? stripBorderRing(composed, autoGroups)

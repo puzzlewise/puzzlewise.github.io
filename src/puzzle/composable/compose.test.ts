@@ -1,8 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { composePuzzle } from './compose.js';
 import type { PieceDefinition } from './types.js';
-import { classicTabTemplate } from './tab-shapes.js';
-import { createSeededRandom } from '../seeded-random.js';
 import { buildShape } from '../../test-helpers/build-shape.js';
 
 function make2x2PieceDefs(): PieceDefinition[] {
@@ -59,28 +57,27 @@ function make2x2PieceDefs(): PieceDefinition[] {
 }
 
 describe('composePuzzle', () => {
-    const template = classicTabTemplate;
     const pieceDefs = make2x2PieceDefs();
 
     it('produces the correct number of pieces', () => {
-        const pieces = composePuzzle(pieceDefs, template, createSeededRandom(42));
+        const pieces = composePuzzle(pieceDefs);
         expect(pieces).toHaveLength(4);
     });
 
     it('each piece has 4 edges', () => {
-        const pieces = composePuzzle(pieceDefs, template, createSeededRandom(42));
+        const pieces = composePuzzle(pieceDefs);
         for (const piece of pieces) {
             expect(piece.edges).toHaveLength(4);
         }
     });
 
     it('preserves piece IDs', () => {
-        const pieces = composePuzzle(pieceDefs, template, createSeededRandom(42));
+        const pieces = composePuzzle(pieceDefs);
         expect(pieces.map(p => p.id).sort((a, b) => a - b)).toEqual([0, 1, 2, 3]);
     });
 
     it('preserves imageOffset', () => {
-        const pieces = composePuzzle(pieceDefs, template, createSeededRandom(42));
+        const pieces = composePuzzle(pieceDefs);
         const p0 = pieces.find(p => p.id === 0)!;
         expect(p0.imageOffset).toEqual({ x: 0, y: 0 });
         const p3 = pieces.find(p => p.id === 3)!;
@@ -88,23 +85,15 @@ describe('composePuzzle', () => {
     });
 
     it('border edges are straight lines', () => {
-        const pieces = composePuzzle(pieceDefs, template, createSeededRandom(42));
+        const pieces = composePuzzle(pieceDefs);
         const p0 = pieces.find(p => p.id === 0)!;
         const topEdge = p0.edges[0];
         expect(topEdge.mateEdgeId).toBe(-1);
         expect(topEdge.path).toMatch(/^L /);
     });
 
-    it('shared edges have Bézier curves (C commands)', () => {
-        const pieces = composePuzzle(pieceDefs, template, createSeededRandom(42));
-        const p0 = pieces.find(p => p.id === 0)!;
-        const rightEdge = p0.edges[1];
-        expect(rightEdge.mateEdgeId).not.toBe(-1);
-        expect(rightEdge.path).toContain('C ');
-    });
-
     it('mate relationships are bidirectional', () => {
-        const pieces = composePuzzle(pieceDefs, template, createSeededRandom(42));
+        const pieces = composePuzzle(pieceDefs);
         const edgeMap = new Map<number, { pieceId: number; edge: typeof pieces[0]['edges'][0] }>();
         for (const piece of pieces) {
             for (const edge of piece.edges) {
@@ -124,45 +113,39 @@ describe('composePuzzle', () => {
         }
     });
 
-    it('is reproducible with the same seed', () => {
-        const pieces1 = composePuzzle(pieceDefs, template, createSeededRandom(99));
-        const pieces2 = composePuzzle(pieceDefs, template, createSeededRandom(99));
-        for (let i = 0; i < pieces1.length; i++) {
-            expect(buildShape(pieces1[i].edges)).toBe(buildShape(pieces2[i].edges));
+    it('draws every edge as a straight line when no edge carries curve points', () => {
+        for (const piece of composePuzzle(pieceDefs)) {
+            for (const edge of piece.edges) {
+                expect(edge.path).toMatch(/^L \S+ \S+$/);
+            }
         }
     });
 
-    it('produces different results with different seeds', () => {
-        const pieces1 = composePuzzle(pieceDefs, template, createSeededRandom(1));
-        const pieces2 = composePuzzle(pieceDefs, template, createSeededRandom(2));
-        const differ = pieces1.some((p, i) => buildShape(p.edges) !== buildShape(pieces2[i].edges));
-        expect(differ).toBe(true);
+    it('draws an edge with curve points as a polyline through them and carries them over', () => {
+        const curvePoints = [{ x: 0, y: 0 }, { x: 50, y: 8 }, { x: 100, y: 0 }];
+        const [piece] = composePuzzle([{
+            id: 0,
+            edges: [{ id: 0, start: { x: 0, y: 0 }, end: { x: 100, y: 0 }, mateEdgeId: -1, matePieceId: -1, curvePoints }],
+            imageOffset: { x: 0, y: 0 },
+        }]);
+        expect(piece.edges[0].path).toBe('L 50 8 L 100 0');
+        expect(piece.edges[0].curvePoints).toEqual(curvePoints);
     });
 
-    describe('with disableTabs', () => {
-        it('all edges are straight lines when tabs disabled', () => {
-            const pieces = composePuzzle(pieceDefs, template, createSeededRandom(42), { disableTabs: true });
-            for (const piece of pieces) {
-                for (const edge of piece.edges) {
-                    expect(edge.path).toMatch(/^L /);
-                    expect(edge.path).not.toContain('C ');
-                }
-            }
-        });
+    it('keeps the mate of an edge with a shared key', () => {
+        const p0 = composePuzzle(pieceDefs).find(p => p.id === 0)!;
+        const rightEdge = p0.edges[1];
+        expect(rightEdge.mateEdgeId).toBe(pieceDefs[0].edges[1].mateEdgeId);
+        expect(rightEdge.matePieceId).toBe(1);
+    });
 
-        it('draws no random numbers when tabs are disabled so stripping the border ring afterwards cannot perturb the seeded stream', () => {
-            let draws = 0;
-            composePuzzle(pieceDefs, null, () => { draws++; return 0.5; }, { disableTabs: true });
-            expect(draws).toBe(0);
-        });
-
-        it('mate relationships are preserved when tabs disabled', () => {
-            const pieces = composePuzzle(pieceDefs, template, createSeededRandom(42), { disableTabs: true });
-            const p0 = pieces.find(p => p.id === 0)!;
-            const rightEdge = p0.edges[1];
-            expect(rightEdge.mateEdgeId).not.toBe(-1);
-            expect(rightEdge.matePieceId).toBe(1);
-        });
+    it('gives an edge without a shared key no mate', () => {
+        const [piece] = composePuzzle([{
+            id: 0,
+            edges: [{ id: 0, start: { x: 0, y: 0 }, end: { x: 100, y: 0 }, mateEdgeId: 7, matePieceId: 3 }],
+            imageOffset: { x: 0, y: 0 },
+        }]);
+        expect(piece.edges[0]).toMatchObject({ mateEdgeId: -1, matePieceId: -1 });
     });
 
     describe('multi-loop pieces', () => {
@@ -181,7 +164,7 @@ describe('composePuzzle', () => {
                 imageOffset: { x: 0, y: 0 },
             }];
 
-            const pieces = composePuzzle(twoLoopPieceDefs, template, createSeededRandom(1), { disableTabs: true });
+            const pieces = composePuzzle(twoLoopPieceDefs);
             expect(pieces).toHaveLength(1);
             expect(buildShape(pieces[0].edges)).toMatch(/M.*Z.*M.*Z/);
         });
