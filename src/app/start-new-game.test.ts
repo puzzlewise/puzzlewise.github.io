@@ -341,21 +341,6 @@ describe('startNewGame', () => {
         expect(JSON.stringify(umamiTrack.mock.calls)).not.toContain('alt.example');
     });
 
-    it('reports no download for a picked alternative-proxy photo even after the field was cleared', async () => {
-        useRegularProxy();
-
-        await startNewGame(
-            { cols: 2, rows: 2 },
-            noTracedTabsOptions({
-                imageSource: undefined,
-                pickedImage: { ...makeCandidateImage(), fromAlternativeProxy: true },
-            }),
-            deps,
-        );
-
-        expect(triggerPhotoDownload).not.toHaveBeenCalled();
-    });
-
     it('reports an untagged fallback photo to the regular proxy while an alternative is set', async () => {
         useRegularProxy();
         const picked = makeCandidateImage();
@@ -412,6 +397,39 @@ describe('startNewGame', () => {
             imagePage: 3,
             imagePagesKnown: 0,
         }));
+    });
+
+    describe.each(['picked', 'resolved'] as const)('with a %s photo', (origin) => {
+        function startWith(photo: ReturnType<typeof makeCandidateImage> & { fromAlternativeProxy?: true }): Promise<void> {
+            useRegularProxy();
+            if (origin === 'resolved') vi.mocked(resolveUnsplashImage).mockResolvedValue(photo);
+            return startNewGame(
+                { cols: 2, rows: 2 },
+                noTracedTabsOptions({
+                    imageSource: undefined,
+                    pickedImage: origin === 'picked' ? photo : undefined,
+                }),
+                deps,
+            );
+        }
+
+        it('installs the photo with its size and credit', async () => {
+            const photo = makeCandidateImage();
+
+            await startWith(photo);
+
+            expect(install.mock.calls[0][0]).toMatchObject({
+                imageUrl: photo.imageUrl,
+                imageSize: photo.imageSize,
+                attribution: photo.attribution,
+            });
+        });
+
+        it('reports no download when an alternative-proxy photo does not name its proxy', async () => {
+            await startWith({ ...makeCandidateImage(), fromAlternativeProxy: true });
+
+            expect(triggerPhotoDownload).not.toHaveBeenCalled();
+        });
     });
 
     it('prefetches the photo before generation starts', async () => {
