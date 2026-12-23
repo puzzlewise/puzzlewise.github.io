@@ -2,7 +2,7 @@
  * @vitest-environment jsdom
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
     OFFLINE_STASH_COUNT,
     OFFLINE_STASH_KEY,
@@ -112,6 +112,10 @@ function makeDownloadFetch(photos: unknown[], failUrls: string[] = []) {
 
 beforeEach(() => {
     localStorage.clear();
+});
+
+afterEach(() => {
+    vi.restoreAllMocks();
 });
 
 describe('downloadOfflineImages', () => {
@@ -357,7 +361,7 @@ describe('downloadOfflineImages', () => {
     });
 
     it('reports a write failure after photos were fetched', async () => {
-        const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+        vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
             throw new Error('quota');
         });
         vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -366,9 +370,6 @@ describe('downloadOfflineImages', () => {
             proxyBaseUrl: PROXY, context: CTX, query: undefined, orientation: 'landscape',
             fetchFn: makeDownloadFetch([makePhoto(1)]), cacheStorage: makeFakeCaches().caches,
         })).resolves.toEqual({ saved: 0, reason: 'write-failed' });
-
-        setItem.mockRestore();
-        vi.restoreAllMocks();
     });
 
     it('drops the orphaned blobs but keeps the previous generation on a write failure', async () => {
@@ -377,7 +378,7 @@ describe('downloadOfflineImages', () => {
         const { caches, entries } = makeFakeCaches();
         entries.set(prev.imageUrl, 'blob-prev');
         entries.set(prev.thumbUrl, 'thumb-prev');
-        const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation((key: string) => {
+        vi.spyOn(Storage.prototype, 'setItem').mockImplementation((key: string) => {
             if (key === OFFLINE_STASH_KEY) throw new Error('quota');
         });
         vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -392,9 +393,6 @@ describe('downloadOfflineImages', () => {
         expect(entries.has(makeStashedImage(1).thumbUrl)).toBe(false);
         expect(entries.has(prev.imageUrl)).toBe(true);
         expect(entries.has(prev.thumbUrl)).toBe(true);
-
-        setItem.mockRestore();
-        vi.restoreAllMocks();
     });
 
     it('still reports a successful save when pruning the cache throws', async () => {
@@ -413,8 +411,6 @@ describe('downloadOfflineImages', () => {
             fetchFn: makeDownloadFetch([makePhoto(1)]), cacheStorage: caches,
         })).resolves.toEqual({ saved: 1, reason: 'saved' });
         expect(loadStash()).toHaveLength(1);
-
-        vi.restoreAllMocks();
     });
 
     it('collapses duplicate photos from the batch into one stash entry', async () => {
