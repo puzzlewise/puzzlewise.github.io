@@ -15,6 +15,8 @@ export const DEFAULT_BASE_CUT: ComposableBaseCut = 'sine';
 
 export const DEFAULT_JITTER = 0.15;
 export const JITTER_MAX = 0.5;
+export const SINE_AMPLITUDE_MAX = 0.5;
+export const SINE_FREQUENCY_MAX = 10;
 
 export function legacyDisableTabsToTabGenerator(
     rawDisableTabs: unknown,
