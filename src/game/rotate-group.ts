@@ -7,7 +7,7 @@ export function rotateGroup(
     piecesById: ReadonlyMap<number, Readonly<Piece>>,
     deltaDegrees: number,
     pivotLocal?: Point,
-): PieceGroup {
+): void {
     const oldRotation = group.rotation;
     const newRotation = normalizeDegrees(oldRotation + deltaDegrees);
 
@@ -27,6 +27,4 @@ export function rotateGroup(
         y: group.position.y + rotatedOld.y - rotatedNew.y,
     };
     group.rotation = newRotation;
-
-    return group;
 }
