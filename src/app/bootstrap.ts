@@ -199,7 +199,7 @@ export function bootstrap(
     let savedNewPuzzle: GameState | null = null;
 
     function replacedGameAnalytics(savedState?: GameState): ReplacedGameData | undefined {
-        const installed = session.hasGame() ? session.current() : undefined;
+        const installed = session.hasPlayableGame() ? session.current() : undefined;
         if (installed) {
             return buildReplacedGameData(installed, elapsedMsSince(currentGameStartedAt, Date.now()));
         }
@@ -238,7 +238,7 @@ export function bootstrap(
             if (state === savedNewPuzzle) saveGameContext(state.seed, data, currentGameStartedAt);
         },
         replacedGameAnalytics,
-        hasCurrentGame: () => session.hasGame(),
+        hasCurrentGame: () => session.hasPlayableGame(),
         prefetchPhoto: (url) => renderer.prefetchPhoto(url),
     };
 

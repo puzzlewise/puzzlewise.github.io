@@ -11,7 +11,7 @@ import { activeSnapTolerances } from './snap-tolerances.js';
 
 export interface GameSession {
     current(): GameState | undefined;
-    hasGame(): boolean;
+    hasPlayableGame(): boolean;
     install(state: GameState): void;
     uninstall(): void;
     restoreSelection(saved: readonly number[]): void;
@@ -56,7 +56,7 @@ export function createGameSession(deps: {
             return installed;
         },
 
-        hasGame(): boolean {
+        hasPlayableGame(): boolean {
             return teardown !== null;
         },
 

@@ -36,7 +36,7 @@ describe('startWithBootFallback', () => {
             cutStyle: 'wavy',
             start: async () => {},
             startFallback,
-            hasGame: () => true,
+            hasPlayableGame: () => true,
         });
 
         expect(startFallback).not.toHaveBeenCalled();
@@ -55,7 +55,7 @@ describe('startWithBootFallback', () => {
                 throw error;
             },
             startFallback,
-            hasGame: () => false,
+            hasPlayableGame: () => false,
         });
 
         expect(startFallback).toHaveBeenCalledTimes(1);
@@ -80,7 +80,7 @@ describe('startWithBootFallback', () => {
                 throw new Error('late boom');
             },
             startFallback,
-            hasGame: () => true,
+            hasPlayableGame: () => true,
         });
 
         expect(startFallback).not.toHaveBeenCalled();
@@ -104,7 +104,7 @@ describe('startWithBootFallback', () => {
             startFallback: async () => {
                 throw second;
             },
-            hasGame: () => false,
+            hasPlayableGame: () => false,
         });
 
         expect(umamiTrack).toHaveBeenCalledTimes(2);
@@ -136,7 +136,7 @@ describe('startWithBootFallback', () => {
                 onScreen = true;
                 throw new Error('late');
             },
-            hasGame: () => onScreen,
+            hasPlayableGame: () => onScreen,
         });
 
         expect(umamiTrack).toHaveBeenCalledTimes(2);

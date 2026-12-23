@@ -102,7 +102,7 @@ describe('createGameSession', () => {
     it('reports no game before anything is installed', () => {
         const session = make();
         expect(session.current()).toBeUndefined();
-        expect(session.hasGame()).toBe(false);
+        expect(session.hasPlayableGame()).toBe(false);
     });
 
     it('exposes the installed state', () => {
@@ -110,26 +110,26 @@ describe('createGameSession', () => {
         const state = makeState();
         session.install(state);
         expect(session.current()).toBe(state);
-        expect(session.hasGame()).toBe(true);
+        expect(session.hasPlayableGame()).toBe(true);
     });
 
-    it('keeps hasGame false until interaction is wired', () => {
+    it('keeps hasPlayableGame false until interaction is wired', () => {
         const holder: { session?: GameSession } = {};
-        let hasGameDuringInstall: boolean | undefined;
+        let hasPlayableGameDuringInstall: boolean | undefined;
         let stateDuringInstall: GameState | undefined;
 
         holder.session = make({
             onInstalled: () => {
-                hasGameDuringInstall = holder.session?.hasGame();
+                hasPlayableGameDuringInstall = holder.session?.hasPlayableGame();
                 stateDuringInstall = holder.session?.current();
             },
         });
         const state = makeState();
         holder.session.install(state);
 
-        expect(hasGameDuringInstall).toBe(false);
+        expect(hasPlayableGameDuringInstall).toBe(false);
         expect(stateDuringInstall).toBe(state);
-        expect(holder.session.hasGame()).toBe(true);
+        expect(holder.session.hasPlayableGame()).toBe(true);
     });
 
     it('still reports no game when rendering throws mid-install', () => {
@@ -139,7 +139,7 @@ describe('createGameSession', () => {
         });
 
         expect(() => session.install(makeState())).toThrow('render boom');
-        expect(session.hasGame()).toBe(false);
+        expect(session.hasPlayableGame()).toBe(false);
     });
 
     it('still reports no game when onInstalled throws mid-install', () => {
@@ -150,13 +150,13 @@ describe('createGameSession', () => {
         });
 
         expect(() => session.install(makeState())).toThrow('presenter boom');
-        expect(session.hasGame()).toBe(false);
+        expect(session.hasPlayableGame()).toBe(false);
     });
 
     it('wires interaction for an already-completed state too', () => {
         const session = make();
         session.install(makeGameState({ ...makeState(), completed: true }));
-        expect(session.hasGame()).toBe(true);
+        expect(session.hasPlayableGame()).toBe(true);
     });
 
     it('renders the state and runs onInstalled', () => {
@@ -224,7 +224,7 @@ describe('createGameSession', () => {
         session.uninstall();
 
         expect(session.current()).toBeUndefined();
-        expect(session.hasGame()).toBe(false);
+        expect(session.hasPlayableGame()).toBe(false);
         expect(remove.mock.calls.map(([type, listener]) => [type, listener])).toEqual(wired);
     });
 
@@ -232,7 +232,7 @@ describe('createGameSession', () => {
         const session = make();
         expect(() => session.uninstall()).not.toThrow();
         expect(session.current()).toBeUndefined();
-        expect(session.hasGame()).toBe(false);
+        expect(session.hasPlayableGame()).toBe(false);
     });
 
     it('pans via applyTransform, which must not persist anything', () => {

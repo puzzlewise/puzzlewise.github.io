@@ -409,14 +409,14 @@ describe('bootstrap', () => {
 
         expect(sharedDeps.hasCurrentGame).toBe(startNewGameDeps.hasCurrentGame);
 
-        const hasGameSpy = vi.spyOn(session, 'hasGame');
+        const hasPlayableGameSpy = vi.spyOn(session, 'hasPlayableGame');
         const currentSpy = vi.spyOn(session, 'current');
         try {
             startNewGameDeps.hasCurrentGame();
-            expect(hasGameSpy).toHaveBeenCalled();
+            expect(hasPlayableGameSpy).toHaveBeenCalled();
             expect(currentSpy).not.toHaveBeenCalled();
         } finally {
-            hasGameSpy.mockRestore();
+            hasPlayableGameSpy.mockRestore();
             currentSpy.mockRestore();
         }
     });
@@ -1136,7 +1136,7 @@ describe('bootstrap', () => {
             bootstrap(root);
             const session = createdSession();
             session.install(makeUnfinishedState());
-            vi.spyOn(session, 'hasGame').mockReturnValue(false);
+            vi.spyOn(session, 'hasPlayableGame').mockReturnValue(false);
 
             expect(startDeps().replacedGameAnalytics()).toBeUndefined();
         });

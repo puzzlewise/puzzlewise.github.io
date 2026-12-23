@@ -31,7 +31,7 @@ import { track } from '../analytics/index.js';
 
 export interface BootSequenceDeps {
     container: HTMLElement;
-    session: Pick<GameSession, 'install' | 'restoreSelection' | 'hasGame'>;
+    session: Pick<GameSession, 'install' | 'restoreSelection' | 'hasPlayableGame'>;
     viewportTransform: ViewportTransform;
     applyTransform: () => void;
     tryLoadShared: () => Promise<boolean>;
@@ -107,7 +107,7 @@ export async function runBootSequence(deps: BootSequenceDeps): Promise<void> {
                 vibrant,
                 rotationEnabled: preferredRotationEnabled,
             }),
-            hasGame: () => deps.session.hasGame(),
+            hasPlayableGame: () => deps.session.hasPlayableGame(),
         });
     } finally {
         if (!deps.isRescueReloadPending()) hideLoadingOverlay();
