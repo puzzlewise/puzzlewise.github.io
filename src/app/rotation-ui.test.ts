@@ -5,7 +5,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi, type Mock, type MockInstance } from 'vitest';
 import type { GameState, Piece, PieceGroup } from '../model/types.js';
 import type { MergeResult } from '../game/group-merging.js';
-import { SelectionManager } from '../interaction/selection-manager.js';
 import { RotationFocus, ViewportTransform } from '../interaction/index.js';
 import { SnapProximityPositionController } from '../interaction/snap-proximity-position-controller.js';
 import { createFakeRenderer, type FakeRenderer } from '../test-helpers/fake-renderer.js';
@@ -95,7 +94,6 @@ describe('createRotationUi', () => {
     let container: HTMLElement;
     let renderer: FakeRenderer;
     let viewportTransform: ViewportTransform;
-    let selectionManager: SelectionManager;
     let rotationFocus: RotationFocus;
     let state: GameState | undefined;
     let save: Mock<(state: GameState) => void>;
@@ -114,7 +112,6 @@ describe('createRotationUi', () => {
         document.body.appendChild(container);
         renderer = createFakeRenderer();
         viewportTransform = new ViewportTransform();
-        selectionManager = new SelectionManager();
         rotationFocus = new RotationFocus();
         state = makeStateWithGroup();
         save = vi.fn();
@@ -133,7 +130,6 @@ describe('createRotationUi', () => {
             container,
             renderer,
             viewportTransform,
-            selectionManager,
             rotationFocus,
             getState: () => state,
             save,
@@ -223,14 +219,11 @@ describe('createRotationUi', () => {
     describe('quarter-turn rotation', () => {
         it('rotates the group, re-renders and saves', () => {
             make();
-            selectionManager.select(9);
-            renderer.setGroupSelected.mockClear();
 
             buttonsOptions().onRotate(9, 'cw');
 
             expect(state!.groupsById.get(9)!.rotation).toBe(90);
             expect(renderer.renderState).toHaveBeenCalledWith(state);
-            expect(renderer.setGroupSelected).toHaveBeenCalledWith(9, true);
             expect(save).toHaveBeenCalledWith(state);
         });
 
@@ -262,15 +255,12 @@ describe('createRotationUi', () => {
     describe('free rotation', () => {
         it('rotates by the drag delta and re-renders without saving', () => {
             make();
-            selectionManager.select(9);
-            renderer.setGroupSelected.mockClear();
 
             handleOptions().onRotate(9, 12);
             vi.advanceTimersToNextFrame();
 
             expect(state!.groupsById.get(9)!.rotation).toBe(12);
             expect(renderer.renderState).toHaveBeenCalledWith(state);
-            expect(renderer.setGroupSelected).toHaveBeenCalledWith(9, true);
             expect(save).not.toHaveBeenCalled();
         });
 
@@ -292,6 +282,7 @@ describe('createRotationUi', () => {
             ['is canceled', () => handleOptions().onRotateEnd(9)],
         ])('renders a pending move at once when the drag %s, and not again on the next frame', (_, end) => {
             make();
+
             handleOptions().onRotate(9, 12);
 
             end();

@@ -127,7 +127,6 @@ export function bootstrap(
         container: root,
         renderer,
         viewportTransform,
-        selectionManager,
         rotationFocus,
         getState: () => session.current(),
         save: (state) => saveCoordinator.autoSave(state),

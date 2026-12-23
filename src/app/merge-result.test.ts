@@ -117,6 +117,17 @@ describe('applyMergeResult', () => {
         expect(selectionManager.isSelected(survivor.id)).toBe(true);
     });
 
+    it('keeps the surviving group selected when an unselected group was absorbed', () => {
+        const state = makeTwoGroupState();
+        const survivor = state.groups[0];
+        selectionManager.toolActive = true;
+        selectionManager.select(survivor.id);
+
+        applyMergeResult(state, { group: survivor, mergeCount: 1 }, [999], deps());
+
+        expect([...selectionManager.selectedGroupIds]).toEqual([survivor.id]);
+    });
+
     it('leaves the selection alone when nothing selected was absorbed', () => {
         const state = makeTwoGroupState();
         const survivor = state.groups[0];
@@ -154,24 +165,6 @@ describe('applyMergeResult', () => {
         applyMergeResult(state, { group: survivor, mergeCount: 1 }, [survivor.id], deps());
 
         expect(renderer.renderState).toHaveBeenCalledWith(state);
-    });
-
-    it('re-applies the selection highlight for every surviving selected group after the re-render', () => {
-        const state = makeTwoGroupState();
-        const survivor = state.groups[0];
-        const other = state.groups[1];
-        selectionManager.toolActive = true;
-        selectionManager.selectMany([survivor.id, other.id]);
-
-        applyMergeResult(state, { group: survivor, mergeCount: 1 }, [survivor.id], deps());
-
-        expect(renderer.setGroupSelected).toHaveBeenCalledWith(survivor.id, true);
-        expect(renderer.setGroupSelected).toHaveBeenCalledWith(other.id, true);
-
-        const renderOrder = renderer.renderState.mock.invocationCallOrder[0];
-        for (const order of renderer.setGroupSelected.mock.invocationCallOrder) {
-            expect(order).toBeGreaterThan(renderOrder);
-        }
     });
 
     it('remaps absorbed ids to the survivor before reordering z-order', () => {

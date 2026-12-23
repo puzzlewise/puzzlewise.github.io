@@ -46,9 +46,6 @@ export function applyMergeResult(
     playSnapHaptic();
 
     renderer.renderState(state);
-    for (const selectedId of selectionManager.selectedGroupIds) {
-        renderer.setGroupSelected(selectedId, true);
-    }
 
     const remapped = droppedGroupIds.map(id =>
         state.groups.some(g => g.id === id) ? id : result.group.id,

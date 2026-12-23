@@ -92,11 +92,6 @@ export function createGameSession(deps: {
                 onStateChanged: () => {
                     const current = liveState();
                     renderer.renderState(current);
-                    if (selectionManager.hasSelection) {
-                        for (const selectedId of selectionManager.selectedGroupIds) {
-                            renderer.setGroupSelected(selectedId, true);
-                        }
-                    }
                     save(current);
                 },
                 onDrop: (groupId: number) => {
