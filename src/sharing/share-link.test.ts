@@ -16,10 +16,7 @@ import type { GameState } from '../model/types.js';
 import type { CutStyle } from '../game/cut-styles.js';
 import { makeGameState } from '../test-helpers/fixtures.js';
 import { CURRENT_TRACE_SET_VERSION } from '../puzzle/composable/traces/trace-set-version.js';
-import { composePuzzle } from '../puzzle/composable/compose.js';
 import { generateTopologyPuzzle } from '../puzzle/topology/generator.js';
-import { classicTabTemplate } from '../puzzle/composable/tab-shapes.js';
-import type { PieceDefinition } from '../puzzle/composable/types.js';
 import { generateComposablePuzzle, type ComposableConfig } from '../puzzle/composable-generator.js';
 import { CASES } from '../test-helpers/generated-fill-cases.js';
 import { SINE_AMPLITUDE_MAX, SINE_FREQUENCY_MAX } from '../game/composable-config.js';
@@ -1213,7 +1210,7 @@ describe('hasShareableProgress', () => {
     });
 });
 
-describe('disableTabs default agreement (#285)', () => {
+describe('tabGenerator default agreement (#285)', () => {
     function seededRandom(seed: number): () => number {
         let s = seed;
         return () => {
@@ -1253,48 +1250,6 @@ describe('disableTabs default agreement (#285)', () => {
         );
         expect(fromUndefined.pieces.map((p) => buildShape(p.edges)))
             .toEqual(fromExplicit.pieces.map((p) => buildShape(p.edges)));
-    });
-
-    it('compose treats undefined disableTabs identically to the canonical default', () => {
-        const pieceDefs: PieceDefinition[] = [
-            {
-                id: 0,
-                imageOffset: { x: 0, y: 0 },
-                edges: [
-                    { id: 0, start: { x: 0, y: 0 }, end: { x: 10, y: 0 },
-                      mateEdgeId: -1, matePieceId: -1 },
-                    { id: 1, start: { x: 10, y: 0 }, end: { x: 10, y: 10 },
-                      mateEdgeId: 4, matePieceId: 1, sharedEdgeKey: 'a', isFirstSide: true },
-                    { id: 2, start: { x: 10, y: 10 }, end: { x: 0, y: 10 },
-                      mateEdgeId: -1, matePieceId: -1 },
-                    { id: 3, start: { x: 0, y: 10 }, end: { x: 0, y: 0 },
-                      mateEdgeId: -1, matePieceId: -1 },
-                ],
-            },
-            {
-                id: 1,
-                imageOffset: { x: 10, y: 0 },
-                edges: [
-                    { id: 4, start: { x: 0, y: 0 }, end: { x: 0, y: 10 },
-                      mateEdgeId: 1, matePieceId: 0, sharedEdgeKey: 'a', isFirstSide: false },
-                    { id: 5, start: { x: 0, y: 10 }, end: { x: 10, y: 10 },
-                      mateEdgeId: -1, matePieceId: -1 },
-                    { id: 6, start: { x: 10, y: 10 }, end: { x: 10, y: 0 },
-                      mateEdgeId: -1, matePieceId: -1 },
-                    { id: 7, start: { x: 10, y: 0 }, end: { x: 0, y: 0 },
-                      mateEdgeId: -1, matePieceId: -1 },
-                ],
-            },
-        ];
-        const fromUndefined = composePuzzle(
-            pieceDefs, classicTabTemplate, seededRandom(42),
-        );
-        const fromExplicit = composePuzzle(
-            pieceDefs, classicTabTemplate, seededRandom(42),
-            { disableTabs: false },
-        );
-        expect(fromUndefined.map((p) => buildShape(p.edges)))
-            .toEqual(fromExplicit.map((p) => buildShape(p.edges)));
     });
 });
 
