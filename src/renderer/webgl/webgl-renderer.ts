@@ -612,7 +612,12 @@ export class WebGlRenderer implements Renderer {
             this.dirty.frame = true;
         }
         const changed = atlas.slots.takeChangedSlots();
-        if (changed.length === 0) return;
+        if (changed.length > 0) this.copyChangedHaloQuads(gl, res, game, atlas, changed);
+    }
+
+    private copyChangedHaloQuads(
+        gl: WebGL2RenderingContext, res: GlResources, game: Game, atlas: HaloAtlas, changed: readonly number[],
+    ): void {
         const { store } = game;
         const quads = changed.map((index) => {
             store.writeHalo(index, atlas.slots.quad(index));
