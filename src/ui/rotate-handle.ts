@@ -37,7 +37,6 @@ interface ActiveHandle {
     transitionEndListener: ((e: Event) => void) | null;
     state: 'visible' | 'fade-out-quick' | 'fade-out-slow';
     cancelDrag: () => void;
-    isDragging: () => boolean;
 }
 
 let iconTemplate: SVGElement | null = null;
@@ -203,7 +202,6 @@ export function createRotateHandle(
             transitionEndListener: null,
             state: 'visible',
             cancelDrag,
-            isDragging: () => drag !== null,
         };
         startIdleTimer();
     }
@@ -238,7 +236,6 @@ export function createRotateHandle(
 
     function startSlowFadeOut(): void {
         if (!active) return;
-        if (active.isDragging()) return;
         clearIdleTimer();
         active.state = 'fade-out-slow';
         active.button.classList.remove('rotate-handle--fade-in');

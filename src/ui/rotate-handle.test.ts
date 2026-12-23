@@ -242,6 +242,28 @@ describe('rotate-handle gesture', () => {
         handle.destroy();
     });
 
+    it('keeps the handle visible while a drag outlasts the idle timeout, and fades it once idle after release', () => {
+        vi.useFakeTimers();
+        try {
+            const handle = makeHandle();
+            handle.show();
+            rotationFocus.setFocus(7);
+            const button = container.querySelector('.rotate-handle') as HTMLButtonElement;
+
+            dispatchPointerEvent(button, 'pointerdown', { clientX: 250, clientY: 150 });
+            vi.advanceTimersByTime(60_000);
+            expect(button.isConnected).toBe(true);
+            expect(button.classList.contains('rotate-handle--fade-out-slow')).toBe(false);
+
+            dispatchPointerEvent(button, 'pointerup', { clientX: 250, clientY: 150 });
+            vi.advanceTimersByTime(60_000);
+            expect(button.isConnected).toBe(false);
+            handle.destroy();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it('calls onRotateStart on pointerdown', () => {
         const handle = makeHandle();
         handle.show();
