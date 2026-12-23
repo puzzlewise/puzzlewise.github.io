@@ -52,7 +52,7 @@ describe('runBootSequence', () => {
     let restoreSelection: Mock<(saved: readonly number[]) => void>;
     let onResumed: Mock<(state: GameState) => void>;
     let start: Mock<(gridSize: GridSize, options: StartNewGameOptions) => Promise<void>>;
-    let hasGame: boolean;
+    let hasPlayableGame: boolean;
 
     beforeEach(() => {
         localStorage.clear();
@@ -62,8 +62,8 @@ describe('runBootSequence', () => {
         install = vi.fn();
         restoreSelection = vi.fn();
         onResumed = vi.fn();
-        start = vi.fn(async () => { hasGame = true; });
-        hasGame = false;
+        start = vi.fn(async () => { hasPlayableGame = true; });
+        hasPlayableGame = false;
         vi.spyOn(console, 'error').mockImplementation(() => {});
         vi.spyOn(console, 'warn').mockImplementation(() => {});
     });
@@ -77,7 +77,7 @@ describe('runBootSequence', () => {
     function deps(overrides: Partial<BootSequenceDeps> = {}): BootSequenceDeps {
         return {
             container: document.createElement('div'),
-            session: { install, restoreSelection, hasGame: () => hasGame },
+            session: { install, restoreSelection, hasPlayableGame: () => hasPlayableGame },
             viewportTransform: new ViewportTransform(),
             applyTransform: vi.fn(),
             tryLoadShared: vi.fn(async () => false),
@@ -143,7 +143,7 @@ describe('runBootSequence', () => {
     it('substitutes a Classic puzzle when the preferred start fails', async () => {
         const failing = vi.fn()
             .mockRejectedValueOnce(new Error('chunk boom'))
-            .mockImplementationOnce(async () => { hasGame = true; });
+            .mockImplementationOnce(async () => { hasPlayableGame = true; });
         await runBootSequence(deps({ start: failing }));
         expect(failing).toHaveBeenCalledTimes(2);
         expect(failing.mock.calls[1][1].bootFallback).toBe(true);
@@ -154,7 +154,7 @@ describe('runBootSequence', () => {
         const session = {
             install,
             restoreSelection,
-            hasGame: () => hasGame,
+            hasPlayableGame: () => hasPlayableGame,
             current: () => current,
         };
         const failing = vi.fn()
@@ -162,7 +162,7 @@ describe('runBootSequence', () => {
                 current = makeSavedGameState();
                 throw new Error('render boom');
             })
-            .mockImplementationOnce(async () => { hasGame = true; });
+            .mockImplementationOnce(async () => { hasPlayableGame = true; });
         await runBootSequence(deps({ session, start: failing }));
         expect(failing).toHaveBeenCalledTimes(2);
         expect(failing.mock.calls[1][1].bootFallback).toBe(true);
@@ -179,7 +179,7 @@ describe('runBootSequence', () => {
 
         const failing = vi.fn()
             .mockRejectedValueOnce(new Error('boom'))
-            .mockImplementationOnce(async () => { hasGame = true; });
+            .mockImplementationOnce(async () => { hasPlayableGame = true; });
         await runBootSequence(deps({ start: failing }));
 
         const preferredOptions = failing.mock.calls[0][1];
@@ -253,7 +253,7 @@ describe('runBootSequence', () => {
         saveSizePreference('96');
         const failing = vi.fn()
             .mockRejectedValueOnce(new Error('boom'))
-            .mockImplementationOnce(async () => { hasGame = true; });
+            .mockImplementationOnce(async () => { hasPlayableGame = true; });
         await runBootSequence(deps({ start: failing }));
         expect(failing.mock.calls[0][0]).toEqual({ cols: 12, rows: 8 });
         expect(failing.mock.calls[1][0]).toEqual({ cols: 12, rows: 8 });
@@ -305,7 +305,7 @@ describe('runBootSequence', () => {
         });
         const failing = vi.fn()
             .mockRejectedValueOnce(new Error('boom'))
-            .mockImplementationOnce(async () => { hasGame = true; });
+            .mockImplementationOnce(async () => { hasPlayableGame = true; });
         await runBootSequence(deps({ start: failing }));
         expect(failing.mock.calls[0][1].composableConfig).toBeDefined();
         expect(failing.mock.calls[1][1].composableConfig).toBeUndefined();
