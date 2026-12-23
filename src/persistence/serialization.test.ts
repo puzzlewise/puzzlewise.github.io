@@ -1121,6 +1121,22 @@ describe('v≤11 piece migration', () => {
         expect('shape' in state.pieces[0]).toBe(false);
     });
 
+    it('rejects a v11 piece whose edges give it no usable bounds', () => {
+        const v11Blob: SerializedStaticState = {
+            version: 11,
+            imageUrl: 'img',
+            imageSize: { width: 100, height: 100 },
+            gridSize: { cols: 2, rows: 1 },
+            pieces: [{ id: 0, imageOffset: { x: 0, y: 0 }, edges: [] }],
+        };
+        const progress: SerializedProgress = {
+            version: 12,
+            groups: [{ id: 0, pieces: [[0, { x: 0, y: 0 }]], position: { x: 0, y: 0 } }],
+            completed: false,
+        };
+        expect(() => recombine(v11Blob, progress)).toThrow(/bounds/);
+    });
+
     it('computes bounds from stored curvePoints and drops them (deserializeState, legacy full blob)', () => {
         const legacyBlob: SerializedGameState = {
             version: 9,
