@@ -126,12 +126,14 @@ export function countPieces(rings: Rings, cuts: readonly RadialCut[]): number {
     const chainAt = (center: number, k: number, theta: number) => rings.arcs.find(arc =>
         arc.center === center && arc.k === k && (arc.interval === 'all' || angleInInterval(theta, arc.interval)))?.chain;
 
-    let pieces = 1 + new Set(rings.arcs.map(arc => arc.chain)).size;
+    const chainFaces = new Set(rings.arcs.map(arc => arc.chain)).size;
+    let pieces = 1 + chainFaces;
     for (const cut of cuts) {
         const inner = chainAt(cut.center, cut.k, cut.theta);
         const outer = cut.endsOnFrame ? FRAME_SET : chainAt(cut.center, cut.k + 1, cut.theta);
         if (inner === undefined || outer === undefined) continue;
-        if (find(inner) === find(outer)) pieces++;
+        const cutClosesFace = find(inner) === find(outer);
+        if (cutClosesFace) pieces++;
         else union(inner, outer);
     }
     return pieces;
