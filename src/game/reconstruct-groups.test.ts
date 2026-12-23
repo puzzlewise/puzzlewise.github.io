@@ -252,4 +252,16 @@ describe('applyProgress: starting auto-groups (Plan 3)', () => {
         expect(groupContaining0.pieces.size).toBe(2);
         expect(groupContaining0.pieces.has(1)).toBe(true);
     });
+
+    it('refuses progress that covers only part of a starting auto-group, leaving the groups untouched', () => {
+        const state = fresh(123);
+        replaceWithAutoGroupPartition(state, [0, 1]);
+        const groupsBefore = [...state.groups];
+
+        const ok = applyProgress(state, { m: [[1, 2]] });
+
+        expect(ok).toBe(false);
+        expect(state.groups).toHaveLength(groupsBefore.length);
+        state.groups.forEach((g, i) => { expect(g).toBe(groupsBefore[i]); });
+    });
 });
