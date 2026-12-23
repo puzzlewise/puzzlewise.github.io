@@ -84,8 +84,8 @@ export function selectBestCandidate(candidates: MergeCandidate[]): MergeCandidat
 export function processDrop(
     movedGroupId: number,
     state: GameState,
-    tolerancePx?: number,
-    rotationToleranceDeg?: number,
+    tolerancePx: number,
+    rotationToleranceDeg: number,
 ): MergeResult | null {
     if (shouldSuppressMerge(movedGroupId, state)) {
         return null;

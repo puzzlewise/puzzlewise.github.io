@@ -4,10 +4,12 @@ import {
     checkEdgeAlignment,
     detectMerges,
     measureEdgeAlignment,
-    MERGE_TOLERANCE_PX,
-    MERGE_ROTATION_TOLERANCE_DEG,
 } from './merge-detection.js';
 import { makePiece, makeGameState, makeWideRowScenario } from '../test-helpers/fixtures.js';
+import {
+    TEST_MERGE_TOLERANCE_PX,
+    TEST_MERGE_ROTATION_TOLERANCE_DEG,
+} from '../test-helpers/merge-tolerances.js';
 
 function makeEdge(
     id: number,
@@ -64,6 +66,8 @@ describe('checkEdgeAlignment', () => {
         const result = checkEdgeAlignment(
             piece0, rightEdge, group0,
             piece1, leftEdge, group1,
+            TEST_MERGE_TOLERANCE_PX,
+            TEST_MERGE_ROTATION_TOLERANCE_DEG,
         );
 
         expect(result.aligned).toBe(true);
@@ -74,13 +78,15 @@ describe('checkEdgeAlignment', () => {
     it('detects alignment within tolerance', () => {
         const { piece0, piece1, rightEdge, leftEdge } = createAdjacentPiecePair();
 
-        const offset = MERGE_TOLERANCE_PX - 1;
+        const offset = TEST_MERGE_TOLERANCE_PX - 1;
         const group0 = makeGroup(0, 0, { x: 0, y: 0 });
         const group1 = makeGroup(1, 1, { x: 100 + offset, y: 0 });
 
         const result = checkEdgeAlignment(
             piece0, rightEdge, group0,
             piece1, leftEdge, group1,
+            TEST_MERGE_TOLERANCE_PX,
+            TEST_MERGE_ROTATION_TOLERANCE_DEG,
         );
 
         expect(result.aligned).toBe(true);
@@ -91,13 +97,15 @@ describe('checkEdgeAlignment', () => {
     it('rejects alignment beyond tolerance', () => {
         const { piece0, piece1, rightEdge, leftEdge } = createAdjacentPiecePair();
 
-        const offset = MERGE_TOLERANCE_PX + 5;
+        const offset = TEST_MERGE_TOLERANCE_PX + 5;
         const group0 = makeGroup(0, 0, { x: 0, y: 0 });
         const group1 = makeGroup(1, 1, { x: 100 + offset, y: 0 });
 
         const result = checkEdgeAlignment(
             piece0, rightEdge, group0,
             piece1, leftEdge, group1,
+            TEST_MERGE_TOLERANCE_PX,
+            TEST_MERGE_ROTATION_TOLERANCE_DEG,
         );
 
         expect(result.aligned).toBe(false);
@@ -112,6 +120,8 @@ describe('checkEdgeAlignment', () => {
         const result = checkEdgeAlignment(
             piece0, rightEdge, group0,
             piece1, leftEdge, group1,
+            TEST_MERGE_TOLERANCE_PX,
+            TEST_MERGE_ROTATION_TOLERANCE_DEG,
         );
 
         expect(result.aligned).toBe(true);
@@ -126,6 +136,8 @@ describe('checkEdgeAlignment', () => {
         const result = checkEdgeAlignment(
             piece0, rightEdge, group0,
             piece1, leftEdge, group1,
+            TEST_MERGE_TOLERANCE_PX,
+            TEST_MERGE_ROTATION_TOLERANCE_DEG,
         );
 
         expect(result.aligned).toBe(true);
@@ -147,6 +159,8 @@ describe('checkEdgeAlignment', () => {
         const result = checkEdgeAlignment(
             piece0, rightEdge, group0,
             piece1, leftEdge, group1,
+            TEST_MERGE_TOLERANCE_PX,
+            TEST_MERGE_ROTATION_TOLERANCE_DEG,
         );
 
         expect(result.aligned).toBe(false);
@@ -171,6 +185,8 @@ describe('checkEdgeAlignment', () => {
         const result = checkEdgeAlignment(
             piece0, rightEdge, group0,
             piece1, leftEdge, group1,
+            TEST_MERGE_TOLERANCE_PX,
+            TEST_MERGE_ROTATION_TOLERANCE_DEG,
         );
 
         expect(result.aligned).toBe(true);
@@ -188,6 +204,7 @@ describe('checkEdgeAlignment', () => {
             piece0, rightEdge, group0,
             piece1, leftEdge, group1,
             10,
+            TEST_MERGE_ROTATION_TOLERANCE_DEG,
         );
         expect(strictResult.aligned).toBe(false);
 
@@ -195,16 +212,13 @@ describe('checkEdgeAlignment', () => {
             piece0, rightEdge, group0,
             piece1, leftEdge, group1,
             20,
+            TEST_MERGE_ROTATION_TOLERANCE_DEG,
         );
         expect(lenientResult.aligned).toBe(true);
     });
 });
 
 describe('checkEdgeAlignment with angular tolerance', () => {
-    it('exposes MERGE_ROTATION_TOLERANCE_DEG = 10', () => {
-        expect(MERGE_ROTATION_TOLERANCE_DEG).toBe(10);
-    });
-
     it('rejects pairs whose rotations differ by more than the tolerance', () => {
         const { piece0, piece1, rightEdge, leftEdge } = createAdjacentPiecePair();
 
@@ -224,6 +238,8 @@ describe('checkEdgeAlignment with angular tolerance', () => {
         const result = checkEdgeAlignment(
             piece0, rightEdge, group0,
             piece1, leftEdge, group1,
+            TEST_MERGE_TOLERANCE_PX,
+            TEST_MERGE_ROTATION_TOLERANCE_DEG,
         );
 
         expect(result.aligned).toBe(false);
@@ -249,6 +265,8 @@ describe('checkEdgeAlignment with angular tolerance', () => {
         const result = checkEdgeAlignment(
             piece0, rightEdge, group0,
             piece1, leftEdge, group1,
+            TEST_MERGE_TOLERANCE_PX,
+            TEST_MERGE_ROTATION_TOLERANCE_DEG,
         );
 
         expect(result.aligned).toBe(true);
@@ -256,7 +274,7 @@ describe('checkEdgeAlignment with angular tolerance', () => {
         expect(result.snapDelta.y).toBeCloseTo(0, 1);
     });
 
-    it('rejects a 15° delta with default tolerance but accepts with rotationTolerance=20', () => {
+    it('rejects a 15° delta with a 10° tolerance but accepts with rotationTolerance=20', () => {
         const { piece0, piece1, rightEdge, leftEdge } = createAdjacentPiecePair();
 
         const group0: PieceGroup = {
@@ -275,13 +293,15 @@ describe('checkEdgeAlignment with angular tolerance', () => {
         const rejectedResult = checkEdgeAlignment(
             piece0, rightEdge, group0,
             piece1, leftEdge, group1,
+            TEST_MERGE_TOLERANCE_PX,
+            TEST_MERGE_ROTATION_TOLERANCE_DEG,
         );
         expect(rejectedResult.aligned).toBe(false);
 
         const acceptedResult = checkEdgeAlignment(
             piece0, rightEdge, group0,
             piece1, leftEdge, group1,
-            MERGE_TOLERANCE_PX,
+            TEST_MERGE_TOLERANCE_PX,
             20,
         );
         expect(acceptedResult.aligned).toBe(true);
@@ -306,6 +326,8 @@ describe('checkEdgeAlignment with angular tolerance', () => {
         const result = checkEdgeAlignment(
             piece0, rightEdge, group0,
             piece1, leftEdge, group1,
+            TEST_MERGE_TOLERANCE_PX,
+            TEST_MERGE_ROTATION_TOLERANCE_DEG,
         );
 
         expect(result.aligned).toBe(true);
@@ -332,6 +354,8 @@ describe('checkEdgeAlignment with angular tolerance', () => {
         const result = checkEdgeAlignment(
             piece0, rightEdge, group0,
             piece1, leftEdge, group1,
+            TEST_MERGE_TOLERANCE_PX,
+            TEST_MERGE_ROTATION_TOLERANCE_DEG,
         );
 
         expect(result.aligned).toBe(true);
@@ -386,12 +410,14 @@ describe('piece-anchored rotation snap pivot (issue #530)', () => {
         expect(m.distance).toBeCloseTo(0, 6);
     });
 
-    it('accepts the wide-group flush edge within default tolerances', () => {
+    it('accepts the wide-group flush edge within tolerance', () => {
         const { movedGroup, targetGroup, piece0, piece1 } = makeWideRowScenario(8);
 
         const result = checkEdgeAlignment(
             piece1, piece1.edges[3], movedGroup,
             piece0, piece0.edges[1], targetGroup,
+            TEST_MERGE_TOLERANCE_PX,
+            TEST_MERGE_ROTATION_TOLERANCE_DEG,
         );
 
         expect(result.aligned).toBe(true);
@@ -406,7 +432,7 @@ describe('detectMerges', () => {
         const group1 = makeGroup(1, 1, { x: 100, y: 5 });
 
         const state = makeGameState({ pieces: [piece0, piece1], groups: [group0, group1] });
-        const candidates = detectMerges(0, state);
+        const candidates = detectMerges(0, state, TEST_MERGE_TOLERANCE_PX, TEST_MERGE_ROTATION_TOLERANCE_DEG);
 
         expect(candidates).toHaveLength(1);
         expect(candidates[0].movedGroup.id).toBe(0);
@@ -420,7 +446,7 @@ describe('detectMerges', () => {
         const group1 = makeGroup(1, 1, { x: 500, y: 500 });
 
         const state = makeGameState({ pieces: [piece0, piece1], groups: [group0, group1] });
-        const candidates = detectMerges(0, state);
+        const candidates = detectMerges(0, state, TEST_MERGE_TOLERANCE_PX, TEST_MERGE_ROTATION_TOLERANCE_DEG);
 
         expect(candidates).toHaveLength(0);
     });
@@ -429,7 +455,7 @@ describe('detectMerges', () => {
         const { piece0, piece1 } = createAdjacentPiecePair();
         const state = makeGameState({ pieces: [piece0, piece1], groups: [makeGroup(0, 0, { x: 0, y: 0 }), makeGroup(1, 1, { x: 100, y: 0 })] });
 
-        const candidates = detectMerges(999, state);
+        const candidates = detectMerges(999, state, TEST_MERGE_TOLERANCE_PX, TEST_MERGE_ROTATION_TOLERANCE_DEG);
         expect(candidates).toHaveLength(0);
     });
 
@@ -447,7 +473,7 @@ describe('detectMerges', () => {
         };
 
         const state = makeGameState({ pieces: [piece0, piece1], groups: [group] });
-        const candidates = detectMerges(0, state);
+        const candidates = detectMerges(0, state, TEST_MERGE_TOLERANCE_PX, TEST_MERGE_ROTATION_TOLERANCE_DEG);
 
         expect(candidates).toHaveLength(0);
     });
@@ -486,7 +512,7 @@ describe('detectMerges', () => {
 
         const state = makeGameState({ pieces: [center, rightPiece, bottomPiece], groups: [centerGroup, rightGroup, bottomGroup] });
 
-        const candidates = detectMerges(0, state);
+        const candidates = detectMerges(0, state, TEST_MERGE_TOLERANCE_PX, TEST_MERGE_ROTATION_TOLERANCE_DEG);
 
         expect(candidates).toHaveLength(2);
 
@@ -501,7 +527,7 @@ describe('detectMerges', () => {
         const group1 = makeGroup(1, 1, { x: 108, y: -5 });
 
         const state = makeGameState({ pieces: [piece0, piece1], groups: [group0, group1] });
-        const candidates = detectMerges(0, state);
+        const candidates = detectMerges(0, state, TEST_MERGE_TOLERANCE_PX, TEST_MERGE_ROTATION_TOLERANCE_DEG);
 
         expect(candidates).toHaveLength(1);
         expect(candidates[0].snapDelta.x).toBeCloseTo(8);

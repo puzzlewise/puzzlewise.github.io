@@ -10,10 +10,6 @@ import {
 } from '../model/helpers.js';
 import { pieceCenterLocal } from './group-bounds.js';
 
-export const MERGE_TOLERANCE_PX = 18;
-
-export const MERGE_ROTATION_TOLERANCE_DEG = 10;
-
 export const SNAP_EPSILON_DEG = 1e-9;
 
 export interface MergeCandidate {
@@ -127,8 +123,8 @@ export function checkEdgeAlignment(
     targetPiece: Piece,
     targetEdge: Edge,
     targetGroup: PieceGroup,
-    tolerancePx: number = MERGE_TOLERANCE_PX,
-    rotationToleranceDeg: number = MERGE_ROTATION_TOLERANCE_DEG,
+    tolerancePx: number,
+    rotationToleranceDeg: number,
 ): { aligned: boolean; snapDelta: Point } {
     const m = measureEdgeAlignment(
         movedPiece, movedEdge, movedGroup,
@@ -147,8 +143,8 @@ export function checkEdgeAlignment(
 export function detectMerges(
     movedGroupId: number,
     state: GameState,
-    tolerancePx: number = MERGE_TOLERANCE_PX,
-    rotationToleranceDeg: number = MERGE_ROTATION_TOLERANCE_DEG,
+    tolerancePx: number,
+    rotationToleranceDeg: number,
 ): MergeCandidate[] {
     const movedGroup = tryGetGroup(state, movedGroupId);
     if (!movedGroup) {

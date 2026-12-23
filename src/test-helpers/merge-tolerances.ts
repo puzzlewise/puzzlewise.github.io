@@ -1,0 +1,3 @@
+export const TEST_MERGE_TOLERANCE_PX = 18;
+
+export const TEST_MERGE_ROTATION_TOLERANCE_DEG = 10;

@@ -14,6 +14,10 @@ import {
     makeRectPiece,
     makeWideRowScenario,
 } from '../test-helpers/fixtures.js';
+import {
+    TEST_MERGE_TOLERANCE_PX,
+    TEST_MERGE_ROTATION_TOLERANCE_DEG,
+} from '../test-helpers/merge-tolerances.js';
 import { measureEdgeAlignment } from './merge-detection.js';
 
 function makeEdge(
@@ -327,7 +331,7 @@ describe('processDrop', () => {
         const group1 = makeGroup(1, 1, { x: 100, y: 0 });
         const state = makeGameState({ pieces: [piece0, piece1], groups: [group0, group1] });
 
-        const result = processDrop(0, state);
+        const result = processDrop(0, state, TEST_MERGE_TOLERANCE_PX, TEST_MERGE_ROTATION_TOLERANCE_DEG);
 
         expect(result).not.toBeNull();
         expect(result!.mergeCount).toBe(1);
@@ -342,7 +346,7 @@ describe('processDrop', () => {
         const group1 = makeGroup(1, 1, { x: 100, y: 0 });
         const state = makeGameState({ pieces: [piece0, piece1], groups: [group0, group1] });
 
-        processDrop(0, state);
+        processDrop(0, state, TEST_MERGE_TOLERANCE_PX, TEST_MERGE_ROTATION_TOLERANCE_DEG);
 
         expect(state.groups.find((g) => g.id === 0)).toBeUndefined();
         expect(state.groups.find((g) => g.id === 1)).toBeDefined();
@@ -355,7 +359,7 @@ describe('processDrop', () => {
         const group1 = makeGroup(1, 1, { x: 500, y: 500 });
         const state = makeGameState({ pieces: [piece0, piece1], groups: [group0, group1] });
 
-        const result = processDrop(0, state);
+        const result = processDrop(0, state, TEST_MERGE_TOLERANCE_PX, TEST_MERGE_ROTATION_TOLERANCE_DEG);
         expect(result).toBeNull();
         expect(state.groups).toHaveLength(2);
     });
@@ -364,7 +368,7 @@ describe('processDrop', () => {
         const { piece0, piece1 } = createAdjacentPiecePair();
         const state = makeGameState({ pieces: [piece0, piece1], groups: [makeGroup(0, 0, { x: 0, y: 0 }), makeGroup(1, 1, { x: 100, y: 0 })] });
 
-        const result = processDrop(999, state);
+        const result = processDrop(999, state, TEST_MERGE_TOLERANCE_PX, TEST_MERGE_ROTATION_TOLERANCE_DEG);
         expect(result).toBeNull();
     });
 
@@ -375,7 +379,7 @@ describe('processDrop', () => {
         const group1 = makeGroup(1, 1, { x: 105, y: 3 });
         const state = makeGameState({ pieces: [piece0, piece1], groups: [group0, group1] });
 
-        processDrop(0, state);
+        processDrop(0, state, TEST_MERGE_TOLERANCE_PX, TEST_MERGE_ROTATION_TOLERANCE_DEG);
 
         const survivingGroup = state.groups[0];
         const offset0 = survivingGroup.pieces.get(0)!;
@@ -393,7 +397,7 @@ describe('processDrop', () => {
         const group2 = makeGroup(2, 2, { x: 200, y: 0 });
         const state = makeGameState({ pieces, groups: [group0, group1, group2] });
 
-        const result = processDrop(1, state);
+        const result = processDrop(1, state, TEST_MERGE_TOLERANCE_PX, TEST_MERGE_ROTATION_TOLERANCE_DEG);
 
         expect(result).not.toBeNull();
         expect(result!.mergeCount).toBe(2);
@@ -409,7 +413,7 @@ describe('processDrop', () => {
         const group2 = makeGroup(2, 2, { x: 200, y: 0 });
         const state = makeGameState({ pieces, groups: [group0, group1, group2] });
 
-        processDrop(1, state);
+        processDrop(1, state, TEST_MERGE_TOLERANCE_PX, TEST_MERGE_ROTATION_TOLERANCE_DEG);
 
         const final = state.groups[0];
 
@@ -436,7 +440,7 @@ describe('processDrop', () => {
         };
         const state = makeGameState({ pieces: [piece0, piece1], groups: [group] });
 
-        const result = processDrop(0, state);
+        const result = processDrop(0, state, TEST_MERGE_TOLERANCE_PX, TEST_MERGE_ROTATION_TOLERANCE_DEG);
         expect(result).toBeNull();
         expect(state.groups).toHaveLength(1);
     });
@@ -457,7 +461,7 @@ describe('processDrop', () => {
 
         const state = makeGameState({ pieces, groups: [groupA, groupB] });
 
-        const result = processDrop(0, state);
+        const result = processDrop(0, state, TEST_MERGE_TOLERANCE_PX, TEST_MERGE_ROTATION_TOLERANCE_DEG);
 
         expect(result).not.toBeNull();
         expect(result!.mergeCount).toBe(1);
@@ -472,7 +476,7 @@ describe('processDrop', () => {
         const group1 = makeGroup(1, 1, { x: 100, y: 0 });
         const state = makeGameState({ pieces: [piece0, piece1], groups: [group0, group1] });
 
-        const result = processDrop(0, state);
+        const result = processDrop(0, state, TEST_MERGE_TOLERANCE_PX, TEST_MERGE_ROTATION_TOLERANCE_DEG);
 
         expect(result).not.toBeNull();
         expect(result!.group.pieces.size).toBe(2);
@@ -556,7 +560,7 @@ describe('piece-anchored merge pivot (issue #530)', () => {
     it('processDrop merges a wide group flush at one piece into exact alignment', () => {
         const { state, piece0, piece1 } = makeWideRowScenario(8);
 
-        const result = processDrop(11, state);
+        const result = processDrop(11, state, TEST_MERGE_TOLERANCE_PX, TEST_MERGE_ROTATION_TOLERANCE_DEG);
 
         expect(result).not.toBeNull();
         expect(result!.group.pieces.size).toBe(6);
