@@ -84,6 +84,40 @@ function flipped(plane: HalfPlane): HalfPlane {
     return { ...plane, hx: -plane.hx, hy: -plane.hy };
 }
 
+interface SegmentAxes {
+    dx: number;
+    dy: number;
+    mx: number;
+    my: number;
+}
+
+function stripOutsideSegment(a: Point, b: Point, { dx, dy, mx, my }: SegmentAxes, depth: number, extent: number): HalfPlane[] {
+    return [
+        halfPlane(extent, a.x, a.y, -mx, -my),
+        halfPlane(extent, a.x - depth * mx, a.y - depth * my, mx, my),
+        halfPlane(extent, a.x, a.y, dx, dy),
+        halfPlane(extent, b.x, b.y, -dx, -dy),
+    ];
+}
+
+function wedgeAtInwardTurn(a: Point, previous: SegmentAxes, { dx, dy, mx, my }: SegmentAxes, depth: number, extent: number): HalfPlane[] {
+    return [
+        halfPlane(extent, a.x, a.y, previous.dx, previous.dy),
+        halfPlane(extent, a.x, a.y, -dx, -dy),
+        halfPlane(extent, a.x - depth * previous.mx, a.y - depth * previous.my, previous.mx, previous.my),
+        halfPlane(extent, a.x - depth * mx, a.y - depth * my, mx, my),
+    ];
+}
+
+function boxBehindCorner(p: Point, { nx, ny }: SharpCorner, depth: number, extent: number): HalfPlane[] {
+    return [
+        halfPlane(extent, p.x, p.y, -nx, -ny),
+        halfPlane(extent, p.x - depth * nx, p.y - depth * ny, nx, ny),
+        halfPlane(extent, p.x - depth * ny, p.y + depth * nx, ny, -nx),
+        halfPlane(extent, p.x + depth * ny, p.y - depth * nx, -ny, nx),
+    ];
+}
+
 function regionsBeyond(
     path: readonly Point[],
     interiorSide: 1 | -1,
@@ -93,7 +127,7 @@ function regionsBeyond(
 ): HalfPlane[][] {
     const regions: HalfPlane[][] = [];
     const depth = CLIP_DEPTH_EXTENTS * extent;
-    let previous: { dx: number; dy: number; mx: number; my: number } | undefined;
+    let previous: SegmentAxes | undefined;
     for (let j = 0; j + 1 < path.length; j++) {
         const a = path[j];
         const b = path[j + 1];
@@ -102,27 +136,17 @@ function regionsBeyond(
         if (length <= CLIP_EPSILON) continue;
         const dx = (b.x - a.x) / length;
         const dy = (b.y - a.y) / length;
-        if (dx * chord.x + dy * chord.y <= 0) {
+        const noProgressAlongChord = dx * chord.x + dy * chord.y <= 0;
+        if (noProgressAlongChord) {
             previous = undefined;
             continue;
         }
-        const mx = -interiorSide * dy;
-        const my = interiorSide * dx;
-        regions.push([
-            halfPlane(extent, a.x, a.y, -mx, -my),
-            halfPlane(extent, a.x - depth * mx, a.y - depth * my, mx, my),
-            halfPlane(extent, a.x, a.y, dx, dy),
-            halfPlane(extent, b.x, b.y, -dx, -dy),
-        ]);
+        const segment = { dx, dy, mx: -interiorSide * dy, my: interiorSide * dx };
+        regions.push(stripOutsideSegment(a, b, segment, depth, extent));
         if (previous && (previous.dx * dy - previous.dy * dx) * interiorSide > 0) {
-            regions.push([
-                halfPlane(extent, a.x, a.y, previous.dx, previous.dy),
-                halfPlane(extent, a.x, a.y, -dx, -dy),
-                halfPlane(extent, a.x - depth * previous.mx, a.y - depth * previous.my, previous.mx, previous.my),
-                halfPlane(extent, a.x - depth * mx, a.y - depth * my, mx, my),
-            ]);
+            regions.push(wedgeAtInwardTurn(a, previous, segment, depth, extent));
         }
-        previous = { dx, dy, mx, my };
+        previous = segment;
     }
     return regions;
 }
@@ -166,16 +190,7 @@ export function cornerCut(
     if (!sharp || !corner) return null;
     const reach = cornerReach(extent, sharp.invSin);
     const regions = regionsBeyond(corner.neighborPath, corner.neighborInteriorSide, corner.neighbor, clipLimit(extent, sharp.invSin), extent);
-    const { nx, ny } = sharp;
-    if (sharp.behind) {
-        const depth = CLIP_DEPTH_EXTENTS * extent;
-        regions.push([
-            halfPlane(extent, p.x, p.y, -nx, -ny),
-            halfPlane(extent, p.x - depth * nx, p.y - depth * ny, nx, ny),
-            halfPlane(extent, p.x - depth * ny, p.y + depth * nx, ny, -nx),
-            halfPlane(extent, p.x + depth * ny, p.y - depth * nx, -ny, nx),
-        ]);
-    }
+    if (sharp.behind) regions.push(boxBehindCorner(p, sharp, CLIP_DEPTH_EXTENTS * extent, extent));
     return { px: p.x, py: p.y, reach, regions };
 }
 
