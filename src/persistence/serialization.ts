@@ -325,61 +325,7 @@ export function deserializeState(data: SerializedGameState): GameState {
         }
     }
 
-    const { groupsById, pieceToGroup } = buildGroupIndexes(groups);
-
-    const imageSize = data.imageSize ?? deriveImageSize(pieces);
-
-    const gridSize = data.gridSize ?? { cols: DEFAULT_COLS, rows: DEFAULT_ROWS };
-
-    const state: GameState = {
-        pieces,
-        groups,
-        piecesById: buildPiecesById(pieces),
-        groupsById,
-        pieceToGroup,
-        imageUrl: readImageUrl(data.imageUrl),
-        imageSize,
-        gridSize,
-        completed: data.completed,
-    };
-
-    if (data.attribution) {
-        state.attribution = data.attribution;
-    }
-
-    if (data.seed !== undefined) {
-        state.seed = data.seed;
-    }
-
-    if (data.cutStyle) {
-        state.cutStyle = data.cutStyle;
-    }
-
-    state.rotationMode = resolveRotationMode(data, groups);
-
-    const composableConfig = resolveComposableConfig(data);
-    if (composableConfig) {
-        state.composableConfig = composableConfig;
-    }
-
-    const fractalConfig = resolveFractalConfig(data);
-    if (fractalConfig) {
-        state.fractalConfig = fractalConfig;
-    }
-
-    if (data.wavyConfig) {
-        state.wavyConfig = data.wavyConfig;
-    }
-
-    if (data.trianglesConfig) {
-        state.trianglesConfig = data.trianglesConfig;
-    }
-
-    if (data.classicConfig) {
-        state.classicConfig = data.classicConfig;
-    }
-
-    return state;
+    return buildLoadedGameState(data, pieces, groups, data.completed);
 }
 
 export function recombine(
@@ -402,9 +348,18 @@ export function recombine(
     validateImageUrl(staticData.imageUrl, staticData.version);
     validateGroups(progress.groups);
     const { pieces, groups } = restorePiecesAndGroups(staticData.pieces, progress.groups, staticData.version);
+    return buildLoadedGameState(staticData, pieces, groups, progress.completed);
+}
+
+function buildLoadedGameState(
+    source: SerializedStaticState,
+    pieces: Piece[],
+    groups: PieceGroup[],
+    completed: boolean,
+): GameState {
     const { groupsById, pieceToGroup } = buildGroupIndexes(groups);
-    const imageSize = staticData.imageSize ?? deriveImageSize(pieces);
-    const gridSize = staticData.gridSize ?? { cols: DEFAULT_COLS, rows: DEFAULT_ROWS };
+    const imageSize = source.imageSize ?? deriveImageSize(pieces);
+    const gridSize = source.gridSize ?? { cols: DEFAULT_COLS, rows: DEFAULT_ROWS };
 
     const state: GameState = {
         pieces,
@@ -412,22 +367,22 @@ export function recombine(
         piecesById: buildPiecesById(pieces),
         groupsById,
         pieceToGroup,
-        imageUrl: readImageUrl(staticData.imageUrl),
+        imageUrl: readImageUrl(source.imageUrl),
         imageSize,
         gridSize,
-        completed: progress.completed,
+        completed,
     };
-    if (staticData.attribution) state.attribution = staticData.attribution;
-    if (staticData.seed !== undefined) state.seed = staticData.seed;
-    if (staticData.cutStyle) state.cutStyle = staticData.cutStyle;
-    state.rotationMode = resolveRotationMode(staticData, groups);
-    const composableConfig = resolveComposableConfig(staticData);
+    if (source.attribution) state.attribution = source.attribution;
+    if (source.seed !== undefined) state.seed = source.seed;
+    if (source.cutStyle) state.cutStyle = source.cutStyle;
+    state.rotationMode = resolveRotationMode(source, groups);
+    const composableConfig = resolveComposableConfig(source);
     if (composableConfig) state.composableConfig = composableConfig;
-    const fractalConfig = resolveFractalConfig(staticData);
+    const fractalConfig = resolveFractalConfig(source);
     if (fractalConfig) state.fractalConfig = fractalConfig;
-    if (staticData.wavyConfig) state.wavyConfig = staticData.wavyConfig;
-    if (staticData.trianglesConfig) state.trianglesConfig = staticData.trianglesConfig;
-    if (staticData.classicConfig) state.classicConfig = staticData.classicConfig;
+    if (source.wavyConfig) state.wavyConfig = source.wavyConfig;
+    if (source.trianglesConfig) state.trianglesConfig = source.trianglesConfig;
+    if (source.classicConfig) state.classicConfig = source.classicConfig;
     return state;
 }
 
