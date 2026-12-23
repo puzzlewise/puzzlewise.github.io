@@ -1,4 +1,5 @@
 import type { GeneratedPiece, Point, Size } from '../../model/types.js';
+import { CHAIN_EPSILON } from '../../model/path-format.js';
 import { buildDCEL, getFaceEdges } from './dcel.js';
 import type { Face, HalfEdge } from './dcel.js';
 import { walkLoop } from './half-edge-loop.js';
@@ -161,8 +162,8 @@ export function computeOuterLoopArea(edges: EdgeDefinition[]): number {
         const cur = edges[i];
         if (i > 0) {
             const prev = edges[i - 1];
-            if (Math.abs(prev.end.x - cur.start.x) > 0.5
-                || Math.abs(prev.end.y - cur.start.y) > 0.5) {
+            if (Math.abs(prev.end.x - cur.start.x) > CHAIN_EPSILON
+                || Math.abs(prev.end.y - cur.start.y) > CHAIN_EPSILON) {
                 break;
             }
         }
