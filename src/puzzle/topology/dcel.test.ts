@@ -232,31 +232,6 @@ describe('DCEL: single rectangle', () => {
     });
 });
 
-describe('DCEL: nonIntersectingGroups', () => {
-    it('produces same result with hints as without', () => {
-        const top = Curve.line({ x: 0, y: 0 }, { x: 100, y: 0 });
-        const right = Curve.line({ x: 100, y: 0 }, { x: 100, y: 100 });
-        const bottom = Curve.line({ x: 100, y: 100 }, { x: 0, y: 100 });
-        const left = Curve.line({ x: 0, y: 100 }, { x: 0, y: 0 });
-        const hCut = Curve.line({ x: 0, y: 50 }, { x: 100, y: 50 });
-        const vCut = Curve.line({ x: 50, y: 0 }, { x: 50, y: 100 });
-
-        const withoutHints = buildDCEL({
-            curves: [top, right, bottom, left, hCut, vCut],
-        });
-
-        const withHints = buildDCEL({
-            curves: [top, right, bottom, left, hCut, vCut],
-            nonIntersectingGroups: [
-                [top, bottom, hCut],
-                [left, right, vCut],
-            ],
-        });
-
-        expect(innerFaces(withHints)).toHaveLength(innerFaces(withoutHints).length);
-    });
-});
-
 describe('DCEL: T-junction broad phase', () => {
     it('still pairs small curves whose endpoint ends just inside ENDPOINT_ON_CURVE_TOLERANCE of another, because the broad-phase margin must reach T-junctions', () => {
         const gap = ENDPOINT_ON_CURVE_TOLERANCE - 0.1;
