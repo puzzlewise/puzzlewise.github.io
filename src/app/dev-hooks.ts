@@ -1,6 +1,6 @@
 import type { GameState, GridSize, PieceGroup } from '../model/types.js';
 import type { Renderer } from '../renderer/index.js';
-import { replaceGroups } from '../model/helpers.js';
+import { replaceGroups, solvedPiecePosition } from '../model/helpers.js';
 import type { ComposableConfig } from '../puzzle/composable-generator.js';
 import {
     type SharePayload,
@@ -43,10 +43,7 @@ export function solvePuzzle(deps: SolvePuzzleDeps): void {
     };
 
     for (const piece of state.pieces) {
-        solvedGroup.pieces.set(piece.id, {
-            x: -piece.imageOffset.x,
-            y: -piece.imageOffset.y,
-        });
+        solvedGroup.pieces.set(piece.id, solvedPiecePosition(piece));
     }
 
     replaceGroups(state, [solvedGroup]);

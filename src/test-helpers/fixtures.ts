@@ -6,6 +6,7 @@ import {
     getWorldPosition,
     moveGroup,
     rotatePoint,
+    solvedPiecePosition,
 } from '../model/helpers.js';
 import { computePieceBounds } from '../model/derive.js';
 import { sealPieceGeometry } from '../model/seal-geometry.js';
@@ -294,7 +295,7 @@ export function makeLegacyClassicMateScenarios(
             const groups: PieceGroup[] = pieces.map((piece) => ({
                 id: piece.id,
                 pieces: new Map([[piece.id, { x: 0, y: 0 }]]),
-                position: { x: -piece.imageOffset.x, y: -piece.imageOffset.y },
+                position: solvedPiecePosition(piece),
                 rotation: 0,
             }));
             const state = makeGameState({ pieces, groups, rotationMode: 'free' });
