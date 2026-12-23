@@ -1,5 +1,5 @@
 import type { GameState } from '../model/types.js';
-import type { SnapTolerances } from '../game/snap-proximity-rotation.js';
+import type { SnapTolerances } from '../game/snap-proximity-context.js';
 import { getActiveTolerance, getActiveRotationTolerance } from '../ui/index.js';
 
 export function activeSnapTolerances(state: GameState): SnapTolerances {

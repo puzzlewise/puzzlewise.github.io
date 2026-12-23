@@ -4,15 +4,10 @@ import { SNAP_EPSILON_DEG } from './merge-detection.js';
 import { pieceCenterLocal } from './group-bounds.js';
 
 import {
-    buildProximityContext,
     clamp01,
     selectStickyWinner,
     type ProximityContext,
-    type SnapTolerances,
 } from './snap-proximity-context.js';
-
-export { buildProximityContext, clamp01 };
-export type { ProximityContext, SnapTolerances };
 
 export const ROTATION_COMPLETE_AT_FRACTION = 0.2;
 

@@ -17,7 +17,7 @@ import type { ScreenRect } from './marquee-controller.js';
 import { loadOffsetDragPreference, loadMarqueeContainPreference } from '../ui/index.js';
 import { SnapProximityRotationController } from './snap-proximity-rotation-controller.js';
 import { createFrameCoalescer } from './frame-coalescer.js';
-import type { SnapTolerances } from '../game/snap-proximity-rotation.js';
+import type { SnapTolerances } from '../game/snap-proximity-context.js';
 
 export interface InteractionSetupOptions {
     container: HTMLElement;
