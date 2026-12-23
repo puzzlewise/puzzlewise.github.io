@@ -1,11 +1,11 @@
 import { describe, it, expect, vi } from 'vitest';
-import { TRACED_TEMPLATES, assertTracedTemplate, getTracedTemplates } from './index.js';
+import { TRACE_SET_V1, assertTracedTemplate, getTracedTemplates } from './index.js';
 import { CURRENT_TRACE_SET_VERSION } from './trace-set-version.js';
 import { diagnostics } from '../../../diagnostics.js';
 
 describe('traced template library', () => {
     it('contains at least one trace', () => {
-        expect(TRACED_TEMPLATES.length).toBeGreaterThan(0);
+        expect(TRACE_SET_V1.length).toBeGreaterThan(0);
     });
 
     for (const template of getTracedTemplates(CURRENT_TRACE_SET_VERSION)) {
@@ -55,7 +55,7 @@ describe('traced template library', () => {
 });
 
 describe('assertTracedTemplate', () => {
-    const ok = TRACED_TEMPLATES[0];
+    const ok = TRACE_SET_V1[0];
 
     it('accepts a valid template unchanged', () => {
         expect(assertTracedTemplate(ok, 'ok')).toBe(ok);
@@ -102,13 +102,13 @@ describe('trace-set versioning', () => {
     });
 
     it('version 1 resolves to the original ordered library', () => {
-        expect(getTracedTemplates(1)).toEqual(TRACED_TEMPLATES);
+        expect(getTracedTemplates(1)).toEqual(TRACE_SET_V1);
     });
 
     it('version 2 keeps the v1 prefix byte-for-byte and appends new traces', () => {
         const v2 = getTracedTemplates(2);
-        expect(v2.length).toBeGreaterThan(TRACED_TEMPLATES.length);
-        expect(v2.slice(0, TRACED_TEMPLATES.length)).toEqual(TRACED_TEMPLATES);
+        expect(v2.length).toBeGreaterThan(TRACE_SET_V1.length);
+        expect(v2.slice(0, TRACE_SET_V1.length)).toEqual(TRACE_SET_V1);
     });
 
     it('has unique ids across the current set', () => {
@@ -137,7 +137,7 @@ describe('trace-set versioning', () => {
     });
 
     it('falls back to v1 for an unknown version', () => {
-        expect(getTracedTemplates(999)).toEqual(TRACED_TEMPLATES);
+        expect(getTracedTemplates(999)).toEqual(TRACE_SET_V1);
     });
 
     it('warns on the unknown-version fallback (breadcrumb for a regressed clamp)', () => {

@@ -4,7 +4,7 @@ import { reverseBezierPath } from './bezier-path.js';
 import type { TabTemplate } from './tab-shapes.js';
 import { createSeededRandom } from '../seeded-random.js';
 import {
-    TRACED_TEMPLATES,
+    TRACE_SET_V1,
     type TracedLandmarks,
     type TracedTemplate,
 } from './traces/index.js';
@@ -107,4 +107,4 @@ export function createTracedTabTemplate(
     };
 }
 
-export const tracedTabTemplate: TabTemplate = createTracedTabTemplate(TRACED_TEMPLATES);
+export const tracedTabTemplate: TabTemplate = createTracedTabTemplate(TRACE_SET_V1);

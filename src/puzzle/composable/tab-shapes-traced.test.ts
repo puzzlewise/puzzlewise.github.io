@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { tracedTabTemplate, createTracedTabTemplate } from './tab-shapes-traced.js';
-import { TRACED_TEMPLATES } from './traces/index.js';
+import { TRACE_SET_V1 } from './traces/index.js';
 import { createSeededRandom } from '../seeded-random.js';
 
 describe('tracedTabTemplate', () => {
@@ -42,7 +42,7 @@ describe('tracedTabTemplate', () => {
         const path = tracedTabTemplate.generate(createSeededRandom(99));
         expect(path.length).toBeGreaterThanOrEqual(4);
         expect((path.length - 1) % 3).toBe(0);
-        const libraryLengths = TRACED_TEMPLATES.map(t => t.path.length);
+        const libraryLengths = TRACE_SET_V1.map(t => t.path.length);
         expect(libraryLengths).toContain(path.length);
     });
 
@@ -56,13 +56,13 @@ describe('createTracedTabTemplate', () => {
     it('advances the outer PRNG by exactly one call', () => {
         let calls = 0;
         const counting = (): number => { calls++; return 0.5; };
-        createTracedTabTemplate(TRACED_TEMPLATES).generate(counting);
+        createTracedTabTemplate(TRACE_SET_V1).generate(counting);
         expect(calls).toBe(1);
     });
 
     it('selects only from the provided template list', () => {
-        const onlyFirst = createTracedTabTemplate([TRACED_TEMPLATES[0]]);
-        const onlySecond = createTracedTabTemplate([TRACED_TEMPLATES[1]]);
+        const onlyFirst = createTracedTabTemplate([TRACE_SET_V1[0]]);
+        const onlySecond = createTracedTabTemplate([TRACE_SET_V1[1]]);
         const a = onlyFirst.generate(createSeededRandom(123));
         const b = onlySecond.generate(createSeededRandom(123));
         expect(a).not.toEqual(b);
