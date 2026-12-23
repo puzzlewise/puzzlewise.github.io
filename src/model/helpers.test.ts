@@ -1,6 +1,5 @@
 import { describe, it, expect, expectTypeOf } from 'vitest';
 import {
-    addGroup,
     getBorderEdges,
     getGroupForPiece,
     getMateEdge,
@@ -429,16 +428,5 @@ describe('state.groups growth', () => {
         given.push({ id: 2, pieces: new Map([[2, { x: 0, y: 0 }]]), position: { x: 0, y: 0 }, rotation: 0 });
 
         expect(state.groups).toEqual([kept]);
-    });
-
-    it('keeps the indexes in step when addGroup grows the groups', () => {
-        const state = makeGameState({ groups: [] });
-        const added: PieceGroup = { id: 7, pieces: new Map([[3, { x: 0, y: 0 }]]), position: { x: 0, y: 0 }, rotation: 0 };
-
-        addGroup(state, added);
-
-        expect(state.groups).toEqual([added]);
-        expect(state.groupsById.get(7)).toBe(added);
-        expect(state.pieceToGroup.get(3)).toBe(added);
     });
 });

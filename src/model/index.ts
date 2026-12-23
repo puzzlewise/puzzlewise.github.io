@@ -1,6 +1,5 @@
 export type { Point, Size, Edge, Piece, PieceGroup, GameState } from './types.js';
 export {
-    addGroup,
     buildGroupIndexes,
     buildPiecesById,
     getBorderEdges,
