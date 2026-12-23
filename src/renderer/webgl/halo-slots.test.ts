@@ -276,6 +276,21 @@ describe('HaloSlots', () => {
         expect(slots.quad(drawn[0])!.x1).toBe(220 + 88);
     });
 
+    test('an absorbed halo is drawn by a merged group that has not requested a halo yet', () => {
+        const groups = new Map([[1, { refPiece: 10, fills: square(100) }]]);
+        const { slots, pieceGroup } = setup(groups);
+        slots.request(1, 'selected', 'a');
+        finish(slots);
+        const absorbed = drawnSlots(slots, 1);
+        expect(absorbed).toHaveLength(1);
+
+        groups.delete(1);
+        groups.set(2, { refPiece: 10, fills: square(220) });
+        pieceGroup.set(10, 2);
+        slots.release(1);
+        expect(drawnSlots(slots, 2)).toEqual(absorbed);
+    });
+
     test('a released group whose pieces left the table frees its slot', () => {
         const groups = new Map([[1, { refPiece: 10, fills: square(100) }]]);
         const { slots, remove } = setup(groups);
