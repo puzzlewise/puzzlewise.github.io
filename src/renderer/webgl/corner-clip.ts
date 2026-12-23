@@ -32,7 +32,7 @@ export function cornerClip(
         if (points.length >= CLIP_MAX_POINTS || Math.hypot(q.x - start.x, q.y - start.y) > limit) break;
     }
     const record = new Float32Array((CLIP_HEADER_TEXELS + points.length) * 4);
-    record.set([p.x, p.y, sharp.invSin, points.length, sharp.nx, sharp.ny, sharp.behind ? 1 : 0, corner.neighborInteriorSide]);
+    record.set([p.x, p.y, sharp.invSin, points.length, sharp.nx, sharp.ny, sharp.behindIsOutside ? 1 : 0, corner.neighborInteriorSide]);
     points.forEach((q, j) => {
         const next = points[j + 1];
         const along = next !== undefined && (next.x - q.x) * corner.neighbor.x + (next.y - q.y) * corner.neighbor.y > 0;

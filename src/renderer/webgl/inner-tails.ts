@@ -155,7 +155,7 @@ export interface SharpCorner {
     invSin: number;
     nx: number;
     ny: number;
-    behind: boolean;
+    behindIsOutside: boolean;
 }
 
 export function sharpCorner(p: Point, [fx, fy]: [number, number], corner: StrokeCorner | undefined): SharpCorner | null {
@@ -176,7 +176,7 @@ export function sharpCorner(p: Point, [fx, fy]: [number, number], corner: Stroke
         invSin: 1 / Math.max(Math.sqrt(1 - Math.min(1, cos * cos)), MIN_SIN),
         nx,
         ny,
-        behind: cosChord > 0 && ahead(fx, fy) && ahead(own.x, own.y) && ahead(neighbor.x, neighbor.y),
+        behindIsOutside: cosChord > 0 && ahead(fx, fy) && ahead(own.x, own.y) && ahead(neighbor.x, neighbor.y),
     };
 }
 
@@ -190,7 +190,7 @@ export function cornerCut(
     if (!sharp || !corner) return null;
     const reach = cornerReach(extent, sharp.invSin);
     const regions = regionsBeyond(corner.neighborPath, corner.neighborInteriorSide, corner.neighbor, clipLimit(extent, sharp.invSin), extent);
-    if (sharp.behind) regions.push(boxBehindCorner(p, sharp, CLIP_DEPTH_EXTENTS * extent, extent));
+    if (sharp.behindIsOutside) regions.push(boxBehindCorner(p, sharp, CLIP_DEPTH_EXTENTS * extent, extent));
     return { px: p.x, py: p.y, reach, regions };
 }
 
