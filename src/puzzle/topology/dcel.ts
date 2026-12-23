@@ -40,7 +40,6 @@ export interface Face {
 
 export interface CutSet {
     curves: Curve[];
-    nonIntersectingGroups?: Curve[][];
 }
 
 export interface TopologyGraph {
@@ -55,11 +54,9 @@ export const VERTEX_MERGE_TOLERANCE = 3;
 export const ENDPOINT_ON_CURVE_TOLERANCE = 2 * VERTEX_MERGE_TOLERANCE;
 
 export function buildDCEL(cutSet: CutSet): TopologyGraph {
-    const { curves, nonIntersectingGroups } = cutSet;
+    const { curves } = cutSet;
 
-    const allIntersections = findAllIntersections(
-        curves, nonIntersectingGroups,
-    );
+    const allIntersections = findAllIntersections(curves);
 
     let segments = splitCurvesAtIntersections(curves, allIntersections);
 
@@ -107,30 +104,13 @@ interface CurveIntersectionRecord {
     intersection: CurveIntersection;
 }
 
-function findAllIntersections(
-    curves: Curve[],
-    nonIntersectingGroups?: Curve[][],
-): CurveIntersectionRecord[] {
+function findAllIntersections(curves: Curve[]): CurveIntersectionRecord[] {
     const results: CurveIntersectionRecord[] = [];
-
-    const skipPairs = new Set<string>();
-    if (nonIntersectingGroups) {
-        for (const group of nonIntersectingGroups) {
-            const indices = group.map(c => curves.indexOf(c)).filter(i => i >= 0);
-            for (let i = 0; i < indices.length; i++) {
-                for (let j = i + 1; j < indices.length; j++) {
-                    skipPairs.add(`${indices[i]},${indices[j]}`);
-                }
-            }
-        }
-    }
 
     const boxes = curves.map(c => c.boundingBox());
     const pairs = curveBroadPhasePairs(boxes, BROAD_PHASE_MARGIN);
 
     for (const [i, j] of pairs) {
-        if (skipPairs.has(`${i},${j}`)) continue;
-
         const intersections = curves[i].intersect(curves[j]);
         for (const ix of intersections) {
             results.push({
