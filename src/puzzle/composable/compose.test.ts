@@ -17,8 +17,8 @@ function make2x2PieceDefs(): PieceDefinition[] {
             id: 0,
             edges: [
                 { id: borders[0], start: { x: 0, y: 0 }, end: { x: 100, y: 0 }, mateEdgeId: -1, matePieceId: -1 },
-                { id: v00_1, start: { x: 100, y: 0 }, end: { x: 100, y: 100 }, mateEdgeId: v00_2, matePieceId: 1, sharedEdgeKey: 'v_0_0', isFirstSide: true },
-                { id: h00_1, start: { x: 100, y: 100 }, end: { x: 0, y: 100 }, mateEdgeId: h00_2, matePieceId: 2, sharedEdgeKey: 'h_0_0', isFirstSide: true },
+                { id: v00_1, start: { x: 100, y: 0 }, end: { x: 100, y: 100 }, mateEdgeId: v00_2, matePieceId: 1, sharedEdgeKey: 'v_0_0' },
+                { id: h00_1, start: { x: 100, y: 100 }, end: { x: 0, y: 100 }, mateEdgeId: h00_2, matePieceId: 2, sharedEdgeKey: 'h_0_0' },
                 { id: borders[1], start: { x: 0, y: 100 }, end: { x: 0, y: 0 }, mateEdgeId: -1, matePieceId: -1 },
             ],
             imageOffset: { x: 0, y: 0 },
@@ -28,16 +28,16 @@ function make2x2PieceDefs(): PieceDefinition[] {
             edges: [
                 { id: borders[2], start: { x: 0, y: 0 }, end: { x: 100, y: 0 }, mateEdgeId: -1, matePieceId: -1 },
                 { id: borders[3], start: { x: 100, y: 0 }, end: { x: 100, y: 100 }, mateEdgeId: -1, matePieceId: -1 },
-                { id: h01_1, start: { x: 100, y: 100 }, end: { x: 0, y: 100 }, mateEdgeId: h01_2, matePieceId: 3, sharedEdgeKey: 'h_0_1', isFirstSide: true },
-                { id: v00_2, start: { x: 0, y: 100 }, end: { x: 0, y: 0 }, mateEdgeId: v00_1, matePieceId: 0, sharedEdgeKey: 'v_0_0', isFirstSide: false },
+                { id: h01_1, start: { x: 100, y: 100 }, end: { x: 0, y: 100 }, mateEdgeId: h01_2, matePieceId: 3, sharedEdgeKey: 'h_0_1' },
+                { id: v00_2, start: { x: 0, y: 100 }, end: { x: 0, y: 0 }, mateEdgeId: v00_1, matePieceId: 0, sharedEdgeKey: 'v_0_0' },
             ],
             imageOffset: { x: -100, y: 0 },
         },
         {
             id: 2,
             edges: [
-                { id: h00_2, start: { x: 0, y: 0 }, end: { x: 100, y: 0 }, mateEdgeId: h00_1, matePieceId: 0, sharedEdgeKey: 'h_0_0', isFirstSide: false },
-                { id: v10_1, start: { x: 100, y: 0 }, end: { x: 100, y: 100 }, mateEdgeId: v10_2, matePieceId: 3, sharedEdgeKey: 'v_1_0', isFirstSide: true },
+                { id: h00_2, start: { x: 0, y: 0 }, end: { x: 100, y: 0 }, mateEdgeId: h00_1, matePieceId: 0, sharedEdgeKey: 'h_0_0' },
+                { id: v10_1, start: { x: 100, y: 0 }, end: { x: 100, y: 100 }, mateEdgeId: v10_2, matePieceId: 3, sharedEdgeKey: 'v_1_0' },
                 { id: borders[4], start: { x: 100, y: 100 }, end: { x: 0, y: 100 }, mateEdgeId: -1, matePieceId: -1 },
                 { id: borders[5], start: { x: 0, y: 100 }, end: { x: 0, y: 0 }, mateEdgeId: -1, matePieceId: -1 },
             ],
@@ -46,10 +46,10 @@ function make2x2PieceDefs(): PieceDefinition[] {
         {
             id: 3,
             edges: [
-                { id: h01_2, start: { x: 0, y: 0 }, end: { x: 100, y: 0 }, mateEdgeId: h01_1, matePieceId: 1, sharedEdgeKey: 'h_0_1', isFirstSide: false },
+                { id: h01_2, start: { x: 0, y: 0 }, end: { x: 100, y: 0 }, mateEdgeId: h01_1, matePieceId: 1, sharedEdgeKey: 'h_0_1' },
                 { id: borders[6], start: { x: 100, y: 0 }, end: { x: 100, y: 100 }, mateEdgeId: -1, matePieceId: -1 },
                 { id: borders[7], start: { x: 100, y: 100 }, end: { x: 0, y: 100 }, mateEdgeId: -1, matePieceId: -1 },
-                { id: v10_2, start: { x: 0, y: 100 }, end: { x: 0, y: 0 }, mateEdgeId: v10_1, matePieceId: 2, sharedEdgeKey: 'v_1_0', isFirstSide: false },
+                { id: v10_2, start: { x: 0, y: 100 }, end: { x: 0, y: 0 }, mateEdgeId: v10_1, matePieceId: 2, sharedEdgeKey: 'v_1_0' },
             ],
             imageOffset: { x: -100, y: -100 },
         },

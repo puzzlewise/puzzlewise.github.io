@@ -112,7 +112,6 @@ function halfEdgeToEdgeDef(
     const minHalfEdgeId = Math.min(he.id, he.twin.id);
     const maxHalfEdgeId = Math.max(he.id, he.twin.id);
     const sharedEdgeKey = `he_${minHalfEdgeId}_${maxHalfEdgeId}`;
-    const isFirstSide = he.id === minHalfEdgeId;
 
     return {
         id: edgeId,
@@ -121,7 +120,6 @@ function halfEdgeToEdgeDef(
         mateEdgeId,
         matePieceId,
         sharedEdgeKey,
-        isFirstSide,
         curvePoints: extractCurvePoints(he, bbox, start, end),
     };
 }
