@@ -1,7 +1,7 @@
 import type { Size, Point } from '../../model/types.js';
 import { Curve } from './curve.js';
 import { VERTEX_MERGE_TOLERANCE } from './dcel.js';
-import type { BaseCutGenerator } from './plugin-types.js';
+import type { BaseCut, BaseCutGenerator } from './plugin-types.js';
 import { createSeededRandom } from '../seeded-random.js';
 
 export interface TriangularCutConfig {
@@ -78,7 +78,7 @@ export function catmullRomBezierEdge(
 export const triangularCutGenerator: BaseCutGenerator = {
     id: 'triangular',
 
-    generate(frame: Size, random: () => number, config: unknown): Curve[] {
+    generate(frame: Size, random: () => number, config: unknown): BaseCut {
         const cfg = (config ?? {}) as Partial<TriangularCutConfig>;
         const rows = Math.min(MAX_ROWS, Math.max(1, Math.floor(cfg.rows ?? 1)));
         const jitter = Math.min(0.5, Math.max(0, cfg.jitter ?? 0.15));
@@ -175,6 +175,6 @@ export const triangularCutGenerator: BaseCutGenerator = {
             }
         }
 
-        return curves;
+        return { curves };
     },
 };

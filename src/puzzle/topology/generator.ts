@@ -56,7 +56,7 @@ export function generateTopologyPuzzle(
         rows: clampGridDim(rows),
         borderless: applyBorderless,
     };
-    const curves = baseCutGenerator.generate(imageSize, random, baseCutCfg);
+    const { curves, expectedPieceCount } = baseCutGenerator.generate(imageSize, random, baseCutCfg);
 
     diagnostics.log('cuts', `Generated ${curves.length} curves (4 border + ${curves.length - 4} internal)`, {
         curveSegments: curves.map((c, i) => ({
@@ -86,10 +86,9 @@ export function generateTopologyPuzzle(
     diagnostics.log('pieces', `Generated ${pieceDefs.length} piece definitions`);
 
     let pieceCountMismatch: PieceCountMismatch | undefined;
-    const expectedPieces = baseCutGenerator.expectedPieceCount?.(baseCutCfg);
-    if (expectedPieces !== undefined && expectedPieces !== pieceDefs.length) {
+    if (expectedPieceCount !== undefined && expectedPieceCount !== pieceDefs.length) {
         pieceCountMismatch = {
-            expected: expectedPieces,
+            expected: expectedPieceCount,
             actual: pieceDefs.length,
             baseCutId,
         };
@@ -98,7 +97,7 @@ export function generateTopologyPuzzle(
                 + " the generator's oversized grid, pre-strip"
             : `${baseCutCfg.cols}x${baseCutCfg.rows}`;
         diagnostics.warn(
-            `[piece-count] ${baseCutId}: expected ${expectedPieces} pieces, `
+            `[piece-count] ${baseCutId}: expected ${expectedPieceCount} pieces, `
             + `got ${pieceDefs.length} (requested grid ${grid})`,
         );
     }

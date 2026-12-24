@@ -1,6 +1,6 @@
 import type { Size } from '../../model/types.js';
 import { Curve } from './curve.js';
-import type { BaseCutGenerator } from './plugin-types.js';
+import type { BaseCut, BaseCutGenerator } from './plugin-types.js';
 
 export interface SineCutConfig {
     cols: number;
@@ -22,12 +22,7 @@ export const sineCutGenerator: BaseCutGenerator = {
     id: 'sine',
     supportsBorderless: true,
 
-    expectedPieceCount(config: unknown): number {
-        const { cols, rows } = resolveGrid(config);
-        return cols * rows;
-    },
-
-    generate(frame: Size, random: () => number, config: unknown): Curve[] {
+    generate(frame: Size, random: () => number, config: unknown): BaseCut {
         const cfg = (config ?? {}) as Partial<SineCutConfig>;
         const { cols, rows } = resolveGrid(config);
         const ha = cfg.ha ?? 0.15;
@@ -70,7 +65,7 @@ export const sineCutGenerator: BaseCutGenerator = {
                 : Curve.line({ x, y: 0 }, { x, y: frame.height }),
             );
         }
-        return curves;
+        return { curves, expectedPieceCount: cols * rows };
     },
 };
 

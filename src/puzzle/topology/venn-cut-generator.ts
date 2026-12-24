@@ -1,6 +1,6 @@
 import type { Size, Point } from '../../model/types.js';
 import { Curve } from './curve.js';
-import type { BaseCutGenerator } from './plugin-types.js';
+import type { BaseCut, BaseCutGenerator } from './plugin-types.js';
 
 export interface VennCutConfig {
     leftCenter: Point;
@@ -12,9 +12,9 @@ export interface VennCutConfig {
 export const vennCutGenerator: BaseCutGenerator = {
     id: 'venn',
 
-    generate(frame: Size, _random: () => number, config: unknown): Curve[] {
+    generate(frame: Size, _random: () => number, config: unknown): BaseCut {
         const cfg = config as VennCutConfig;
-        return [
+        const curves = [
             Curve.line({ x: 0, y: 0 }, { x: frame.width, y: 0 }),
             Curve.line({ x: frame.width, y: 0 }, { x: frame.width, y: frame.height }),
             Curve.line({ x: frame.width, y: frame.height }, { x: 0, y: frame.height }),
@@ -22,5 +22,6 @@ export const vennCutGenerator: BaseCutGenerator = {
             Curve.circle(cfg.leftCenter, cfg.leftRadius),
             Curve.circle(cfg.rightCenter, cfg.rightRadius),
         ];
+        return { curves };
     },
 };

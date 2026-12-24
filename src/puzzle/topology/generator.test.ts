@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { computeOuterLoopArea, generateTopologyPuzzle } from './generator.js';
 import type { TopologyGeneratorConfig } from './generator.js';
-import { getBaseCutGenerator, registerBaseCutGenerator, registerTabGenerator } from './generator-registry.js';
+import { registerBaseCutGenerator, registerTabGenerator } from './generator-registry.js';
 import type { BaseCutGenerator, TabGenerator } from './plugin-types.js';
 import { Curve } from './curve.js';
 import { diagnostics } from '../../diagnostics.js';
@@ -294,14 +294,16 @@ describe('generateTopologyPuzzle borderless', () => {
     it('ignores borderless for a base cut generator without the capability', () => {
         const fake: BaseCutGenerator = {
             id: 'fake-grid-2x2-no-borderless',
-            generate: () => [
-                Curve.line({ x: 0, y: 0 }, { x: 400, y: 0 }),
-                Curve.line({ x: 400, y: 0 }, { x: 400, y: 400 }),
-                Curve.line({ x: 400, y: 400 }, { x: 0, y: 400 }),
-                Curve.line({ x: 0, y: 400 }, { x: 0, y: 0 }),
-                Curve.line({ x: 0, y: 200 }, { x: 400, y: 200 }),
-                Curve.line({ x: 200, y: 0 }, { x: 200, y: 400 }),
-            ],
+            generate: () => ({
+                curves: [
+                    Curve.line({ x: 0, y: 0 }, { x: 400, y: 0 }),
+                    Curve.line({ x: 400, y: 0 }, { x: 400, y: 400 }),
+                    Curve.line({ x: 400, y: 400 }, { x: 0, y: 400 }),
+                    Curve.line({ x: 0, y: 400 }, { x: 0, y: 0 }),
+                    Curve.line({ x: 0, y: 200 }, { x: 400, y: 200 }),
+                    Curve.line({ x: 200, y: 0 }, { x: 200, y: 400 }),
+                ],
+            }),
         };
         registerBaseCutGenerator(fake);
         const { pieces } = generateTopologyPuzzle(2, 2, FRAME, rng, {
@@ -510,14 +512,16 @@ describe('generateTopologyPuzzle piece-count invariant', () => {
     it('reports a mismatch when a generator produces fewer faces than it declared', () => {
         const fake: BaseCutGenerator = {
             id: 'fake-declares-4-emits-2',
-            expectedPieceCount: () => 4,
-            generate: () => [
-                Curve.line({ x: 0, y: 0 }, { x: 400, y: 0 }),
-                Curve.line({ x: 400, y: 0 }, { x: 400, y: 400 }),
-                Curve.line({ x: 400, y: 400 }, { x: 0, y: 400 }),
-                Curve.line({ x: 0, y: 400 }, { x: 0, y: 0 }),
-                Curve.line({ x: 0, y: 200 }, { x: 400, y: 200 }),
-            ],
+            generate: () => ({
+                curves: [
+                    Curve.line({ x: 0, y: 0 }, { x: 400, y: 0 }),
+                    Curve.line({ x: 400, y: 0 }, { x: 400, y: 400 }),
+                    Curve.line({ x: 400, y: 400 }, { x: 0, y: 400 }),
+                    Curve.line({ x: 0, y: 400 }, { x: 0, y: 0 }),
+                    Curve.line({ x: 0, y: 200 }, { x: 400, y: 200 }),
+                ],
+                expectedPieceCount: 4,
+            }),
         };
         registerBaseCutGenerator(fake);
 
@@ -537,15 +541,17 @@ describe('generateTopologyPuzzle piece-count invariant', () => {
     it('reports nothing when the declared count matches', () => {
         const fake: BaseCutGenerator = {
             id: 'fake-declares-4-emits-4',
-            expectedPieceCount: () => 4,
-            generate: () => [
-                Curve.line({ x: 0, y: 0 }, { x: 400, y: 0 }),
-                Curve.line({ x: 400, y: 0 }, { x: 400, y: 400 }),
-                Curve.line({ x: 400, y: 400 }, { x: 0, y: 400 }),
-                Curve.line({ x: 0, y: 400 }, { x: 0, y: 0 }),
-                Curve.line({ x: 0, y: 200 }, { x: 400, y: 200 }),
-                Curve.line({ x: 200, y: 0 }, { x: 200, y: 400 }),
-            ],
+            generate: () => ({
+                curves: [
+                    Curve.line({ x: 0, y: 0 }, { x: 400, y: 0 }),
+                    Curve.line({ x: 400, y: 0 }, { x: 400, y: 400 }),
+                    Curve.line({ x: 400, y: 400 }, { x: 0, y: 400 }),
+                    Curve.line({ x: 0, y: 400 }, { x: 0, y: 0 }),
+                    Curve.line({ x: 0, y: 200 }, { x: 400, y: 200 }),
+                    Curve.line({ x: 200, y: 0 }, { x: 200, y: 400 }),
+                ],
+                expectedPieceCount: 4,
+            }),
         };
         registerBaseCutGenerator(fake);
 
@@ -561,13 +567,15 @@ describe('generateTopologyPuzzle piece-count invariant', () => {
     it('exempts a generator that declares no expected count', () => {
         const fake: BaseCutGenerator = {
             id: 'fake-no-expectation',
-            generate: () => [
-                Curve.line({ x: 0, y: 0 }, { x: 400, y: 0 }),
-                Curve.line({ x: 400, y: 0 }, { x: 400, y: 400 }),
-                Curve.line({ x: 400, y: 400 }, { x: 0, y: 400 }),
-                Curve.line({ x: 0, y: 400 }, { x: 0, y: 0 }),
-                Curve.line({ x: 0, y: 200 }, { x: 400, y: 200 }),
-            ],
+            generate: () => ({
+                curves: [
+                    Curve.line({ x: 0, y: 0 }, { x: 400, y: 0 }),
+                    Curve.line({ x: 400, y: 0 }, { x: 400, y: 400 }),
+                    Curve.line({ x: 400, y: 400 }, { x: 0, y: 400 }),
+                    Curve.line({ x: 0, y: 400 }, { x: 0, y: 0 }),
+                    Curve.line({ x: 0, y: 200 }, { x: 400, y: 200 }),
+                ],
+            }),
         };
         registerBaseCutGenerator(fake);
 
@@ -578,14 +586,6 @@ describe('generateTopologyPuzzle piece-count invariant', () => {
 
         expect(pieceCountMismatch).toBeUndefined();
     });
-
-    it.each(['venn', 'triangular', 'ripples'])(
-        'exempts the real %s generator, which declares no count',
-        (baseCutGeneratorId) => {
-            expect(getBaseCutGenerator(baseCutGeneratorId).expectedPieceCount)
-                .toBeUndefined();
-        },
-    );
 
     it('compares against the pre-strip count in borderless mode', () => {
         const { pieces, pieceCountMismatch } = generateTopologyPuzzle(
@@ -621,8 +621,7 @@ describe('generateTopologyPuzzle piece-count warning', () => {
     it('names the generator, both counts and the requested grid', () => {
         const fake: BaseCutGenerator = {
             id: 'fake-warns-plain',
-            expectedPieceCount: () => 6,
-            generate: twoFaceCurves,
+            generate: () => ({ curves: twoFaceCurves(), expectedPieceCount: 6 }),
         };
         registerBaseCutGenerator(fake);
         warn = spyOnWarn();
@@ -643,19 +642,21 @@ describe('generateTopologyPuzzle piece-count warning', () => {
         const fake: BaseCutGenerator = {
             id: 'fake-warns-borderless',
             supportsBorderless: true,
-            expectedPieceCount: () => 99,
-            generate: () => [
-                Curve.line({ x: 0, y: 0 }, { x: 400, y: 0 }),
-                Curve.line({ x: 400, y: 0 }, { x: 400, y: 400 }),
-                Curve.line({ x: 400, y: 400 }, { x: 0, y: 400 }),
-                Curve.line({ x: 0, y: 400 }, { x: 0, y: 0 }),
-                Curve.line({ x: 0, y: 100 }, { x: 400, y: 100 }),
-                Curve.line({ x: 0, y: 200 }, { x: 400, y: 200 }),
-                Curve.line({ x: 0, y: 300 }, { x: 400, y: 300 }),
-                Curve.line({ x: 100, y: 0 }, { x: 100, y: 400 }),
-                Curve.line({ x: 200, y: 0 }, { x: 200, y: 400 }),
-                Curve.line({ x: 300, y: 0 }, { x: 300, y: 400 }),
-            ],
+            generate: () => ({
+                curves: [
+                    Curve.line({ x: 0, y: 0 }, { x: 400, y: 0 }),
+                    Curve.line({ x: 400, y: 0 }, { x: 400, y: 400 }),
+                    Curve.line({ x: 400, y: 400 }, { x: 0, y: 400 }),
+                    Curve.line({ x: 0, y: 400 }, { x: 0, y: 0 }),
+                    Curve.line({ x: 0, y: 100 }, { x: 400, y: 100 }),
+                    Curve.line({ x: 0, y: 200 }, { x: 400, y: 200 }),
+                    Curve.line({ x: 0, y: 300 }, { x: 400, y: 300 }),
+                    Curve.line({ x: 100, y: 0 }, { x: 100, y: 400 }),
+                    Curve.line({ x: 200, y: 0 }, { x: 200, y: 400 }),
+                    Curve.line({ x: 300, y: 0 }, { x: 300, y: 400 }),
+                ],
+                expectedPieceCount: 99,
+            }),
         };
         registerBaseCutGenerator(fake);
         warn = spyOnWarn();
@@ -677,8 +678,7 @@ describe('generateTopologyPuzzle piece-count warning', () => {
     it('stays silent when the declared count matches', () => {
         const fake: BaseCutGenerator = {
             id: 'fake-warns-never',
-            expectedPieceCount: () => 2,
-            generate: twoFaceCurves,
+            generate: () => ({ curves: twoFaceCurves(), expectedPieceCount: 2 }),
         };
         registerBaseCutGenerator(fake);
         warn = spyOnWarn();
