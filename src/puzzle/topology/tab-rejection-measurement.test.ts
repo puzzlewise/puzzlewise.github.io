@@ -24,7 +24,7 @@ describe('traced-tab rejection measurement', () => {
         const rungCommits = [0, 0, 0, 0];
         for (let s = 0; s < SEEDS; s++) {
             const random = createSeededRandom(s);
-            const curves = sineCutGenerator.generate(frame, random, cfg);
+            const curves = sineCutGenerator.generate(frame, random, cfg).curves;
             const graph = buildDCEL({ curves });
             applyTabs(graph, generator, random, {
                 onCandidate: (_he, ok, idx) => {
@@ -59,7 +59,7 @@ describe('traced-tab rejection measurement', () => {
                 cols: 16,
                 rows: 12,
                 jitter: 0.1,
-            });
+            }).curves;
             const graph = buildDCEL({ curves });
             applyTabs(graph, generator, random, {
                 tabConfig: { deepResolve: true },

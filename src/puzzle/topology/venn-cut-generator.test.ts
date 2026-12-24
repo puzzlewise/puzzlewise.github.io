@@ -17,7 +17,7 @@ describe('vennCutGenerator', () => {
                 rightCenter: { x: 360, y: 200 },
                 rightRadius: 120,
             },
-        );
+        ).curves;
         expect(curves).toHaveLength(6);
     });
 });

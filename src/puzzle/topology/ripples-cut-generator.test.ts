@@ -17,14 +17,13 @@ function countingRandom() {
 }
 
 describe('ripplesCutGenerator', () => {
-    it('is registered under "ripples" without borderless or an expected count', () => {
+    it('is registered under "ripples" without borderless', () => {
         expect(getBaseCutGenerator('ripples')).toBe(ripplesCutGenerator);
         expect(ripplesCutGenerator.supportsBorderless).toBeFalsy();
-        expect(ripplesCutGenerator.expectedPieceCount).toBeUndefined();
     });
 
     it('puts the four borders first', () => {
-        const curves = ripplesCutGenerator.generate(FRAME, seeded(1), { cols: 12, rows: 8 });
+        const curves = ripplesCutGenerator.generate(FRAME, seeded(1), { cols: 12, rows: 8 }).curves;
         const ends = curves.slice(0, 4).map(c => [c.start, c.end]);
         expect(ends).toEqual([
             [{ x: 0, y: 0 }, { x: 1600, y: 0 }],
@@ -47,14 +46,14 @@ describe('ripplesCutGenerator', () => {
 
     it('is deterministic', () => {
         const config = { cols: 12, rows: 8, centers: 3 };
-        const a = ripplesCutGenerator.generate(FRAME, seeded(5), config).map(c => c.segments);
-        const b = ripplesCutGenerator.generate(FRAME, seeded(5), config).map(c => c.segments);
+        const a = ripplesCutGenerator.generate(FRAME, seeded(5), config).curves.map(c => c.segments);
+        const b = ripplesCutGenerator.generate(FRAME, seeded(5), config).curves.map(c => c.segments);
         expect(a).toEqual(b);
     });
 
     it('keeps every curve end inside the frame', () => {
         for (const centers of [1, 2, 3]) {
-            for (const c of ripplesCutGenerator.generate(FRAME, seeded(2), { cols: 12, rows: 8, centers })) {
+            for (const c of ripplesCutGenerator.generate(FRAME, seeded(2), { cols: 12, rows: 8, centers }).curves) {
                 for (const p of [c.start, c.end]) {
                     expect(p.x).toBeGreaterThanOrEqual(-1e-6);
                     expect(p.x).toBeLessThanOrEqual(1600 + 1e-6);
@@ -108,7 +107,7 @@ describe('ripples ring arcs and radial cuts', () => {
         { cols: 16, rows: 12, centers: 3 },
     ])('ends every radial cut that stops inside the frame exactly on a ring arc endpoint for %j', (config) => {
         for (const seed of [1, 2, 3, 4, 5]) {
-            const curves = ripplesCutGenerator.generate(FRAME, seeded(seed), config).slice(4);
+            const curves = ripplesCutGenerator.generate(FRAME, seeded(seed), config).curves.slice(4);
             const cuts = curves.filter(isStraight);
             const arcEnds = curves.filter(curve => !isStraight(curve)).flatMap(curve => [curve.start, curve.end]);
             expect(cuts.length).toBeGreaterThan(0);

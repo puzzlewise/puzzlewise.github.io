@@ -2,11 +2,15 @@ import type { Curve } from './curve.js';
 import type { Size } from '../../model/types.js';
 import type { TabTemplate } from '../composable/tab-shapes.js';
 
+export interface BaseCut {
+    curves: Curve[];
+    expectedPieceCount?: number;
+}
+
 export interface BaseCutGenerator {
     readonly id: string;
     readonly supportsBorderless?: boolean;
-    expectedPieceCount?(config: unknown): number | undefined;
-    generate(frame: Size, random: () => number, config: unknown): Curve[];
+    generate(frame: Size, random: () => number, config: unknown): BaseCut;
 }
 
 export interface TabGenerator {

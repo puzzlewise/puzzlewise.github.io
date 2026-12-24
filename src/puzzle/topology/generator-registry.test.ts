@@ -46,9 +46,15 @@ describe('generator-registry', () => {
 
     const PIECE_COUNT_EXEMPT = ['ripples', 'triangular', 'venn'];
 
-    it('every registered base cut declares an expected piece count or is listed exempt', () => {
+    it('every registered base cut returns an expected piece count or is listed exempt', () => {
+        const config = {
+            cols: 4, rows: 3,
+            leftCenter: { x: 150, y: 150 }, leftRadius: 80,
+            rightCenter: { x: 250, y: 150 }, rightRadius: 80,
+        };
         const undeclared = listBaseCutGeneratorIds()
-            .filter((id) => getBaseCutGenerator(id).expectedPieceCount === undefined)
+            .filter(id => getBaseCutGenerator(id)
+                .generate({ width: 400, height: 300 }, () => 0.5, config).expectedPieceCount === undefined)
             .sort();
 
         expect(undeclared).toEqual(PIECE_COUNT_EXEMPT);

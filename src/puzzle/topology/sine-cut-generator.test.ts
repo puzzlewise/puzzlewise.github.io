@@ -16,7 +16,7 @@ describe('sineCutGenerator', () => {
                 ha: 0.1, hf: 1,
                 va: 0.1, vf: 1,
             },
-        );
+        ).curves;
         expect(curves).toHaveLength(7);
         expect(curves[0].segments).toHaveLength(1);
         expect(curves[1].segments).toHaveLength(1);
@@ -35,7 +35,7 @@ describe('sineCutGenerator', () => {
                 ha: 0, hf: 1,
                 va: 1, vf: 0,
             },
-        );
+        ).curves;
         expect(curves[4].segments).toHaveLength(1);
         expect(curves[5].segments).toHaveLength(1);
     });
@@ -44,7 +44,7 @@ describe('sineCutGenerator', () => {
 describe('sineCutGenerator amplitude units', () => {
     const frame = { width: 800, height: 300 };
     const config = { cols: 2, rows: 3, ha: 0.4, hf: 1, va: 0.2, vf: 1 };
-    const curves = sineCutGenerator.generate(frame, () => 0.25, config);
+    const curves = sineCutGenerator.generate(frame, () => 0.25, config).curves;
     const peakDeviation = (index: number, axis: 'x' | 'y', base: number) => {
         const curve = curves[index];
         let peak = 0;
@@ -76,13 +76,13 @@ describe('sineCutGenerator borderless oversize', () => {
 
     it('bordered: 2x2 grid → 4 border + 1 + 1 = 6 curves', () => {
         const r = countingRandom();
-        const curves = sineCutGenerator.generate(frame, r.fn, { cols: 2, rows: 2, ha: 0, hf: 0, va: 0, vf: 0 });
+        const curves = sineCutGenerator.generate(frame, r.fn, { cols: 2, rows: 2, ha: 0, hf: 0, va: 0, vf: 0 }).curves;
         expect(curves.length).toBe(6);
     });
 
     it('borderless: 2x2 grid oversizes to 4x4 → 4 border + 3 + 3 = 10 curves', () => {
         const r = countingRandom();
-        const curves = sineCutGenerator.generate(frame, r.fn, { cols: 2, rows: 2, ha: 0, hf: 0, va: 0, vf: 0, borderless: true });
+        const curves = sineCutGenerator.generate(frame, r.fn, { cols: 2, rows: 2, ha: 0, hf: 0, va: 0, vf: 0, borderless: true }).curves;
         expect(curves.length).toBe(10);
     });
 
@@ -102,23 +102,22 @@ describe('sineCutGenerator borderless oversize', () => {
     });
 });
 
-describe('sineCutGenerator.expectedPieceCount', () => {
+describe('sineCutGenerator expected piece count', () => {
+    const expectedFor = (config: unknown) =>
+        sineCutGenerator.generate({ width: 100, height: 100 }, () => 0.5, config).expectedPieceCount;
+
     it('is cols x rows for a bordered grid', () => {
-        expect(sineCutGenerator.expectedPieceCount?.({ cols: 16, rows: 12 })).toBe(192);
+        expect(expectedFor({ cols: 16, rows: 12 })).toBe(192);
     });
 
     it('oversizes by one piece on each side when borderless', () => {
-        expect(
-            sineCutGenerator.expectedPieceCount?.({ cols: 16, rows: 12, borderless: true }),
-        ).toBe(18 * 14);
+        expect(expectedFor({ cols: 16, rows: 12, borderless: true })).toBe(18 * 14);
     });
 
-    it('mirrors generate()`s fallbacks for a config with no dims', () => {
-        expect(sineCutGenerator.expectedPieceCount?.({})).toBe(1);
-        expect(sineCutGenerator.expectedPieceCount?.(undefined)).toBe(1);
-
-        const curves = sineCutGenerator.generate({ width: 100, height: 100 }, () => 0.5, {});
-        expect(curves).toHaveLength(4);
+    it('is one piece for a config with no dims', () => {
+        expect(expectedFor({})).toBe(1);
+        expect(expectedFor(undefined)).toBe(1);
+        expect(sineCutGenerator.generate({ width: 100, height: 100 }, () => 0.5, {}).curves).toHaveLength(4);
     });
 });
 

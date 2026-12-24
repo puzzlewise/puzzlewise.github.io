@@ -69,7 +69,7 @@ describe('triangularCutGenerator', () => {
     });
 
     it('returns the four frame borders first', () => {
-        const curves = triangularCutGenerator.generate(frame, makeSeededRandom(1), { rows: 6, jitter: 0 });
+        const curves = triangularCutGenerator.generate(frame, makeSeededRandom(1), { rows: 6, jitter: 0 }).curves;
         expect(curves.length).toBeGreaterThan(4);
         expect(curves[0].start).toEqual({ x: 0, y: 0 });
         expect(curves[0].end).toEqual({ x: 800, y: 0 });
@@ -90,13 +90,13 @@ describe('triangularCutGenerator', () => {
     });
 
     it('is deterministic for a given seed + config', () => {
-        const c1 = triangularCutGenerator.generate(frame, makeSeededRandom(7), { rows: 8, jitter: 0.3 });
-        const c2 = triangularCutGenerator.generate(frame, makeSeededRandom(7), { rows: 8, jitter: 0.3 });
+        const c1 = triangularCutGenerator.generate(frame, makeSeededRandom(7), { rows: 8, jitter: 0.3 }).curves;
+        const c2 = triangularCutGenerator.generate(frame, makeSeededRandom(7), { rows: 8, jitter: 0.3 }).curves;
         expect(c1.map(c => c.segments)).toEqual(c2.map(c => c.segments));
     });
 
     it('keeps all interior cut endpoints within the frame', () => {
-        const curves = triangularCutGenerator.generate(frame, makeSeededRandom(3), { rows: 6, jitter: 0.4 });
+        const curves = triangularCutGenerator.generate(frame, makeSeededRandom(3), { rows: 6, jitter: 0.4 }).curves;
         const eps = 1e-6;
         for (let i = 4; i < curves.length; i++) {
             for (const pt of [curves[i].start, curves[i].end]) {
@@ -109,7 +109,7 @@ describe('triangularCutGenerator', () => {
     });
 
     it.each([0, 0.4])('emits no duplicate interior edges (jitter %s)', (jitter) => {
-        const curves = triangularCutGenerator.generate(frame, makeSeededRandom(5), { rows: 6, jitter });
+        const curves = triangularCutGenerator.generate(frame, makeSeededRandom(5), { rows: 6, jitter }).curves;
         const seen = new Set<string>();
         const r = (n: number) => Math.round(n * 10) / 10;
         for (let i = 4; i < curves.length; i++) {
@@ -127,7 +127,7 @@ describe('triangularCutGenerator', () => {
             { width: 8192, height: 1 },
             makeSeededRandom(1),
             { rows: 64, jitter: 0 },
-        );
+        ).curves;
         expect(curves.length).toBeGreaterThan(4);
         expect(curves.length).toBeLessThan(8000);
     });
@@ -137,7 +137,7 @@ describe('triangularCutGenerator', () => {
             frame,
             makeSeededRandom(1),
             { rows: 1_000_000, jitter: 0 },
-        );
+        ).curves;
         expect(curves.length).toBeGreaterThan(4);
         expect(curves.length).toBeLessThan(8000);
     });
@@ -147,7 +147,7 @@ describe('triangularCutGenerator', () => {
             { width: Math.round(aspect * 720), height: 720 },
             makeSeededRandom(1),
             { rows: 12, jitter: 0 },
-        ).length;
+        ).curves.length;
 
         expect(curveCount(10)).toBeGreaterThan(2500);
         expect(curveCount(20)).toBeGreaterThan(curveCount(16));
@@ -160,7 +160,7 @@ describe('triangularCutGenerator', () => {
             { width: 8192, height: 24 },
             makeSeededRandom(1),
             { rows: 64, jitter: 0 },
-        );
+        ).curves;
         expect(worstCaseCurves.length).toBeLessThan(8000);
 
         const start = Date.now();
@@ -178,8 +178,8 @@ describe('triangularCutGenerator', () => {
     }, 75_000);
 
     it('jitter changes the interior cuts vs the regular tiling', () => {
-        const regular = triangularCutGenerator.generate(frame, makeSeededRandom(9), { rows: 6, jitter: 0 });
-        const jittered = triangularCutGenerator.generate(frame, makeSeededRandom(9), { rows: 6, jitter: 0.4 });
+        const regular = triangularCutGenerator.generate(frame, makeSeededRandom(9), { rows: 6, jitter: 0 }).curves;
+        const jittered = triangularCutGenerator.generate(frame, makeSeededRandom(9), { rows: 6, jitter: 0.4 }).curves;
         expect(jittered.map(c => c.segments)).not.toEqual(regular.map(c => c.segments));
     });
 
@@ -192,29 +192,29 @@ describe('triangularCutGenerator', () => {
         const v = { x: s.p3.x - s.p0.x, y: s.p3.y - s.p0.y };
         return Math.abs(u.x * v.y - u.y * v.x);
     };
-    const allStraight = (curves: ReturnType<typeof triangularCutGenerator.generate>) =>
+    const allStraight = (curves: Curve[]) =>
         curves.slice(4).every(c => c.segments.length === 1
             && chordCross(c.segments[0], 'cp1') < 1e-6
             && chordCross(c.segments[0], 'cp2') < 1e-6);
 
     it('leaves interior edges straight when smooth is off', () => {
-        const curves = triangularCutGenerator.generate(frame, makeSeededRandom(9), { rows: 6, jitter: 0.3 });
+        const curves = triangularCutGenerator.generate(frame, makeSeededRandom(9), { rows: 6, jitter: 0.3 }).curves;
         expect(allStraight(curves)).toBe(true);
     });
 
     it('stays straight with smooth on but jitter 0', () => {
-        const curves = triangularCutGenerator.generate(frame, makeSeededRandom(9), { rows: 6, jitter: 0, smooth: true });
+        const curves = triangularCutGenerator.generate(frame, makeSeededRandom(9), { rows: 6, jitter: 0, smooth: true }).curves;
         expect(allStraight(curves)).toBe(true);
     });
 
     it('bows at least one interior edge with smooth + jitter', () => {
-        const curves = triangularCutGenerator.generate(frame, makeSeededRandom(9), { rows: 6, jitter: 0.3, smooth: true });
+        const curves = triangularCutGenerator.generate(frame, makeSeededRandom(9), { rows: 6, jitter: 0.3, smooth: true }).curves;
         const bowed = curves.slice(4).some(c => chordCross(c.segments[0], 'cp1') > 1e-3 || chordCross(c.segments[0], 'cp2') > 1e-3);
         expect(bowed).toBe(true);
     });
 
     it('shares a tangent between adjacent smoothed edges at a jittered crossing', () => {
-        const curves = triangularCutGenerator.generate(frame, makeSeededRandom(9), { rows: 6, jitter: 0.3, smooth: true });
+        const curves = triangularCutGenerator.generate(frame, makeSeededRandom(9), { rows: 6, jitter: 0.3, smooth: true }).curves;
         const same = (p: { x: number; y: number }, q: { x: number; y: number }) =>
             Math.abs(p.x - q.x) < 1e-9 && Math.abs(p.y - q.y) < 1e-9;
         let checked = 0;
@@ -232,7 +232,7 @@ describe('triangularCutGenerator', () => {
     });
 
     it('shares a tangent between adjacent smoothed DIAGONAL edges at a jittered crossing', () => {
-        const curves = triangularCutGenerator.generate(frame, makeSeededRandom(9), { rows: 6, jitter: 0.3, smooth: true });
+        const curves = triangularCutGenerator.generate(frame, makeSeededRandom(9), { rows: 6, jitter: 0.3, smooth: true }).curves;
         const same = (p: { x: number; y: number }, q: { x: number; y: number }) =>
             Math.abs(p.x - q.x) < 1e-9 && Math.abs(p.y - q.y) < 1e-9;
         const unit = (a: { x: number; y: number }, b: { x: number; y: number }) => {
@@ -270,13 +270,13 @@ describe('triangularCutGenerator', () => {
     });
 
     it('emits the same interior edge count with smooth on vs off', () => {
-        const off = triangularCutGenerator.generate(frame, makeSeededRandom(4), { rows: 8, jitter: 0.3 });
-        const on = triangularCutGenerator.generate(frame, makeSeededRandom(4), { rows: 8, jitter: 0.3, smooth: true });
+        const off = triangularCutGenerator.generate(frame, makeSeededRandom(4), { rows: 8, jitter: 0.3 }).curves;
+        const on = triangularCutGenerator.generate(frame, makeSeededRandom(4), { rows: 8, jitter: 0.3, smooth: true }).curves;
         expect(on.length).toBe(off.length);
     });
 
     it('keeps smoothed curves within the frame', () => {
-        const curves = triangularCutGenerator.generate(frame, makeSeededRandom(2), { rows: 6, jitter: 0.4, smooth: true });
+        const curves = triangularCutGenerator.generate(frame, makeSeededRandom(2), { rows: 6, jitter: 0.4, smooth: true }).curves;
         const eps = 1e-6;
         for (let i = 4; i < curves.length; i++) {
             for (let t = 0; t <= 1; t += 0.02) {
@@ -308,7 +308,7 @@ describe('border jitter clamp', () => {
             for (let seed = 0; seed < 200; seed++) {
                 const curves = triangularCutGenerator.generate(
                     frame, makeSeededRandom(seed), { rows, ...preset },
-                );
+                ).curves;
                 for (let i = 4; i < curves.length; i++) {
                     for (const p of [curves[i].pointAt(0), curves[i].pointAt(1)]) {
                         checked++;
@@ -336,7 +336,7 @@ describe('border jitter clamp', () => {
             for (let seed = 0; seed < 200; seed++) {
                 const curves = triangularCutGenerator.generate(
                     frame, makeSeededRandom(seed), { rows, ...preset },
-                );
+                ).curves;
                 for (let i = 4; i < curves.length; i++) {
                     for (let s = 0; s <= 50; s++) {
                         const p = curves[i].pointAt(s / 50);
@@ -404,8 +404,8 @@ describe('triangle row cap', () => {
     });
 
     it('generates the same lattice for rows 64 as for rows 16 because crafted row counts must be clamped to the cap', () => {
-        const capped = triangularCutGenerator.generate(frame, makeSeededRandom(1), { rows: 16, jitter: 0.3 });
-        const crafted = triangularCutGenerator.generate(frame, makeSeededRandom(1), { rows: 64, jitter: 0.3 });
+        const capped = triangularCutGenerator.generate(frame, makeSeededRandom(1), { rows: 16, jitter: 0.3 }).curves;
+        const crafted = triangularCutGenerator.generate(frame, makeSeededRandom(1), { rows: 64, jitter: 0.3 }).curves;
         expect(crafted.map(c => c.segments)).toEqual(capped.map(c => c.segments));
     });
 });
