@@ -145,7 +145,6 @@ describe('facesToPieceDefinitions: 2×2 grid', () => {
                 if (edge.mateEdgeId === -1) continue;
                 const mate = edgeMap.get(edge.mateEdgeId)!;
                 expect(edge.sharedEdgeKey).toBe(mate.sharedEdgeKey);
-                expect(edge.isFirstSide).not.toBe(mate.isFirstSide);
             }
         }
     });

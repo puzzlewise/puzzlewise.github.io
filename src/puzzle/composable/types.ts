@@ -13,6 +13,5 @@ export interface EdgeDefinition {
     mateEdgeId: number;
     matePieceId: number;
     sharedEdgeKey?: string;
-    isFirstSide?: boolean;
     curvePoints?: Point[];
 }
