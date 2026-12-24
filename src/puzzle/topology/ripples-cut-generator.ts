@@ -55,7 +55,10 @@ export function generateRipples(frame: Size, random: () => number, config: unkno
 
 export const ripplesCutGenerator: BaseCutGenerator = {
     id: 'ripples',
-    generate: (frame, random, config) => ({ curves: generateRipples(frame, random, config).curves }),
+    generate: (frame, random, config) => {
+        const { curves, pieceCount } = generateRipples(frame, random, config);
+        return { curves, expectedPieceCount: pieceCount };
+    },
 };
 
 function seedFromFloat(v: number): number {

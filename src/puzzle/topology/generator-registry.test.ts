@@ -44,7 +44,7 @@ describe('generator-registry', () => {
         expect(listTabGeneratorIds()).toContain('traced');
     });
 
-    const PIECE_COUNT_EXEMPT = ['ripples', 'triangular', 'venn'];
+    const PIECE_COUNT_EXEMPT = ['triangular', 'venn'];
 
     it('every registered base cut returns an expected piece count or is listed exempt', () => {
         const config = {
