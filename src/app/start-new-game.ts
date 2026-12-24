@@ -47,7 +47,7 @@ export interface StartNewGameDeps {
     persistNewPuzzle: (state: GameState) => void;
     onGameAnalytics: (data: NewGameData, state: GameState) => void;
     replacedGameAnalytics: () => ReplacedGameData | undefined;
-    hasCurrentGame: () => boolean;
+    hasPlayableGame: () => boolean;
     prefetchPhoto: (url: string) => void;
 }
 
@@ -76,7 +76,7 @@ export async function startNewGame(
     const controller = new AbortController();
     showLoadingOverlay(
         undefined,
-        deps.hasCurrentGame() ? { onCancel: () => controller.abort() } : {},
+        deps.hasPlayableGame() ? { onCancel: () => controller.abort() } : {},
     );
 
     const viewport = {

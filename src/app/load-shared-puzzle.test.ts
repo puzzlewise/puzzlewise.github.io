@@ -85,7 +85,7 @@ describe('loadSharedPuzzle', () => {
             backgroundColor: { adopt },
             onGameAnalytics,
             replacedGameAnalytics,
-            hasCurrentGame: () => false,
+            hasPlayableGame: () => false,
         };
     });
 
@@ -380,11 +380,11 @@ describe('loadSharedPuzzle', () => {
     it('passes onCancel to the overlay only when a game is installed', async () => {
         vi.mocked(createNewGameAsync).mockResolvedValue(makeAsyncGenerationResult());
 
-        await loadSharedPuzzle(payload(), undefined, { ...deps, hasCurrentGame: () => true });
+        await loadSharedPuzzle(payload(), undefined, { ...deps, hasPlayableGame: () => true });
         expect(vi.mocked(showLoadingOverlay).mock.calls[0][1]?.onCancel).toBeTypeOf('function');
 
         vi.mocked(showLoadingOverlay).mockClear();
-        await loadSharedPuzzle(payload(), undefined, { ...deps, hasCurrentGame: () => false });
+        await loadSharedPuzzle(payload(), undefined, { ...deps, hasPlayableGame: () => false });
         expect(vi.mocked(showLoadingOverlay).mock.calls[0][1]?.onCancel).toBeUndefined();
     });
 
@@ -395,7 +395,7 @@ describe('loadSharedPuzzle', () => {
             return realCreateNewGameAsync(imageUrl, imageSize, viewport, grid, options, signal);
         });
 
-        const promise = loadSharedPuzzle(payload(), undefined, { ...deps, hasCurrentGame: () => true });
+        const promise = loadSharedPuzzle(payload(), undefined, { ...deps, hasPlayableGame: () => true });
         const onCancel = vi.mocked(showLoadingOverlay).mock.calls[0][1]!.onCancel!;
         onCancel();
 
@@ -436,7 +436,7 @@ describe('loadSharedPuzzle', () => {
         });
 
         const promise = loadSharedPuzzle(
-            payload(), undefined, { ...deps, hasCurrentGame: () => true }, 'repro',
+            payload(), undefined, { ...deps, hasPlayableGame: () => true }, 'repro',
         );
         vi.mocked(showLoadingOverlay).mock.calls[0][1]!.onCancel!();
         await promise;

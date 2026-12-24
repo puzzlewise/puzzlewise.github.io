@@ -22,7 +22,7 @@ export interface LoadSharedPuzzleDeps {
     backgroundColor: BackgroundColorControl;
     onGameAnalytics: (data: NewGameData, state: GameState) => void;
     replacedGameAnalytics: (savedState: GameState | undefined) => ReplacedGameData | undefined;
-    hasCurrentGame: () => boolean;
+    hasPlayableGame: () => boolean;
 }
 
 export async function loadSharedPuzzle(
@@ -35,7 +35,7 @@ export async function loadSharedPuzzle(
     const controller = new AbortController();
     showLoadingOverlay(
         undefined,
-        deps.hasCurrentGame() ? { onCancel: () => controller.abort() } : {},
+        deps.hasPlayableGame() ? { onCancel: () => controller.abort() } : {},
     );
     try {
         const imageSize = { width: payload.is[0], height: payload.is[1] };
