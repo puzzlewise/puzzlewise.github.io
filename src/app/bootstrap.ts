@@ -237,7 +237,7 @@ export function bootstrap(
             if (state === savedNewPuzzle) saveGameContext(state.seed, data, currentGameStartedAt);
         },
         replacedGameAnalytics,
-        hasCurrentGame: () => session.hasPlayableGame(),
+        hasPlayableGame: () => session.hasPlayableGame(),
         prefetchPhoto: (url) => renderer.prefetchPhoto(url),
     };
 
@@ -283,7 +283,7 @@ export function bootstrap(
         backgroundColor,
         onGameAnalytics: startNewGameDeps.onGameAnalytics,
         replacedGameAnalytics,
-        hasCurrentGame: startNewGameDeps.hasCurrentGame,
+        hasPlayableGame: startNewGameDeps.hasPlayableGame,
     };
 
     const shareLinks = createShareLinkLoader({

@@ -390,7 +390,7 @@ describe('bootstrap', () => {
         expect(devSolve).toBe(toolbarSolve);
     });
 
-    it("wires both start/share deps objects' hasCurrentGame to the session", () => {
+    it("wires both start/share deps objects' hasPlayableGame to the session", () => {
         bootstrap(root);
         const session = createdSession();
 
@@ -401,20 +401,20 @@ describe('bootstrap', () => {
         const startNewGameDeps = vi.mocked(startNewGame).mock.calls.at(-1)![2];
         const sharedDeps = vi.mocked(loadSharedPuzzle).mock.calls.at(-1)![2];
 
-        expect(startNewGameDeps.hasCurrentGame(), 'startNewGameDeps: nothing installed yet').toBe(false);
-        expect(sharedDeps.hasCurrentGame(), 'sharedDeps: nothing installed yet').toBe(false);
+        expect(startNewGameDeps.hasPlayableGame(), 'startNewGameDeps: nothing installed yet').toBe(false);
+        expect(sharedDeps.hasPlayableGame(), 'sharedDeps: nothing installed yet').toBe(false);
 
         session.install(makeGameState());
 
-        expect(startNewGameDeps.hasCurrentGame(), 'startNewGameDeps: a game is now installed').toBe(true);
-        expect(sharedDeps.hasCurrentGame(), 'sharedDeps: a game is now installed').toBe(true);
+        expect(startNewGameDeps.hasPlayableGame(), 'startNewGameDeps: a game is now installed').toBe(true);
+        expect(sharedDeps.hasPlayableGame(), 'sharedDeps: a game is now installed').toBe(true);
 
-        expect(sharedDeps.hasCurrentGame).toBe(startNewGameDeps.hasCurrentGame);
+        expect(sharedDeps.hasPlayableGame).toBe(startNewGameDeps.hasPlayableGame);
 
         const hasPlayableGameSpy = vi.spyOn(session, 'hasPlayableGame');
         const currentSpy = vi.spyOn(session, 'current');
         try {
-            startNewGameDeps.hasCurrentGame();
+            startNewGameDeps.hasPlayableGame();
             expect(hasPlayableGameSpy).toHaveBeenCalled();
             expect(currentSpy).not.toHaveBeenCalled();
         } finally {

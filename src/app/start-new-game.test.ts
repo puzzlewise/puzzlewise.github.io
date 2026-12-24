@@ -91,7 +91,7 @@ describe('startNewGame', () => {
             persistNewPuzzle,
             onGameAnalytics,
             replacedGameAnalytics,
-            hasCurrentGame: () => false,
+            hasPlayableGame: () => false,
             prefetchPhoto,
         };
     });
@@ -575,7 +575,7 @@ describe('startNewGame', () => {
         await startNewGame(
             { cols: 2, rows: 2 },
             noTracedTabsOptions(),
-            { ...deps, hasCurrentGame: () => true },
+            { ...deps, hasPlayableGame: () => true },
         );
         expect(vi.mocked(showLoadingOverlay).mock.calls[0][1]?.onCancel).toBeTypeOf('function');
 
@@ -583,7 +583,7 @@ describe('startNewGame', () => {
         await startNewGame(
             { cols: 2, rows: 2 },
             noTracedTabsOptions(),
-            { ...deps, hasCurrentGame: () => false },
+            { ...deps, hasPlayableGame: () => false },
         );
         expect(vi.mocked(showLoadingOverlay).mock.calls[0][1]?.onCancel).toBeUndefined();
     });
@@ -598,7 +598,7 @@ describe('startNewGame', () => {
         const promise = startNewGame(
             { cols: 2, rows: 2 },
             noTracedTabsOptions(),
-            { ...deps, hasCurrentGame: () => true },
+            { ...deps, hasPlayableGame: () => true },
         );
         const onCancel = vi.mocked(showLoadingOverlay).mock.calls[0][1]!.onCancel!;
         onCancel();
@@ -625,7 +625,7 @@ describe('startNewGame', () => {
         await startNewGame(
             { cols: 4, rows: 3 },
             noTracedTabsOptions(),
-            { ...deps, container, hasCurrentGame: () => true },
+            { ...deps, container, hasPlayableGame: () => true },
             'dev',
         );
         const started = umamiTrack.mock.calls
@@ -644,7 +644,7 @@ describe('startNewGame', () => {
         const promise = startNewGame(
             { cols: 4, rows: 3 },
             noTracedTabsOptions(),
-            { ...deps, container, hasCurrentGame: () => true },
+            { ...deps, container, hasPlayableGame: () => true },
             'dev',
         );
         vi.mocked(showLoadingOverlay).mock.calls[0][1]!.onCancel!();
@@ -702,7 +702,7 @@ describe('startNewGame', () => {
         const promise = startNewGame(
             { cols: 2, rows: 2 },
             { cutStyle: 'wavy', pickedImage: makeCandidateImage() },
-            { ...deps, hasCurrentGame: () => true },
+            { ...deps, hasPlayableGame: () => true },
         );
         await vi.waitFor(() => expect(createNewGameAsync).toHaveBeenCalled());
         vi.mocked(showLoadingOverlay).mock.calls[0][1]!.onCancel!();
@@ -731,7 +731,7 @@ describe('startNewGame', () => {
         await startNewGame(
             { cols: 2, rows: 2 },
             { cutStyle: 'wavy' },
-            { ...deps, hasCurrentGame: () => true },
+            { ...deps, hasPlayableGame: () => true },
         );
 
         expect(triggerPhotoDownload).not.toHaveBeenCalled();
@@ -752,7 +752,7 @@ describe('startNewGame', () => {
         await startNewGame(
             { cols: 2, rows: 2 },
             { cutStyle: 'wavy' },
-            { ...deps, hasCurrentGame: () => true },
+            { ...deps, hasPlayableGame: () => true },
         );
 
         expect(capturedSignal?.aborted).toBe(true);
