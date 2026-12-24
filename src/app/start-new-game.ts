@@ -105,11 +105,9 @@ export async function startNewGame(
         const proxyBaseUrl = fetchesPhotos ? getImageProxyBaseUrl() : null;
         const fetchProxy = fetchesPhotos ? resolveImageProxy(altProxyUrl) : undefined;
 
-        const photo: DisplayImage | null = imageSource !== 'blank' && pickedImage
-            ? pickedImage
-            : fetchProxy
-                ? await resolveUnsplashImage(fetchProxy, imageCategory ?? 'any', vibrant, orientation, controller.signal, queryOverride)
-                : null;
+        const photo: DisplayImage | null = pickedImage ?? (fetchProxy
+            ? await resolveUnsplashImage(fetchProxy, imageCategory ?? 'any', vibrant, orientation, controller.signal, queryOverride)
+            : null);
 
         let downloadLocation: string | undefined;
         let pageDraw: PageDraw | undefined;
