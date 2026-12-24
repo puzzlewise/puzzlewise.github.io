@@ -852,11 +852,12 @@ into a regression test — the exception is the rare row where the
 per-style config didn't fit and `styleConfig` was replaced by
 `PieceCountMismatchData.styleConfigOmitted`.
 
-`expected` and `actual` are PRE-STRIP, GENERATION-GRID counts, while
-`cols`/`rows` are the USER grid. For a borderless puzzle these legitimately
-disagree: a borderless 16x12 oversizes to 18x14 = 252 faces before the outer
-ring is stripped, so `expected: 252` alongside `cols: 16, rows: 12` is
-correct, not a contradiction. The user grid is what a replay needs.
+`expected` and `actual` are PRE-STRIP counts, while `cols`/`rows` are the
+USER grid. `expected` is not always `cols * rows`: ripples only aims for
+that number, and a borderless sine 16x12 oversizes to 18x14 = 252 faces
+before the outer ring is stripped, so `expected: 252` alongside
+`cols: 16, rows: 12` is correct, not a contradiction. The user grid is what
+a replay needs.
 
 No `delta` property: it is `actual - expected` and both are here, so the
 CSV export computes it — compute it to triage, not just to size the
@@ -864,7 +865,10 @@ problem. Its SIGN, not its magnitude, is the discriminator between the two
 populations described below: a fused-face defect always gives
 `actual < expected`, a self-intersecting-cut artifact always gives
 `actual > expected`. So `actual < expected` is the incident query and
-`actual > expected` is the triage bucket. Magnitude is a weak hint at
+`actual > expected` is the triage bucket. Exception: with `imageWidth` or
+`imageHeight` over about 6000, `buildDCEL` can lose faces on any base cut.
+The app's own images are 1080 px wide, so such a row almost always comes
+from a crafted share link. Magnitude is a weak hint at
 best — the extreme configs surveyed for #512 overshot by large factors
 (`expected 48, actual 4881`), but a milder self-intersection lands only a
 face or two over (`generator.test.ts` pins wavy 2x2 at `hf`/`vf` = 10
@@ -1018,11 +1022,11 @@ rather than health:
 
 ### `PieceCountMismatchData.expected`
 
- Faces the base cut intended to produce. Pre-strip, generation-grid.
+ Faces the base cut intended to produce. Pre-strip.
 
 ### `PieceCountMismatchData.actual`
 
- Faces the pipeline actually yielded. Pre-strip, generation-grid.
+ Faces the pipeline actually yielded. Pre-strip.
 
 ### `PieceCountMismatchData.seed`
 
