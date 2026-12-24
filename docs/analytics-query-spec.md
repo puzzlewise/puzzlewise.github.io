@@ -995,28 +995,26 @@ reading a small overshoot as a defect.
 
 ### `PieceCountMismatchData.baseCut`
 
-The base-cut generator that declared the expectation — `'sine'` on
-every row today, because sine is the only generator that implements
-`expectedPieceCount`.
+The base-cut generator that returned the expected count.
 
 NOT derivable from `cutStyle`, and the mapping is not onto: the
 mismatch is a property of the base cut, and only THREE cut styles reach
 a checked one. Sine-based Classic (i.e. a puzzle carrying
-`classicConfig.traceSetVersion`), Wavy, and a Composable game left on
-its default `'sine'` base cut. The rest are structurally exempt and can
+`classicConfig.traceSetVersion`), Wavy, and a Composable game whose base
+cut returns an expected count. The rest are structurally exempt and can
 never appear here, which matters because their absence is silence
 rather than health:
 
 - `triangles` — the shipped preset hardcodes `baseCutGenerator:
-  'triangular'` (`cut-style-strategies.ts`), which declares no expected
+  'triangular'` (`cut-style-strategies.ts`), which returns no expected
   count. Zero Triangles rows says nothing about Triangles.
 - `fractal` — a different generator entirely; it never reaches the
   topology pipeline.
 - legacy `classic` (no `classicConfig`) — runs `generateProceduralPuzzle`
   and produces no topology result to check.
-- `composable` on any base cut but `'sine'` — no other registered base
-  cut declares an expected count. Such games reach production through
-  share links: the decoder accepts any registered base-cut id.
+- `composable` on a base cut that returns no expected count. Such games
+  reach production through share links: the decoder accepts any
+  registered base-cut id.
 
 ### `PieceCountMismatchData.expected`
 

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { computeOuterLoopArea, generateTopologyPuzzle } from './generator.js';
 import type { TopologyGeneratorConfig } from './generator.js';
-import { registerBaseCutGenerator, registerTabGenerator } from './generator-registry.js';
+import { getBaseCutGenerator, registerBaseCutGenerator, registerTabGenerator } from './generator-registry.js';
 import type { BaseCutGenerator, TabGenerator } from './plugin-types.js';
 import { Curve } from './curve.js';
 import { diagnostics } from '../../diagnostics.js';
@@ -584,6 +584,41 @@ describe('generateTopologyPuzzle piece-count invariant', () => {
             { baseCutGeneratorId: fake.id, tabGeneratorId: 'none', minPieceArea: 0 },
         );
 
+        expect(pieceCountMismatch).toBeUndefined();
+    });
+
+    it('reports a ripples puzzle that comes out a piece short', () => {
+        const ripples = getBaseCutGenerator('ripples');
+        const missingCut: BaseCutGenerator = {
+            id: 'fake-ripples-missing-cut',
+            generate: (frame, random, config) => {
+                const cut = ripples.generate(frame, random, config);
+                return { ...cut, curves: cut.curves.slice(0, -1) };
+            },
+        };
+        registerBaseCutGenerator(missingCut);
+
+        const { pieces, pieceCountMismatch } = generateTopologyPuzzle(
+            6, 4, { width: 1080, height: 722 }, seededRandom(1),
+            { baseCutGeneratorId: missingCut.id, tabGeneratorId: 'none' },
+        );
+
+        expect(pieceCountMismatch).toEqual({
+            expected: pieces.length + 1,
+            actual: pieces.length,
+            baseCutId: missingCut.id,
+        });
+    });
+
+    it.each([
+        ['with tabs', { width: 1080, height: 722 }, { tabGeneratorId: 'classic' }],
+        ['asked for borderless', { width: 1080, height: 722 }, { tabGeneratorId: 'none', borderless: true }],
+        ['too small for a ring', { width: 3, height: 3 }, { tabGeneratorId: 'none' }],
+    ])('reports nothing for a healthy ripples puzzle %s', (_name, frame, config) => {
+        const { pieces, pieceCountMismatch } = generateTopologyPuzzle(
+            6, 4, frame, seededRandom(1), { baseCutGeneratorId: 'ripples', ...config },
+        );
+        expect(pieces.length).toBeGreaterThan(0);
         expect(pieceCountMismatch).toBeUndefined();
     });
 
