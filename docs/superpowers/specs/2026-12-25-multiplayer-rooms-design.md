@@ -1,7 +1,7 @@
 # Multiplayer rooms — design
 
 **Date:** 2026-12-25
-**Status:** Draft, awaiting approval
+**Status:** Approved (2026-12-25)
 **Issue:** #847
 
 File paths below are as of `de6b94f3`. A refactor touching most of the code is
