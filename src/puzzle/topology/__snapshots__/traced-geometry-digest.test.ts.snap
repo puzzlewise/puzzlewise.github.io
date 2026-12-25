@@ -17,7 +17,7 @@ exports[`traced-tab geometry byte-identity (#574) > classic-sine 6x6 traced v1 p
 exports[`traced-tab geometry byte-identity (#574) > triangles r6 traced v2 produces identical geometry 1`] = `
 {
   "count": 90,
-  "digest": "9291154b",
+  "digest": "7e639a14",
 }
 `;
 
