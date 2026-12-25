@@ -69,4 +69,32 @@ describe('createCutStylePicker', () => {
         expect(classicBtn.classList.contains('cut-style-option--selected')).toBe(false);
         expect(fractalBtn.classList.contains('cut-style-option--selected')).toBe(true);
     });
+
+    function buttonFor(id: string): HTMLElement {
+        const section = createCutStylePicker({ selectedCutStyleId: 'classic', onSelect: vi.fn() });
+        return section.querySelector(`[data-cut-style-id="${id}"]`) as HTMLElement;
+    }
+
+    it.each(['classic', 'fractal', 'wavy', 'triangles'])(
+        'shows a piece outline in the text color instead of the description for %s',
+        (id) => {
+            const btn = buttonFor(id);
+            expect(btn.querySelector('svg')?.getAttribute('stroke')).toBe('currentColor');
+            expect(btn.querySelector('svg path')?.getAttribute('d')).toMatch(/^M.*z$/);
+            expect(btn.querySelector('.cut-style-desc')).toBeNull();
+        },
+    );
+
+    it('keeps the description as hidden text for screen readers and hides the outline from them', () => {
+        const btn = buttonFor('fractal');
+        expect(btn.querySelector('.visually-hidden')?.textContent).toBe('Organic circle-packing');
+        expect(btn.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+    });
+
+    it('keeps the visible description for Composable, which has no typical piece', () => {
+        const btn = buttonFor('composable');
+        expect(btn.querySelector('svg')).toBeNull();
+        expect(btn.querySelector('.cut-style-desc')?.textContent).toBe('Experimental — customizable cuts');
+        expect(btn.querySelector('.visually-hidden')).toBeNull();
+    });
 });
