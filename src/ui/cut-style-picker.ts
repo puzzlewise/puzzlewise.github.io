@@ -1,5 +1,6 @@
 import { CUT_STYLE_OPTIONS } from '../game/cut-styles.js';
 import type { CutStyleOption } from '../game/cut-styles.js';
+import { createCutStyleOutline } from './cut-style-outline.js';
 
 export interface CutStylePickerOptions {
     selectedCutStyleId: string;
@@ -38,8 +39,11 @@ export function createCutStylePicker(opts: CutStylePickerOptions): HTMLElement {
         label.className = 'cut-style-label';
         label.textContent = opt.label;
 
+        const outline = createCutStyleOutline(opt.id);
+        if (outline) btn.appendChild(outline);
+
         const desc = document.createElement('span');
-        desc.className = 'cut-style-desc';
+        desc.className = outline ? 'visually-hidden' : 'cut-style-desc';
         desc.textContent = opt.description;
 
         btn.appendChild(label);
