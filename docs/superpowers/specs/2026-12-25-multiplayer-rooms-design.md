@@ -378,7 +378,9 @@ whole 192-piece puzzle is roughly 15,000–65,000 incoming messages.
 
 **Open:** whether the 20:1 ratio applies to the free plan's daily quota. If
 messages count raw, the quota covers at least one large puzzle a day and
-probably several; at 20:1, twenty times that.
+probably several; at 20:1, twenty times that. Cloudflare's analytics count
+each message as one request (check 1 below); the metered figure is visible only
+in the dashboard. Plan on raw counting until Adrian has read it.
 
 ### Quota shared with the image proxy
 
@@ -397,13 +399,18 @@ The image proxy must keep working whatever the rooms use (Adrian,
 - If that holds, rooms draw on the shared pool only for creating a room and for
   each connect or reconnect.
 
-**Open:** whether Durable Object requests really are a separate pool. If they
-are not, the rooms need isolating from the proxy before launch. Options then: a
-second Cloudflare account (the Self-Serve Subscription Agreement, 2.2.1(c),
-forbids use "intended to circumvent Service-specific usage limits, quotas",
-which Claude reads as a risk for an account opened for this reason), Workers
-Paid at $5 a month, or a daily cap the room Worker enforces on itself. Adrian
-decides.
+**Measured (check 1 below):** 2,006 WebSocket messages added nothing to the
+Worker's request count in Cloudflare's analytics, so the reading above holds.
+Rooms draw on the shared pool only for creating a room and for each connect or
+reconnect; on a phone, every return to the app after more than 5 s is a
+reconnect. The rooms do not need a separate account to protect the proxy.
+
+Should the dashboard's usage page contradict this, the rooms need isolating
+from the proxy before launch. Options then: a second Cloudflare account (the
+Self-Serve Subscription Agreement, 2.2.1(c), forbids use "intended to
+circumvent Service-specific usage limits, quotas", which Claude reads as a risk
+for an account opened for this reason), Workers Paid at $5 a month, or a daily
+cap the room Worker enforces on itself. Adrian decides.
 
 ## Verify before building on it
 
@@ -419,6 +426,52 @@ These are the first steps of the plan, as throwaway tests outside the app:
    Firefox across cut styles and compare mate-graph digests.
 
 If the second or third fails, come back to Adrian before continuing.
+
+### Results (2026-12-26)
+
+1. **Quota counting.** Hibernation works on the free plan with the EU
+   jurisdiction, and an idle socket was still open after 6 minutes. In
+   Cloudflare's analytics 2,006 messages added one Durable Object request
+   each and no Worker requests. 500 pings answered by
+   `setWebSocketAutoResponse` were counted nowhere and did not wake the
+   object. Still open: the dashboard reading for the 20:1 question.
+2. **Connection loss.** Passed on a Pixel 7a (Chrome 159) for app switches and
+   Wi-Fi loss. Screen locks on the iPad and the Pixel 9a have not been run.
+   - Chrome on Android closes the socket 5 s after the browser leaves the
+     foreground and freezes the page after 60 s.
+   - Back in the foreground, a new connection is up in 0.1–0.4 s. If an
+     attempt started while hidden is still pending, in this tab or another tab
+     of the app, it took up to 16 s: only one WebSocket handshake runs at a
+     time per server address, and an attempt made in the background stalls
+     instead of failing.
+   - After a Wi-Fi drop the server is never told. The dead connection was
+     still listed 9 minutes later.
+3. **Structure agreement.** Passed. 2,800 puzzles (7 style variants, 24 to
+   192 pieces) gave identical piece counts, mate graphs, edge ids and auto
+   groups in Chrome, Firefox, Safari, Playwright's WebKit and Node 22, 24 and
+   26; 560 of them also on the Pixel 7a and the iPad (iPadOS 17.7).
+   Coordinates were not identical: about 4 % of triangles puzzles differ
+   between engines, by up to 0.48 px. The digest has to leave coordinates out,
+   as designed.
+
+What follows for the design:
+
+- **No connecting while hidden.** The client never opens a connection while
+  the page is hidden. When the page becomes hidden it closes a socket that is
+  still connecting and cancels retries. It reconnects at once when the page
+  becomes visible or the network returns.
+- **Reconnecting is routine on a phone.** It follows every app switch longer
+  than 5 s and normally takes well under a second. Proposed for the mockups,
+  not yet agreed with Adrian: the "reconnecting" notice appears only once
+  reconnecting has taken longer than about a second.
+- **Dead connections.** The server closes a connection that has sent no
+  message and no ping for 30 s (Claude's starting value), releases its holds
+  and frees its place in the player count. It checks when a message or a
+  connection arrives, so this needs no timer.
+- **Pings.** Clients ping through the auto-response pair every 10 s while
+  visible and every 5 s while holding; the server reads the last ping time
+  with `getWebSocketAutoResponseTimestamp`. Pings are free, so they can
+  replace the `keepalive` operation. The builder decides.
 
 ## Analytics
 
