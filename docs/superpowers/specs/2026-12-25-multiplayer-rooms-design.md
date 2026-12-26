@@ -379,8 +379,10 @@ whole 192-piece puzzle is roughly 15,000–65,000 incoming messages.
 **Open:** whether the 20:1 ratio applies to the free plan's daily quota. If
 messages count raw, the quota covers at least one large puzzle a day and
 probably several; at 20:1, twenty times that. Cloudflare's analytics count
-each message as one request (check 1 below); the metered figure is visible only
-in the dashboard. Plan on raw counting until Adrian has read it.
+each message as one request (check 1 below), and the docs say the ratio never
+shows in analytics. The dashboard's Limits page does not list Workers or
+Durable Objects (Adrian, 2026-12-26), so the metered figure cannot be read
+anywhere today. Plan on raw counting.
 
 ### Quota shared with the image proxy
 
@@ -405,8 +407,8 @@ Rooms draw on the shared pool only for creating a room and for each connect or
 reconnect; on a phone, every return to the app after more than 5 s is a
 reconnect. The rooms do not need a separate account to protect the proxy.
 
-Should the dashboard's usage page contradict this, the rooms need isolating
-from the proxy before launch. Options then: a second Cloudflare account (the
+Should real use contradict this, the rooms need isolating from the proxy.
+Options then: a second Cloudflare account (the
 Self-Serve Subscription Agreement, 2.2.1(c), forbids use "intended to
 circumvent Service-specific usage limits, quotas", which Claude reads as a risk
 for an account opened for this reason), Workers Paid at $5 a month, or a daily
@@ -434,7 +436,7 @@ If the second or third fails, come back to Adrian before continuing.
    Cloudflare's analytics 2,006 messages added one Durable Object request
    each and no Worker requests. 500 pings answered by
    `setWebSocketAutoResponse` were counted nowhere and did not wake the
-   object. Still open: the dashboard reading for the 20:1 question.
+   object. Still open: the 20:1 question, which the dashboard does not answer.
 2. **Connection loss.** Passed: app switches and Wi-Fi loss on a Pixel 7a,
    screen locks of 45 s and 5 min on the iPad (iPadOS 17.7) and a Pixel 9a
    (Chrome 159, in Battery Saver by the end of the long lock).
