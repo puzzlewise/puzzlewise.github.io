@@ -175,6 +175,32 @@ export function makeMatedPiecePair(): { piece0: Piece; piece1: Piece } {
     return { piece0, piece1 };
 }
 
+export function makeMatedRow(count: number): Piece[] {
+    return Array.from({ length: count }, (_, i) => {
+        const base = i * 10;
+        const hasNext = i < count - 1;
+        const hasPrevious = i > 0;
+        return makePiece({ id: i, edges: [
+            {
+                id: base, matePieceId: -1, mateEdgeId: -1,
+                path: '', start: { x: 0, y: 0 }, end: { x: 100, y: 0 },
+            },
+            {
+                id: base + 1, matePieceId: hasNext ? i + 1 : -1, mateEdgeId: hasNext ? base + 13 : -1,
+                path: '', start: { x: 100, y: 0 }, end: { x: 100, y: 100 },
+            },
+            {
+                id: base + 2, matePieceId: -1, mateEdgeId: -1,
+                path: '', start: { x: 100, y: 100 }, end: { x: 0, y: 100 },
+            },
+            {
+                id: base + 3, matePieceId: hasPrevious ? i - 1 : -1, mateEdgeId: hasPrevious ? base - 9 : -1,
+                path: '', start: { x: 0, y: 100 }, end: { x: 0, y: 0 },
+            },
+        ] });
+    });
+}
+
 export function makeMatedPairState(rotation: number, nudge = { x: 0, y: 0 }): GameState {
     const { piece0, piece1 } = makeMatedPiecePair();
     const into: PieceGroup = {
