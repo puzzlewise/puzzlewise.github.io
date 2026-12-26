@@ -5,6 +5,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi, type Mock, type MockInstance } from 'vitest';
 import type { GameState, Piece, PieceGroup } from '../model/types.js';
 import type { MergeResult } from '../game/group-merging.js';
+import type { TableEdit } from '../game/table-edit.js';
 import { RotationFocus, ViewportTransform } from '../interaction/index.js';
 import { SnapProximityPositionController } from '../interaction/snap-proximity-position-controller.js';
 import { createFakeRenderer, type FakeRenderer } from '../test-helpers/fake-renderer.js';
@@ -45,6 +46,7 @@ vi.mock('../ui/index.js', async (importOriginal) => {
 });
 
 import { createRotationUi } from './rotation-ui.js';
+import { createTableEdits } from '../interaction/table-edits.js';
 
 function lastButtonsHandle(): RotateButtonsHandle {
     const last = vi.mocked(createRotateButtons).mock.results.at(-1);
@@ -98,8 +100,10 @@ describe('createRotationUi', () => {
     let state: GameState | undefined;
     let save: Mock<(state: GameState) => void>;
     let applyMerge: Mock<
-        (state: GameState, result: MergeResult, droppedGroupIds: readonly number[]) => void
+        (state: GameState, result: MergeResult, droppedGroupIds: readonly number[]) => boolean
     >;
+    let onCompleted: Mock<(state: GameState) => void>;
+    let edits: TableEdit[];
     let snapStart: MockInstance<SnapProximityPositionController['start']>;
     let snapStop: MockInstance<SnapProximityPositionController['stop']>;
 
@@ -115,7 +119,9 @@ describe('createRotationUi', () => {
         rotationFocus = new RotationFocus();
         state = makeStateWithGroup();
         save = vi.fn();
-        applyMerge = vi.fn();
+        applyMerge = vi.fn(() => false);
+        onCompleted = vi.fn();
+        edits = [];
     });
 
     afterEach(() => {
@@ -126,6 +132,8 @@ describe('createRotationUi', () => {
     });
 
     function make() {
+        const tableEdits = createTableEdits({ getState: () => state, renderer });
+        tableEdits.setListener((edit) => edits.push(edit));
         return createRotationUi({
             container,
             renderer,
@@ -134,6 +142,8 @@ describe('createRotationUi', () => {
             getState: () => state,
             save,
             applyMerge,
+            onCompleted,
+            tableEdits,
         });
     }
 
@@ -492,6 +502,45 @@ describe('createRotationUi', () => {
             expect(save).toHaveBeenCalledWith(state);
         });
 
+        function useMatedPair(): void {
+            const { piece0, piece1 } = makeMatedPiecePair();
+            state = makeGameState({
+                pieces: [piece0, piece1],
+                groups: [
+                    makeCenteredGroup(10, 0, { x: 50, y: 50 }),
+                    makeCenteredGroup(11, 1, { x: 150, y: 50 }),
+                ],
+                rotationMode: 'free',
+            });
+        }
+
+        it('runs the completion after the commit is out and before the save', () => {
+            useMatedPair();
+            make();
+            applyMerge.mockReturnValue(true);
+            let editsWhenCompleted = -1;
+            onCompleted.mockImplementation(() => {
+                editsWhenCompleted = edits.length;
+            });
+
+            handleOptions().onCommit(11);
+
+            expect(onCompleted).toHaveBeenCalledExactlyOnceWith(state);
+            expect(editsWhenCompleted).toBe(1);
+            expect(save.mock.invocationCallOrder[0])
+                .toBeGreaterThan(onCompleted.mock.invocationCallOrder[0]);
+        });
+
+        it('does not run the completion for a merge that leaves the puzzle unfinished', () => {
+            useMatedPair();
+            make();
+
+            handleOptions().onCommit(11);
+
+            expect(applyMerge).toHaveBeenCalledTimes(1);
+            expect(onCompleted).not.toHaveBeenCalled();
+        });
+
         it.each([
             ['distance', { x: 175, y: 50 }, 0],
             ['rotation', { x: 150, y: 50 }, 15],
@@ -528,6 +577,123 @@ describe('createRotationUi', () => {
             expect(() => handleOptions().onCommit(9)).not.toThrow();
             expect(applyMerge).not.toHaveBeenCalled();
             expect(save).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('table edits', () => {
+        it('reports a rotate-button press as one commit of the rotated group', () => {
+            make();
+
+            buttonsOptions().onRotate(9, 'cw');
+
+            expect(edits).toEqual([
+                expect.objectContaining({
+                    kind: 'commit',
+                    groups: [expect.objectContaining({ id: 9, rotation: 90 })],
+                    merges: [],
+                    released: [9],
+                }),
+            ]);
+        });
+
+        it('reports a handle rotation as hold without raise, moves, then one commit', () => {
+            make();
+
+            handleOptions().onRotateStart(9);
+            handleOptions().onRotate(9, 12);
+            handleOptions().onCommit(9);
+            handleOptions().onRotateEnd(9);
+
+            expect(edits.map((e) => e.kind)).toEqual(['hold', 'move', 'commit']);
+            expect(edits[0]).toMatchObject({ groupIds: [9], raised: [] });
+            expect(edits[1]).toMatchObject({ groups: [{ id: 9, rotation: 12 }] });
+            expect(edits[2]).toMatchObject({ groups: [{ id: 9, rotation: 12 }], merges: [], released: [9] });
+        });
+
+        it('includes the slide toward the mate in the reported move', () => {
+            const { piece0, piece1 } = makeMatedPiecePair();
+            state = makeGameState({
+                pieces: [piece0, piece1],
+                groups: [
+                    makeCenteredGroup(10, 0, { x: 50, y: 50 }),
+                    makeCenteredGroup(11, 1, { x: 175, y: 50 }, 15),
+                ],
+                rotationMode: 'free',
+            });
+            make();
+
+            handleOptions().onRotateStart(11);
+            handleOptions().onRotate(11, -5);
+
+            const { position, rotation } = getGroup(state, 11);
+            expect(edits.at(-1)).toEqual({
+                kind: 'move', groups: [{ id: 11, x: position.x, y: position.y, rotation }],
+            });
+        });
+
+        it('reports the merges a handle release makes', () => {
+            const { piece0, piece1 } = makeMatedPiecePair();
+            state = makeGameState({
+                pieces: [piece0, piece1],
+                groups: [
+                    makeCenteredGroup(10, 0, { x: 50, y: 50 }),
+                    makeCenteredGroup(11, 1, { x: 150, y: 50 }),
+                ],
+                rotationMode: 'free',
+            });
+            make();
+
+            handleOptions().onRotateStart(11);
+            handleOptions().onCommit(11);
+            handleOptions().onRotateEnd(11);
+
+            const { merges } = applyMerge.mock.calls[0][1];
+            expect(merges).toHaveLength(1);
+            expect(edits.map((e) => e.kind)).toEqual(['hold', 'commit']);
+            expect(edits[1]).toMatchObject({ merges, released: [11] });
+        });
+
+        it('releases a canceled handle rotation without looking for merges', () => {
+            const { piece0, piece1 } = makeMatedPiecePair();
+            state = makeGameState({
+                pieces: [piece0, piece1],
+                groups: [
+                    makeCenteredGroup(10, 0, { x: 50, y: 50 }),
+                    makeCenteredGroup(11, 1, { x: 150, y: 50 }),
+                ],
+                rotationMode: 'free',
+            });
+            make();
+
+            handleOptions().onRotateStart(11);
+            handleOptions().onRotate(11, 1);
+            handleOptions().onRotateEnd(11);
+
+            expect(edits.map((e) => e.kind)).toEqual(['hold', 'move', 'commit']);
+            expect(edits.at(-1)).toMatchObject({ merges: [], released: [11] });
+            expect(state.groups).toHaveLength(2);
+            expect(applyMerge).not.toHaveBeenCalled();
+            expect(save).not.toHaveBeenCalled();
+        });
+
+        it('releases a rotation canceled after an earlier one was committed', () => {
+            make();
+            handleOptions().onRotateStart(9);
+            handleOptions().onCommit(9);
+            handleOptions().onRotateEnd(9);
+
+            handleOptions().onRotateStart(9);
+            handleOptions().onRotateEnd(9);
+
+            expect(edits.map((e) => e.kind)).toEqual(['hold', 'commit', 'hold', 'commit']);
+        });
+
+        it('holds nothing when a rotate start is declined', () => {
+            make();
+
+            handleOptions().onRotateStart(4242);
+
+            expect(edits).toEqual([]);
         });
     });
 });

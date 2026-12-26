@@ -12,10 +12,13 @@ import { createFakeRenderer, type FakeRenderer } from '../test-helpers/fake-rend
 import {
     makeGameState,
     makeCenteredGroup,
+    makeMatedPairState,
     makeMatedPiecePair,
     makeRectPiece,
 } from '../test-helpers/fixtures.js';
+import type { TableEdit } from '../game/table-edit.js';
 import { activeSnapTolerances } from './snap-tolerances.js';
+import { createTableEdits } from '../interaction/table-edits.js';
 import { createGameSession, type GameSession } from './game-session.js';
 import { zoomToFitCompletedPuzzle } from './viewport-fit.js';
 
@@ -55,10 +58,12 @@ describe('createGameSession', () => {
     let save: Mock<(state: GameState) => void>;
     let cancelPendingSave: Mock<() => void>;
     let applyMerge: Mock<
-        (state: GameState, result: MergeResult, droppedGroupIds: readonly number[]) => void
+        (state: GameState, result: MergeResult, droppedGroupIds: readonly number[]) => boolean
     >;
+    let onCompleted: Mock<(state: GameState) => void>;
     let applyTransform: Mock<() => void>;
     let onViewportChanged: Mock<() => void>;
+    let edits: TableEdit[];
 
     beforeEach(() => {
         container = document.createElement('div');
@@ -70,9 +75,11 @@ describe('createGameSession', () => {
         onInstalled = vi.fn();
         save = vi.fn();
         cancelPendingSave = vi.fn();
-        applyMerge = vi.fn();
+        applyMerge = vi.fn(() => false);
+        onCompleted = vi.fn();
         applyTransform = vi.fn();
         onViewportChanged = vi.fn();
+        edits = [];
         vi.mocked(setupInteraction).mockClear();
         vi.spyOn(console, 'warn').mockImplementation(() => {});
     });
@@ -83,7 +90,9 @@ describe('createGameSession', () => {
     });
 
     function make(overrides: Partial<Parameters<typeof createGameSession>[0]> = {}): GameSession {
-        return createGameSession({
+        const tableEdits = createTableEdits({ getState: () => session.current(), renderer });
+        tableEdits.setListener((edit) => edits.push(edit));
+        const session = createGameSession({
             container,
             renderer,
             viewportTransform,
@@ -93,10 +102,13 @@ describe('createGameSession', () => {
             save,
             cancelPendingSave,
             applyMerge,
+            onCompleted,
             applyTransform,
             onViewportChanged,
+            tableEdits,
             ...overrides,
         });
+        return session;
     }
 
     it('reports no game before anything is installed', () => {
@@ -111,6 +123,13 @@ describe('createGameSession', () => {
         session.install(state);
         expect(session.current()).toBe(state);
         expect(session.hasPlayableGame()).toBe(true);
+    });
+
+    it('hands its table edits to the interaction it sets up', () => {
+        const tableEdits = createTableEdits({ getState: () => session.current(), renderer });
+        const session = make({ tableEdits });
+        session.install(makeState());
+        expect(lastInteractionOptions().tableEdits).toBe(tableEdits);
     });
 
     it('keeps hasPlayableGame false until interaction is wired', () => {
@@ -276,10 +295,11 @@ describe('createGameSession', () => {
             const state = makeMergeableState();
             session.install(state);
             const before = viewportTransform.getState();
-            applyMerge.mockImplementation((mergedState) => {
+            applyMerge.mockReturnValue(true);
+            onCompleted.mockImplementation((completedState) => {
                 zoomToFitCompletedPuzzle(
-                    mergedState,
-                    mergedState.groups[0],
+                    completedState,
+                    completedState.groups[0],
                     { container, renderer, viewportTransform, applyTransform, renderCurrent: vi.fn() },
                     vi.fn(),
                 );
@@ -313,6 +333,55 @@ describe('createGameSession', () => {
             expect(save.mock.invocationCallOrder[0])
                 .toBeGreaterThan(applyMerge.mock.invocationCallOrder[0]);
             expect(renderer.bringGroupToFront).not.toHaveBeenCalled();
+        });
+
+        it('runs the completion after the drop\'s commit is out and before the save', () => {
+            const session = make();
+            const state = makeMergeableState();
+            session.install(state);
+            applyMerge.mockReturnValue(true);
+            let editsWhenCompleted = -1;
+            onCompleted.mockImplementation(() => {
+                editsWhenCompleted = edits.length;
+            });
+
+            lastInteractionOptions().onDrop(11);
+
+            expect(onCompleted).toHaveBeenCalledExactlyOnceWith(state);
+            expect(editsWhenCompleted).toBe(1);
+            expect(save.mock.invocationCallOrder[0])
+                .toBeGreaterThan(onCompleted.mock.invocationCallOrder[0]);
+        });
+
+        it('keeps what the completion does to the surviving group out of the drop\'s commit', () => {
+            const session = make();
+            const state = makeMergeableState();
+            session.install(state);
+            selectionManager.toolActive = true;
+            selectionManager.select(10);
+            selectionManager.select(11);
+            applyMerge.mockReturnValue(true);
+            onCompleted.mockImplementation((completedState) => {
+                completedState.groups[0].rotation = 45;
+            });
+
+            lastInteractionOptions().onDrop(11);
+
+            expect(state.groups[0].rotation).toBe(45);
+            expect(edits).toEqual([expect.objectContaining({
+                kind: 'commit',
+                groups: [expect.objectContaining({ id: 10, rotation: 0 })],
+            })]);
+        });
+
+        it('does not run the completion for a merge that leaves the puzzle unfinished', () => {
+            const session = make();
+            session.install(makeMergeableState());
+
+            lastInteractionOptions().onDrop(11);
+
+            expect(applyMerge).toHaveBeenCalledTimes(1);
+            expect(onCompleted).not.toHaveBeenCalled();
         });
 
         it('merges on the player\'s active tolerance, not processDrop\'s default', () => {
@@ -390,6 +459,62 @@ describe('createGameSession', () => {
 
             expect(applyMerge).not.toHaveBeenCalled();
             expect(renderer.bringGroupToFront).toHaveBeenCalledWith(8);
+            expect(edits).toEqual([expect.objectContaining({ kind: 'commit', raised: [8], released: [7] })]);
+        });
+
+        it('commits a drop with no merge, releasing every dropped group', () => {
+            const session = make();
+            session.install(makeState());
+
+            lastInteractionOptions().onDrop(8);
+
+            expect(edits).toEqual([{
+                kind: 'commit',
+                groups: [{ id: 8, x: 450, y: 450, rotation: 0 }],
+                merges: [],
+                raised: [],
+                released: [8],
+            }]);
+            expect(save).not.toHaveBeenCalled();
+        });
+
+        it('commits a merging drop with the merges processDrop reported, then saves', () => {
+            const session = make();
+            session.install(makeMatedPairState(0, { x: 3, y: 2 }));
+            save.mockImplementation(() => {
+                expect(edits).toHaveLength(1);
+            });
+
+            lastInteractionOptions().onDrop(11);
+
+            expect(edits).toEqual([{
+                kind: 'commit', groups: [], merges: [{ from: 11, into: 10 }], raised: [], released: [11],
+            }]);
+            expect(applyMerge).toHaveBeenCalledOnce();
+            expect(save).toHaveBeenCalledOnce();
+        });
+
+        it('a multi-select drop lists the surviving selected groups and releases all of them', () => {
+            const mated = makeMatedPairState(0, { x: 3, y: 2 });
+            const session = make();
+            session.install(makeGameState({
+                pieces: [...mated.pieces, makeRectPiece({ id: 2 })],
+                groups: [...mated.groups, makeCenteredGroup(12, 2, { x: 5000, y: 5000 })],
+                rotationMode: 'free',
+            }));
+            selectionManager.toolActive = true;
+            selectionManager.select(11);
+            selectionManager.select(12);
+
+            lastInteractionOptions().onDrop(11);
+
+            expect(edits).toEqual([{
+                kind: 'commit',
+                groups: [{ id: 12, x: 4950, y: 4950, rotation: 0 }],
+                merges: [{ from: 11, into: 10 }],
+                raised: [],
+                released: [11, 12],
+            }]);
         });
 
         it('z-reorders the whole selection when a multi-select drop does not merge', () => {

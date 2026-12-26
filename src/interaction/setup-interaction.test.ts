@@ -9,6 +9,8 @@ import { SelectionManager } from './selection-manager.js';
 import { RotationFocus } from './rotation-focus.js';
 import type { Renderer } from '../renderer/types.js';
 import type { GameState, PieceGroup } from '../model/types.js';
+import { createTableEdits } from './table-edits.js';
+import { readGroupTransforms, type TableEdit } from '../game/table-edit.js';
 import { makeCenteredGroup, makeGameState, makeMatedPiecePair, makeRectPiece } from '../test-helpers/fixtures.js';
 import { ROTATION_COMPLETE_AT_FRACTION as F } from '../game/snap-proximity-rotation.js';
 import { loadOffsetDragPreference } from '../ui/offset-drag.js';
@@ -61,6 +63,8 @@ function createFakeRenderer(pieceAt: (point: { x: number; y: number }) => number
         init: vi.fn(),
         renderState: vi.fn(),
         bringGroupToFront: vi.fn(),
+        groupOrder: vi.fn(() => []),
+        setGroupOrder: vi.fn(),
         setViewportTransform: vi.fn(),
         transitionViewport: vi.fn(() => Promise.resolve()),
         animateGroupRotation: vi.fn(() => Promise.resolve()),
@@ -851,6 +855,138 @@ describe('snap proximity rotation', () => {
         dragPieceOne(container, toXMidpoint);
 
         expect(state.groupsById.get(8)!.rotation).toBeCloseTo(18);
+    });
+});
+
+describe('setupInteraction — table edits', () => {
+    let frames: FrameRequestCallback[];
+
+    beforeEach(() => {
+        vi.mocked(loadOffsetDragPreference).mockReturnValue(false);
+        frames = [];
+        globalThis.requestAnimationFrame = vi.fn((cb: FrameRequestCallback) => frames.push(cb));
+    });
+
+    function setup(opts: { selected?: number[]; panViewport?: () => void } = {}) {
+        const container = createFakeContainer();
+        const renderer = createFakeRenderer(() => 3);
+        const state = makeState([
+            makeGroup(7, [3], { x: 10, y: 20 }),
+            makeGroup(8, [4], { x: 200, y: 100 }),
+        ]);
+        const selectionManager = new SelectionManager();
+        if (opts.selected) {
+            selectionManager.toolActive = true;
+            selectionManager.selectMany(opts.selected);
+        }
+        const edits: TableEdit[] = [];
+        const tableEdits = createTableEdits({ getState: () => state, renderer });
+        tableEdits.setListener((edit) => edits.push(edit));
+        setupInteraction({
+            container: container as unknown as HTMLElement,
+            renderer,
+            viewportTransform: new ViewportTransform(),
+            getState: () => state,
+            onStateChanged: vi.fn(),
+            onDrop: vi.fn(),
+            onViewportChanged: vi.fn(),
+            panViewport: opts.panViewport,
+            selectionManager,
+            tableEdits,
+        });
+        const press = (pointerId: number, clientX: number) => container.fire('pointerdown', fakePointerEvent({
+            target: container as unknown as EventTarget, pointerId, pointerType: 'touch', clientX, clientY: 300,
+        }));
+        const moveTo = (clientX: number, clientY = 300) =>
+            container.fire('pointermove', fakePointerEvent({ pointerId: 1, clientX, clientY }));
+        const startDrag = () => {
+            press(1, 300);
+            moveTo(320);
+        };
+        return { container, renderer, state, edits, press, moveTo, startDrag };
+    }
+
+    it('reports a drag as hold, moves, then nothing until the drop', () => {
+        const { container, edits, startDrag, moveTo } = setup();
+
+        startDrag();
+        moveTo(330, 305);
+
+        expect(edits).toEqual([
+            { kind: 'hold', groupIds: [7], raised: [7] },
+            { kind: 'move', groups: [{ id: 7, x: 20, y: 25, rotation: 0 }] },
+        ]);
+
+        container.fire('pointerup', fakePointerEvent({ pointerId: 1, clientX: 330, clientY: 305 }));
+        expect(edits).toHaveLength(2);
+    });
+
+    it('holds every selected group and raises the dragged one last', () => {
+        const { renderer, edits, startDrag } = setup({ selected: [8, 7] });
+
+        startDrag();
+
+        expect(edits).toEqual([{ kind: 'hold', groupIds: [7, 8], raised: [8, 7] }]);
+        expect(vi.mocked(renderer.bringGroupToFront).mock.calls).toEqual([[8], [7]]);
+        expect(renderer.setGroupDragging).toHaveBeenCalledWith(7, true);
+        expect(renderer.setGroupDragging).toHaveBeenCalledWith(8, true);
+    });
+
+    it('moves every selected group in one move edit', () => {
+        const { edits, startDrag, moveTo } = setup({ selected: [7, 8] });
+
+        startDrag();
+        moveTo(330);
+
+        expect(edits.slice(1)).toEqual([{
+            kind: 'move',
+            groups: [
+                { id: 7, x: 20, y: 20, rotation: 0 },
+                { id: 8, x: 210, y: 100, rotation: 0 },
+            ],
+        }]);
+    });
+
+    it('reports the lift of an offset drag as a move', () => {
+        vi.mocked(loadOffsetDragPreference).mockReturnValue(true);
+        const { edits, startDrag } = setup();
+
+        startDrag();
+
+        expect(edits.slice(1)).toEqual([
+            { kind: 'move', groups: [{ id: 7, x: 10, y: -30, rotation: 0 }] },
+        ]);
+    });
+
+    it('reports an auto-pan step as a move', () => {
+        const { state, edits, startDrag, moveTo } = setup({ panViewport: vi.fn() });
+        startDrag();
+        moveTo(5);
+        edits.length = 0;
+
+        frames.splice(0).forEach((frame) => frame(16));
+        frames.splice(0).forEach((frame) => frame(32));
+
+        expect(edits).toEqual([{ kind: 'move', groups: readGroupTransforms(state, [7]) }]);
+    });
+
+    it.each([
+        ['pointercancel', (s: ReturnType<typeof setup>) =>
+            s.container.fire('pointercancel', fakePointerEvent({ pointerId: 1 }))],
+        ['a second pointer', (s: ReturnType<typeof setup>) => s.press(2, 400)],
+    ])('releases every group of a drag canceled by %s at its starting transforms', (_name, cancelDrag) => {
+        const s = setup({ selected: [7, 8] });
+        const before = readGroupTransforms(s.state, [7, 8]);
+
+        s.startDrag();
+        s.moveTo(360, 340);
+        expect(readGroupTransforms(s.state, [7, 8])).not.toEqual(before);
+        cancelDrag(s);
+
+        expect(s.edits.filter((edit) => edit.kind === 'commit')).toEqual([
+            { kind: 'commit', groups: before, merges: [], raised: [], released: [7, 8] },
+        ]);
+        expect(s.edits.at(-1)?.kind).toBe('commit');
     });
 });
 

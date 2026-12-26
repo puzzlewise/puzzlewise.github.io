@@ -38,6 +38,11 @@ vi.mock('./game-session.js', async (importOriginal) => {
     return { ...actual, createGameSession: vi.fn(actual.createGameSession) };
 });
 
+vi.mock('../interaction/table-edits.js', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('../interaction/table-edits.js')>();
+    return { ...actual, createTableEdits: vi.fn(actual.createTableEdits) };
+});
+
 vi.mock('./share-link-loader.js', async (importOriginal) => {
     const actual = await importOriginal<typeof import('./share-link-loader.js')>();
     return {
@@ -160,6 +165,8 @@ import { createRotationUi } from './rotation-ui.js';
 import { createCompletionPresenter } from './completion-presenter.js';
 import { zoomToFitCompletedPuzzle } from './viewport-fit.js';
 import { createGameSession, type GameSession } from './game-session.js';
+import { createTableEdits } from '../interaction/table-edits.js';
+import type { TableEdit } from '../game/table-edit.js';
 import { createShareLinkLoader } from './share-link-loader.js';
 import { installBackgroundColor } from './install-background-color.js';
 import { installToolbar } from './install-toolbar.js';
@@ -237,6 +244,12 @@ function makeUnfinishedState(): GameState {
     return makeGameState({ pieces, groups });
 }
 
+function completeThroughSession(state: GameState): void {
+    const { applyMerge, onCompleted } = vi.mocked(createGameSession).mock.calls[0][0];
+    const result = { group: state.groups[0], mergeCount: 1, merges: [] } satisfies MergeResult;
+    if (applyMerge(state, result, [0])) onCompleted(state);
+}
+
 function createdSession(): GameSession {
     const result = vi.mocked(createGameSession).mock.results[0];
     expect(result.type, 'createGameSession did not return').toBe('return');
@@ -309,6 +322,74 @@ describe('bootstrap', () => {
         expect(vi.mocked(createRotationUi).mock.invocationCallOrder[0]).toBeLessThan(
             vi.mocked(createGameSession).mock.invocationCallOrder[0],
         );
+    });
+
+    it('hands one TableEdits, created before the rotation UI, to the session and to merges', () => {
+        bootstrap(root);
+
+        expect(createTableEdits).toHaveBeenCalledOnce();
+        expect(vi.mocked(createTableEdits).mock.invocationCallOrder[0]).toBeLessThan(
+            vi.mocked(createRotationUi).mock.invocationCallOrder[0],
+        );
+        const { tableEdits, applyMerge } = vi.mocked(createGameSession).mock.calls[0][0];
+        expect(tableEdits).toBe(vi.mocked(createTableEdits).mock.results[0].value);
+
+        const pieces = [0, 1, 2].map((id) => makeRectPiece({ id, width: 100, height: 100 }));
+        const survivor: PieceGroup = {
+            id: 0,
+            pieces: new Map([[0, { x: 0, y: 0 }], [1, { x: 100, y: 0 }]]),
+            position: { x: 0, y: 0 },
+            rotation: 0,
+        };
+        const covered: PieceGroup = {
+            id: 2, pieces: new Map([[2, { x: 0, y: 0 }]]), position: { x: 50, y: 0 }, rotation: 0,
+        };
+        const state = makeGameState({ pieces, groups: [survivor, covered] });
+        createdSession().install(state);
+        const seen: TableEdit[] = [];
+        tableEdits.setListener((edit) => seen.push(edit));
+
+        tableEdits.commit([0], () => {
+            applyMerge(state, { group: survivor, mergeCount: 1, merges: [] }, [0]);
+            return [];
+        });
+
+        expect(seen).toEqual([expect.objectContaining({ kind: 'commit', raised: [2], released: [0] })]);
+    });
+
+    it('hands the rotation UI the same TableEdits as the session', () => {
+        bootstrap(root);
+
+        const sessionDeps = vi.mocked(createGameSession).mock.calls[0][0];
+        const rotationDeps = vi.mocked(createRotationUi).mock.calls[0][0];
+        expect(rotationDeps.tableEdits).toBe(sessionDeps.tableEdits);
+    });
+
+    it('hands the rotation UI the same completion callback as the session', () => {
+        bootstrap(root);
+
+        const sessionDeps = vi.mocked(createGameSession).mock.calls[0][0];
+        const rotationDeps = vi.mocked(createRotationUi).mock.calls[0][0];
+        expect(rotationDeps.onCompleted).toBe(sessionDeps.onCompleted);
+    });
+
+    it('leaves the completion zoom to onCompleted, so a merge inside a commit cannot start it', () => {
+        bootstrap(root);
+        const { applyMerge } = vi.mocked(createGameSession).mock.calls[0][0];
+        const completed = makeCompletedState();
+
+        const result = { group: completed.groups[0], mergeCount: 1, merges: [] } satisfies MergeResult;
+        expect(applyMerge(completed, result, [0])).toBe(true);
+
+        expect(zoomToFitCompletedPuzzle).not.toHaveBeenCalled();
+    });
+
+    it('hands the toolbar the same TableEdits as the session', () => {
+        bootstrap(root);
+
+        const sessionDeps = vi.mocked(createGameSession).mock.calls[0][0];
+        const toolbarDeps = vi.mocked(installToolbar).mock.calls[0][0];
+        expect(toolbarDeps.tableEdits).toBe(sessionDeps.tableEdits);
     });
 
     it("hands the session's onInstalled the rotation UI's syncVisibility", () => {
@@ -653,10 +734,9 @@ describe('bootstrap', () => {
 
     it('reads the session late before showing the completion overlay', () => {
         bootstrap(root);
-        const { applyMerge } = vi.mocked(createGameSession).mock.calls[0][0];
         const completed = makeCompletedState();
 
-        applyMerge(completed, { group: completed.groups[0], mergeCount: 1 } satisfies MergeResult, [0]);
+        completeThroughSession(completed);
 
         const [, , , onSettled] = vi.mocked(zoomToFitCompletedPuzzle).mock.calls[0];
         onSettled();
@@ -670,8 +750,7 @@ describe('bootstrap', () => {
         const completed = makeCompletedState();
         session.install(completed);
 
-        const { applyMerge } = vi.mocked(createGameSession).mock.calls[0][0];
-        applyMerge(completed, { group: completed.groups[0], mergeCount: 1 } satisfies MergeResult, [0]);
+        completeThroughSession(completed);
 
         const [, , , onSettled] = vi.mocked(zoomToFitCompletedPuzzle).mock.calls[0];
         onSettled();
@@ -686,8 +765,7 @@ describe('bootstrap', () => {
         const session = createdSession();
         const completed = makeCompletedState();
         session.install(completed);
-        const { applyMerge } = vi.mocked(createGameSession).mock.calls[0][0];
-        applyMerge(completed, { group: completed.groups[0], mergeCount: 1 } satisfies MergeResult, [0]);
+        completeThroughSession(completed);
         const { renderCurrent } = vi.mocked(zoomToFitCompletedPuzzle).mock.calls[0][2];
 
         const fresh = makeUnfinishedState();
@@ -705,8 +783,7 @@ describe('bootstrap', () => {
         const completed = makeCompletedState();
         session.install(completed);
 
-        const { applyMerge } = vi.mocked(createGameSession).mock.calls[0][0];
-        applyMerge(completed, { group: completed.groups[0], mergeCount: 1 } satisfies MergeResult, [0]);
+        completeThroughSession(completed);
 
         const fresh = makeCompletedState();
         session.install(fresh);
@@ -725,8 +802,7 @@ describe('bootstrap', () => {
         const completed = makeCompletedState();
         session.install(completed);
 
-        const { applyMerge } = vi.mocked(createGameSession).mock.calls[0][0];
-        applyMerge(completed, { group: completed.groups[0], mergeCount: 1 } satisfies MergeResult, [0]);
+        completeThroughSession(completed);
 
         const otherFinished = makeCompletedState();
         otherFinished.completed = true;
@@ -849,7 +925,7 @@ describe('bootstrap', () => {
             });
             removeGroup(state, absorbed.id);
 
-            applyMerge(state, { group: survivor, mergeCount: 1 }, [absorbed.id]);
+            applyMerge(state, { group: survivor, mergeCount: 1, merges: [] }, [absorbed.id]);
 
             expect(survivor.pieces.size).toBe(2);
             expect([...selectionManager.selectedGroupIds]).toEqual([survivor.id]);
@@ -877,8 +953,7 @@ describe('bootstrap', () => {
         session.install(completed);
 
         vi.mocked(track).mockClear();
-        const { applyMerge } = vi.mocked(createGameSession).mock.calls[0][0];
-        applyMerge(completed, { group: completed.groups[0], mergeCount: 1 } satisfies MergeResult, [0]);
+        completeThroughSession(completed);
 
         const calls = vi.mocked(track).mock.calls as unknown as Array<[string, PuzzleCompletedData]>;
         const completedCall = calls.find(([name]) => name === 'puzzle-completed');
@@ -939,7 +1014,7 @@ describe('bootstrap', () => {
         function completeAndReadPayload(state: GameState): PuzzleCompletedData {
             vi.mocked(track).mockClear();
             const { applyMerge } = vi.mocked(createGameSession).mock.calls[0][0];
-            applyMerge(state, { group: state.groups[0], mergeCount: 1 } satisfies MergeResult, [0]);
+            applyMerge(state, { group: state.groups[0], mergeCount: 1, merges: [] } satisfies MergeResult, [0]);
             const calls = vi.mocked(track).mock.calls as unknown as Array<[string, PuzzleCompletedData]>;
             const completedCall = calls.find(([name]) => name === 'puzzle-completed');
             expect(completedCall, 'no puzzle-completed event fired').toBeDefined();

@@ -28,6 +28,7 @@ import { gatherAndZoomToFit, zoomToFitCompletedPuzzle, type ViewportFitDeps } fr
 import { createSaveCoordinator } from './save-coordinator.js';
 import { applyMergeResult } from './merge-result.js';
 import { createGameSession } from './game-session.js';
+import { createTableEdits } from '../interaction/table-edits.js';
 import { createRotationUi, type RotationUi } from './rotation-ui.js';
 import { installBackgroundColor } from './install-background-color.js';
 import { installGlobalHandlers } from './global-handlers.js';
@@ -104,21 +105,21 @@ export function bootstrap(
 
     const saveCoordinator = createSaveCoordinator({ selectionManager, viewportTransform });
 
+    const tableEdits = createTableEdits({ getState: () => session.current(), renderer });
+
     const applyMerge = (
         state: GameState,
         result: MergeResult,
         droppedGroupIds: readonly number[],
-    ): void => {
-        applyMergeResult(state, result, droppedGroupIds, {
-            renderer,
-            selectionManager,
-            rotationFocus,
-            currentGameAnalytics: () => currentGameAnalytics,
-            isResumedGame: () => currentGameResumed,
-            gameStartedAt: () => currentGameStartedAt,
-            onCompleted: onPuzzleCompleted,
-        });
-    };
+    ): boolean => applyMergeResult(state, result, droppedGroupIds, {
+        renderer,
+        selectionManager,
+        rotationFocus,
+        currentGameAnalytics: () => currentGameAnalytics,
+        isResumedGame: () => currentGameResumed,
+        gameStartedAt: () => currentGameStartedAt,
+        raiseGroup: (id) => tableEdits.raise(id),
+    });
 
     const puzzleImageLoad = createPuzzleImageLoadTracker({ photoSettled: () => renderer.photoSettled() });
     let cancelBoundsWarmup = (): void => {};
@@ -131,6 +132,8 @@ export function bootstrap(
         getState: () => session.current(),
         save: (state) => saveCoordinator.autoSave(state),
         applyMerge,
+        onCompleted: onPuzzleCompleted,
+        tableEdits,
     });
 
     function createOnInstalled(
@@ -163,8 +166,10 @@ export function bootstrap(
         save: (state) => saveCoordinator.autoSave(state),
         cancelPendingSave: () => saveCoordinator.cancel(),
         applyMerge,
+        onCompleted: onPuzzleCompleted,
         onViewportChanged,
         applyTransform: applyViewportTransform,
+        tableEdits,
     });
 
     const pwaUpdates = initPwaUpdates(() => saveCoordinator.flush());
@@ -269,6 +274,7 @@ export function bootstrap(
         }),
         installBackgroundColorControl: (toolbar) => installBackgroundColor({ container: toolbar }),
         solve,
+        tableEdits,
     });
 
     const resolveRootColor = createProbeResolver(document.documentElement);

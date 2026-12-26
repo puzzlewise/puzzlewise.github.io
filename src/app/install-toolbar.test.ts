@@ -5,9 +5,14 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { SelectionManager } from '../interaction/selection-manager.js';
 import type { GameState } from '../model/types.js';
+import { moveGroup } from '../model/helpers.js';
+import type { TableEdit } from '../game/table-edit.js';
+import { createFakeRenderer } from '../test-helpers/fake-renderer.js';
+import { makeMatedPairState } from '../test-helpers/fixtures.js';
 import type { BackgroundColorControl } from './install-background-color.js';
 import type { GameSession } from './game-session.js';
 import { installToolbar, type InstallToolbarDeps } from './install-toolbar.js';
+import { createTableEdits } from '../interaction/table-edits.js';
 
 function makeBackgroundColor(): BackgroundColorControl {
     return { adopt: vi.fn(() => 'adopted' as const) };
@@ -19,8 +24,10 @@ function makeSession(state?: GameState): Pick<GameSession, 'current'> {
 
 describe('installToolbar', () => {
     let container: HTMLElement;
+    let edits: TableEdit[];
 
     beforeEach(() => {
+        edits = [];
         container = document.createElement('div');
         document.body.replaceChildren(container);
     });
@@ -30,9 +37,16 @@ describe('installToolbar', () => {
     });
 
     function deps(overrides: Partial<InstallToolbarDeps> = {}): InstallToolbarDeps {
+        const session = overrides.session ?? makeSession();
+        const tableEdits = createTableEdits({
+            getState: () => session.current(),
+            renderer: createFakeRenderer(),
+        });
+        tableEdits.setListener((edit) => edits.push(edit));
         return {
             container,
-            session: makeSession(),
+            session,
+            tableEdits,
             selectionManager: new SelectionManager(),
             fitView: vi.fn(),
             save: vi.fn(),
@@ -139,6 +153,26 @@ describe('installToolbar', () => {
 
         expect(fitView).toHaveBeenCalledWith(state, new Set([2, 5]));
         expect(selectionManager.selectedGroupIds).toEqual(new Set([2, 5]));
+    });
+
+    it('reports a gather as one commit of every group', () => {
+        const state = makeMatedPairState(0, { x: 300, y: 0 });
+        const fitView = vi.fn((gathered: GameState) => {
+            moveGroup(gathered.groups[1], { x: 7, y: 9 });
+        });
+        const save = vi.fn();
+        installToolbar(deps({ session: makeSession(state), fitView, save }));
+
+        container.querySelector<HTMLButtonElement>('.gather-pieces-button')!.click();
+
+        expect(edits).toHaveLength(1);
+        expect(edits[0]).toMatchObject({ kind: 'commit', merges: [] });
+        expect(edits[0].kind === 'commit' && edits[0].groups.map((g) => g.id))
+            .toEqual(state.groups.map((g) => g.id));
+        expect(edits[0].kind === 'commit' && edits[0].groups[1])
+            .toMatchObject(state.groups[1].position);
+        expect(fitView).toHaveBeenCalledOnce();
+        expect(save).toHaveBeenCalledOnce();
     });
 
     it('opens the help modal from the help button', () => {

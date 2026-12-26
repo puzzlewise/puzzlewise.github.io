@@ -339,6 +339,18 @@ describe('processDrop', () => {
         expect(state.groups[0].pieces.size).toBe(2);
     });
 
+    it('reports the merge as absorbed group into surviving group', () => {
+        const { piece0, piece1 } = createAdjacentPiecePair();
+
+        const group0 = makeGroup(0, 0, { x: 0, y: 0 });
+        const group1 = makeGroup(1, 1, { x: 100, y: 0 });
+        const state = makeGameState({ pieces: [piece0, piece1], groups: [group0, group1] });
+
+        const result = processDrop(0, state, TEST_MERGE_TOLERANCE_PX, TEST_MERGE_ROTATION_TOLERANCE_DEG);
+
+        expect(result?.merges).toEqual([{ from: 0, into: 1 }]);
+    });
+
     it('removes the moved group after merge', () => {
         const { piece0, piece1 } = createAdjacentPiecePair();
 
@@ -403,6 +415,21 @@ describe('processDrop', () => {
         expect(result!.mergeCount).toBe(2);
         expect(state.groups).toHaveLength(1);
         expect(state.groups[0].pieces.size).toBe(3);
+    });
+
+    it('reports a cascade in order, the first survivor becoming the next absorbed group', () => {
+        const { pieces } = createThreePieceRow();
+
+        const group0 = makeGroup(0, 0, { x: 0, y: 0 });
+        const group1 = makeGroup(1, 1, { x: 100, y: 0 });
+        const group2 = makeGroup(2, 2, { x: 200, y: 0 });
+        const state = makeGameState({ pieces, groups: [group0, group1, group2] });
+
+        const result = processDrop(1, state, TEST_MERGE_TOLERANCE_PX, TEST_MERGE_ROTATION_TOLERANCE_DEG);
+
+        expect(result?.merges).toHaveLength(2);
+        expect(result?.merges[1].from).toBe(result?.merges[0].into);
+        expect(result?.merges.at(-1)?.into).toBe(result?.group.id);
     });
 
     it('preserves piece world positions through cascading merges', () => {

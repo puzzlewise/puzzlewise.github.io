@@ -5,6 +5,8 @@ export interface FakeRenderer extends Renderer {
     init: Mock<Renderer['init']>;
     renderState: Mock<Renderer['renderState']>;
     bringGroupToFront: Mock<Renderer['bringGroupToFront']>;
+    groupOrder: Mock<Renderer['groupOrder']>;
+    setGroupOrder: Mock<Renderer['setGroupOrder']>;
     setViewportTransform: Mock<Renderer['setViewportTransform']>;
     transitionViewport: Mock<Renderer['transitionViewport']>;
     animateGroupRotation: Mock<Renderer['animateGroupRotation']>;
@@ -22,6 +24,8 @@ export function createFakeRenderer(): FakeRenderer {
         init: vi.fn(),
         renderState: vi.fn(),
         bringGroupToFront: vi.fn(),
+        groupOrder: vi.fn<Renderer['groupOrder']>(() => []),
+        setGroupOrder: vi.fn(),
         setViewportTransform: vi.fn(),
         transitionViewport: vi.fn(() => Promise.resolve()),
         animateGroupRotation: vi.fn(() => Promise.resolve()),
