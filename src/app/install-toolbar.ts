@@ -13,6 +13,7 @@ import {
 import type { SelectionManager } from '../interaction/selection-manager.js';
 import type { BackgroundColorControl } from './install-background-color.js';
 import type { GameSession } from './game-session.js';
+import type { TableEdits } from './table-edits.js';
 
 export interface InstallToolbarDeps {
     container: HTMLElement;
@@ -23,6 +24,7 @@ export interface InstallToolbarDeps {
     onNewGame: () => void;
     installBackgroundColorControl: (toolbar: HTMLElement) => BackgroundColorControl;
     solve: () => void;
+    tableEdits: TableEdits;
 }
 
 export function installToolbar(deps: InstallToolbarDeps): BackgroundColorControl {
@@ -35,6 +37,7 @@ export function installToolbar(deps: InstallToolbarDeps): BackgroundColorControl
         onNewGame,
         installBackgroundColorControl,
         solve,
+        tableEdits,
     } = deps;
 
     createSelectToolButton({ container, selectionManager });
@@ -60,7 +63,9 @@ export function installToolbar(deps: InstallToolbarDeps): BackgroundColorControl
         onGatherPieces: () => {
             const state = session.current();
             if (!state) return;
-            fitView(state, selectionManager.selectedGroupIds);
+            tableEdits.commit(state.groups.map((g) => g.id), () => {
+                fitView(state, selectionManager.selectedGroupIds);
+            });
             save(state);
         },
     });

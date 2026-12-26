@@ -357,6 +357,14 @@ describe('bootstrap', () => {
         expect(rotationDeps.tableEdits).toBe(sessionDeps.tableEdits);
     });
 
+    it('hands the toolbar the same TableEdits as the session', () => {
+        bootstrap(root);
+
+        const sessionDeps = vi.mocked(createGameSession).mock.calls[0][0];
+        const toolbarDeps = vi.mocked(installToolbar).mock.calls[0][0];
+        expect(toolbarDeps.tableEdits).toBe(sessionDeps.tableEdits);
+    });
+
     it("hands the session's onInstalled the rotation UI's syncVisibility", () => {
         bootstrap(root);
 
