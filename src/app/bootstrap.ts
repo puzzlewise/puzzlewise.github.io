@@ -275,6 +275,7 @@ export function bootstrap(
         }),
         installBackgroundColorControl: (toolbar) => installBackgroundColor({ container: toolbar }),
         solve,
+        tableEdits,
     });
 
     const resolveRootColor = createProbeResolver(document.documentElement);

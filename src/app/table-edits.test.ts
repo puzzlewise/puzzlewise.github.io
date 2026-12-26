@@ -1,9 +1,11 @@
+import { readFileSync } from 'node:fs';
 import { describe, it, expect, beforeEach } from 'vitest';
 import type { GameState } from '../model/types.js';
 import { moveGroup } from '../model/helpers.js';
 import type { TableEdit } from '../game/table-edit.js';
 import { createFakeRenderer, type FakeRenderer } from '../test-helpers/fake-renderer.js';
 import { makeMatedPairState } from '../test-helpers/fixtures.js';
+import { listRepoFiles } from '../test-helpers/repo-files.js';
 import { createTableEdits, type TableEdits } from './table-edits.js';
 
 describe('createTableEdits', () => {
@@ -102,5 +104,16 @@ describe('createTableEdits', () => {
         const before = group.position.x;
         edits.move([11], () => moveGroup(group, { x: 5, y: 0 }));
         expect(group.position.x).toBe(before + 5);
+    });
+});
+
+describe('table-edits tripwire', () => {
+    it('is the only caller of the renderer\'s bringGroupToFront outside the renderer', () => {
+        const offenders = listRepoFiles('src')
+            .filter((path) => path.endsWith('.ts') && !path.endsWith('.test.ts'))
+            .filter((path) => !path.startsWith('src/renderer/') && !path.startsWith('src/test-helpers/'))
+            .filter((path) => path !== 'src/app/table-edits.ts')
+            .filter((path) => /\.bringGroupToFront\(/.test(readFileSync(path, 'utf8')));
+        expect(offenders).toEqual([]);
     });
 });
