@@ -9,7 +9,7 @@ import { SelectionManager } from './selection-manager.js';
 import { RotationFocus } from './rotation-focus.js';
 import type { Renderer } from '../renderer/types.js';
 import type { GameState, PieceGroup } from '../model/types.js';
-import { createTableEdits } from '../app/table-edits.js';
+import { createTableEdits } from './table-edits.js';
 import { readGroupTransforms, type TableEdit } from '../game/table-edit.js';
 import { makeCenteredGroup, makeGameState, makeMatedPiecePair, makeRectPiece } from '../test-helpers/fixtures.js';
 import { ROTATION_COMPLETE_AT_FRACTION as F } from '../game/snap-proximity-rotation.js';

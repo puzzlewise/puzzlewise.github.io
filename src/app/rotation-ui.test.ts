@@ -46,7 +46,7 @@ vi.mock('../ui/index.js', async (importOriginal) => {
 });
 
 import { createRotationUi } from './rotation-ui.js';
-import { createTableEdits } from './table-edits.js';
+import { createTableEdits } from '../interaction/table-edits.js';
 
 function lastButtonsHandle(): RotateButtonsHandle {
     const last = vi.mocked(createRotateButtons).mock.results.at(-1);

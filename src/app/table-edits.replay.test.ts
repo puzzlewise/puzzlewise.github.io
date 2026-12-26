@@ -14,7 +14,7 @@ import { createFakeRenderer } from '../test-helpers/fake-renderer.js';
 import { makeGameState, makeMatedRow } from '../test-helpers/fixtures.js';
 import { createGameSession } from './game-session.js';
 import { applyMergeResult } from './merge-result.js';
-import { createTableEdits } from './table-edits.js';
+import { createTableEdits } from '../interaction/table-edits.js';
 
 vi.mock('../interaction/index.js', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../interaction/index.js')>();
