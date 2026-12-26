@@ -89,7 +89,7 @@ describe('applyMergeResult', () => {
         const state = makeTwoGroupState();
         const survivor = state.groups[0];
 
-        applyMergeResult(state, { group: survivor, mergeCount: 1 }, [survivor.id], deps());
+        applyMergeResult(state, { group: survivor, mergeCount: 1, merges: [] }, [survivor.id], deps());
 
         expect(playSnapHaptic).toHaveBeenCalledOnce();
     });
@@ -101,7 +101,7 @@ describe('applyMergeResult', () => {
         selectionManager.toolActive = true;
         selectionManager.select(absorbedId);
 
-        applyMergeResult(state, { group: survivor, mergeCount: 1 }, [absorbedId], deps());
+        applyMergeResult(state, { group: survivor, mergeCount: 1, merges: [] }, [absorbedId], deps());
 
         expect(selectionManager.isSelected(absorbedId)).toBe(false);
     });
@@ -112,7 +112,7 @@ describe('applyMergeResult', () => {
         selectionManager.toolActive = true;
         selectionManager.select(999);
 
-        applyMergeResult(state, { group: survivor, mergeCount: 1 }, [999], deps());
+        applyMergeResult(state, { group: survivor, mergeCount: 1, merges: [] }, [999], deps());
 
         expect(selectionManager.isSelected(survivor.id)).toBe(true);
     });
@@ -123,7 +123,7 @@ describe('applyMergeResult', () => {
         selectionManager.toolActive = true;
         selectionManager.select(survivor.id);
 
-        applyMergeResult(state, { group: survivor, mergeCount: 1 }, [999], deps());
+        applyMergeResult(state, { group: survivor, mergeCount: 1, merges: [] }, [999], deps());
 
         expect([...selectionManager.selectedGroupIds]).toEqual([survivor.id]);
     });
@@ -132,7 +132,7 @@ describe('applyMergeResult', () => {
         const state = makeTwoGroupState();
         const survivor = state.groups[0];
 
-        applyMergeResult(state, { group: survivor, mergeCount: 1 }, [survivor.id], deps());
+        applyMergeResult(state, { group: survivor, mergeCount: 1, merges: [] }, [survivor.id], deps());
 
         expect(selectionManager.hasSelection).toBe(false);
     });
@@ -142,7 +142,7 @@ describe('applyMergeResult', () => {
         const survivor = state.groups[0];
         rotationFocus.setFocus(999);
 
-        applyMergeResult(state, { group: survivor, mergeCount: 1 }, [999], deps());
+        applyMergeResult(state, { group: survivor, mergeCount: 1, merges: [] }, [999], deps());
 
         expect(rotationFocus.focusedGroupId).toBe(survivor.id);
     });
@@ -153,7 +153,7 @@ describe('applyMergeResult', () => {
         const otherGroup = state.groups[1];
         rotationFocus.setFocus(otherGroup.id);
 
-        applyMergeResult(state, { group: survivor, mergeCount: 1 }, [survivor.id], deps());
+        applyMergeResult(state, { group: survivor, mergeCount: 1, merges: [] }, [survivor.id], deps());
 
         expect(rotationFocus.focusedGroupId).toBe(otherGroup.id);
     });
@@ -162,7 +162,7 @@ describe('applyMergeResult', () => {
         const state = makeTwoGroupState();
         const survivor = state.groups[0];
 
-        applyMergeResult(state, { group: survivor, mergeCount: 1 }, [survivor.id], deps());
+        applyMergeResult(state, { group: survivor, mergeCount: 1, merges: [] }, [survivor.id], deps());
 
         expect(renderer.renderState).toHaveBeenCalledWith(state);
     });
@@ -171,7 +171,7 @@ describe('applyMergeResult', () => {
         const state = makeTwoGroupState();
         const survivor = state.groups[0];
 
-        applyMergeResult(state, { group: survivor, mergeCount: 1 }, [999, survivor.id], deps());
+        applyMergeResult(state, { group: survivor, mergeCount: 1, merges: [] }, [999, survivor.id], deps());
 
         expect(vi.mocked(reorderGroupsAfterDrop).mock.calls[0]?.[0]).toEqual([survivor.id]);
     });
@@ -180,7 +180,7 @@ describe('applyMergeResult', () => {
         const state = makeCompletedState();
         const survivor = state.groups[0];
 
-        applyMergeResult(state, { group: survivor, mergeCount: 1 }, [survivor.id], deps());
+        applyMergeResult(state, { group: survivor, mergeCount: 1, merges: [] }, [survivor.id], deps());
 
         expect(umamiTrack).toHaveBeenCalledWith('puzzle-completed', expect.any(Object));
         expect(onCompleted).toHaveBeenCalledWith(state);
@@ -190,7 +190,7 @@ describe('applyMergeResult', () => {
         const state = makeCompletedState();
         const survivor = state.groups[0];
 
-        applyMergeResult(state, { group: survivor, mergeCount: 1 }, [survivor.id], {
+        applyMergeResult(state, { group: survivor, mergeCount: 1, merges: [] }, [survivor.id], {
             ...deps(),
             isResumedGame: () => resumed,
         });
@@ -206,7 +206,7 @@ describe('applyMergeResult', () => {
         const survivor = state.groups[0];
         const now = vi.spyOn(Date, 'now').mockReturnValue(91_000);
 
-        applyMergeResult(state, { group: survivor, mergeCount: 1 }, [survivor.id], {
+        applyMergeResult(state, { group: survivor, mergeCount: 1, merges: [] }, [survivor.id], {
             ...deps(),
             gameStartedAt: () => 1_000,
         });
@@ -222,7 +222,7 @@ describe('applyMergeResult', () => {
         const state = makeCompletedState();
         const survivor = state.groups[0];
 
-        applyMergeResult(state, { group: survivor, mergeCount: 1 }, [survivor.id], deps());
+        applyMergeResult(state, { group: survivor, mergeCount: 1, merges: [] }, [survivor.id], deps());
 
         expect(umamiTrack.mock.invocationCallOrder[0])
             .toBeLessThan(onCompleted.mock.invocationCallOrder[0]);
@@ -232,7 +232,7 @@ describe('applyMergeResult', () => {
         const state = makeTwoGroupState();
         const survivor = state.groups[0];
 
-        applyMergeResult(state, { group: survivor, mergeCount: 1 }, [survivor.id], deps());
+        applyMergeResult(state, { group: survivor, mergeCount: 1, merges: [] }, [survivor.id], deps());
 
         expect(umamiTrack).not.toHaveBeenCalled();
         expect(onCompleted).not.toHaveBeenCalled();
