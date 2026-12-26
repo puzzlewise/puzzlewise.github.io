@@ -153,6 +153,18 @@ export class Scene {
         if (index === -1 || index === this.order.length - 1) return;
         this.order.splice(index, 1);
         this.order.push(groupId);
+        this.markRestacked();
+    }
+
+    setOrder(order: readonly number[]): void {
+        const onTop = new Set(order.filter((id) => this.groups.has(id)));
+        const next = [...this.order.filter((id) => !onTop.has(id)), ...onTop];
+        if (next.every((id, i) => id === this.order[i])) return;
+        this.order = next;
+        this.markRestacked();
+    }
+
+    private markRestacked(): void {
         this.pendingOrder = true;
         this.pendingTransforms = true;
         this.transformsStale = true;

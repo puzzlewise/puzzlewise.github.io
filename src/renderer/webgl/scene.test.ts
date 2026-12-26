@@ -151,6 +151,34 @@ describe('Scene', () => {
         expect(slot(scene.pieceTransforms(), 0)[4]).toBe(1);
     });
 
+    test('setOrder puts the listed groups on top in the given order', () => {
+        const state = pairState();
+        const scene = makeScene(state);
+        scene.setOrder([11, 10]);
+        expect(scene.orderedGroupIds()).toEqual([11, 10]);
+    });
+
+    test('setOrder keeps unlisted groups below, in their current order', () => {
+        const state = pairState();
+        const scene = makeScene(state);
+        scene.setOrder([10]);
+        expect(scene.orderedGroupIds()).toEqual([11, 10]);
+    });
+
+    test('setOrder ignores ids that are not in the scene and repeated ids', () => {
+        const state = pairState();
+        const scene = makeScene(state);
+        scene.setOrder([99, 11, 11, 10]);
+        expect(scene.orderedGroupIds()).toEqual([11, 10]);
+    });
+
+    test('setOrder reports an order change on the next sync', () => {
+        const state = pairState();
+        const scene = makeScene(state);
+        scene.setOrder([11, 10]);
+        expect(scene.sync(state).order).toBe(true);
+    });
+
     test('merge keeps the surviving group z-position and drops the absorbed group', () => {
         const build = (groupIds: number[]): GameState => {
             const { piece0, piece1 } = makeMatedPiecePair();

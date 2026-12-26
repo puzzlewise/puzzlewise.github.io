@@ -139,6 +139,17 @@ describe('WebGlRenderer', () => {
         expect(host.pendingFrames()).toBe(0);
     });
 
+    test('setGroupOrder restacks what groupOrder reports, and an order read earlier stays as it was', () => {
+        const { renderer } = setup();
+        renderer.renderState(twoPieceGame());
+        const before = renderer.groupOrder();
+
+        renderer.setGroupOrder([1, 0]);
+
+        expect(renderer.groupOrder()).toEqual([1, 0]);
+        expect(before).toEqual([0, 1]);
+    });
+
     test('setViewportTransform during transitionViewport cancels the tween, because a running tween would override a pinch or wheel until it ended', async () => {
         const { host, renderer } = setup();
         renderer.renderState(twoPieceGame());

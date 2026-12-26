@@ -12,6 +12,10 @@ export interface Renderer {
 
     bringGroupToFront(groupId: number): void;
 
+    groupOrder(): readonly number[];
+
+    setGroupOrder(order: readonly number[]): void;
+
     setViewportTransform(scale: number, offsetX: number, offsetY: number): void;
 
     transitionViewport(scale: number, offsetX: number, offsetY: number): Promise<void>;

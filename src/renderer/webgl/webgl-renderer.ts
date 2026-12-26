@@ -241,6 +241,17 @@ export class WebGlRenderer implements Renderer {
         this.markDirty(sceneDirt(game.scene.sync(game.state)));
     }
 
+    groupOrder(): readonly number[] {
+        return [...(this.game?.scene.orderedGroupIds() ?? [])];
+    }
+
+    setGroupOrder(order: readonly number[]): void {
+        const game = this.game;
+        if (!game) return;
+        game.scene.setOrder(order);
+        this.markDirty(sceneDirt(game.scene.sync(game.state)));
+    }
+
     setViewportTransform(scale: number, offsetX: number, offsetY: number): void {
         this.transitions.setViewport({ scale, offsetX, offsetY });
     }
