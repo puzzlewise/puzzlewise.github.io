@@ -56,6 +56,7 @@ describe('applyMergeResult', () => {
     let selectionManager: SelectionManager;
     let rotationFocus: RotationFocus;
     let onCompleted: Mock<(state: GameState) => void>;
+    let raiseGroup: Mock<(groupId: number) => void>;
     let umamiTrack: ReturnType<typeof vi.fn>;
 
     beforeEach(() => {
@@ -65,6 +66,7 @@ describe('applyMergeResult', () => {
         selectionManager = new SelectionManager();
         rotationFocus = new RotationFocus();
         onCompleted = vi.fn();
+        raiseGroup = vi.fn();
         vi.mocked(reorderGroupsAfterDrop).mockClear();
         vi.mocked(playSnapHaptic).mockClear();
     });
@@ -82,6 +84,7 @@ describe('applyMergeResult', () => {
             isResumedGame: () => false,
             gameStartedAt: () => undefined,
             onCompleted,
+            raiseGroup,
         };
     }
 
@@ -174,6 +177,25 @@ describe('applyMergeResult', () => {
         applyMergeResult(state, { group: survivor, mergeCount: 1, merges: [] }, [999, survivor.id], deps());
 
         expect(vi.mocked(reorderGroupsAfterDrop).mock.calls[0]?.[0]).toEqual([survivor.id]);
+    });
+
+    it('raises a smaller group the merged group landed on, through raiseGroup', () => {
+        const pieces = [0, 1, 2].map((id) => makeRectPiece({ id, width: 100, height: 100 }));
+        const survivor: PieceGroup = {
+            id: 0,
+            pieces: new Map([[0, { x: 0, y: 0 }], [1, { x: 100, y: 0 }]]),
+            position: { x: 0, y: 0 },
+            rotation: 0,
+        };
+        const state = makeGameState({
+            pieces,
+            groups: [survivor, makeCenteredGroup(2, 2, { x: 100, y: 50 })],
+        });
+
+        applyMergeResult(state, { group: survivor, mergeCount: 1, merges: [] }, [survivor.id], deps());
+
+        expect(raiseGroup.mock.calls).toEqual([[2]]);
+        expect(renderer.bringGroupToFront).not.toHaveBeenCalled();
     });
 
     it('reports and celebrates a completed puzzle', () => {

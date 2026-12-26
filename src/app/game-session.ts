@@ -8,6 +8,7 @@ import type { SelectionManager } from '../interaction/selection-manager.js';
 import type { Renderer } from '../renderer/index.js';
 import { diagnostics } from '../diagnostics.js';
 import { activeSnapTolerances } from './snap-tolerances.js';
+import type { TableEdits } from './table-edits.js';
 
 export interface GameSession {
     current(): GameState | undefined;
@@ -33,6 +34,7 @@ export function createGameSession(deps: {
     ) => void;
     onViewportChanged: () => void;
     applyTransform: () => void;
+    tableEdits: TableEdits;
 }): GameSession {
     const {
         container,
@@ -46,6 +48,7 @@ export function createGameSession(deps: {
         applyMerge,
         onViewportChanged,
         applyTransform,
+        tableEdits,
     } = deps;
 
     let installed: GameState | undefined;
@@ -100,17 +103,18 @@ export function createGameSession(deps: {
 
                     const droppedGroupIds = [...selectionManager.expandToSelectionIfActive(groupId)];
 
-                    const result = processDrop(groupId, current, tolerancePx, rotationToleranceDeg);
-                    if (result) {
-                        applyMerge(current, result, droppedGroupIds);
-                        save(current);
-                    } else {
-                        reorderGroupsAfterDrop(
-                            droppedGroupIds,
-                            current,
-                            (gId) => renderer.bringGroupToFront(gId),
-                        );
-                    }
+                    let merged = false;
+                    tableEdits.commit(droppedGroupIds, () => {
+                        const result = processDrop(groupId, current, tolerancePx, rotationToleranceDeg);
+                        if (result) {
+                            merged = true;
+                            applyMerge(current, result, droppedGroupIds);
+                            return result.merges;
+                        }
+                        reorderGroupsAfterDrop(droppedGroupIds, current, (id) => tableEdits.raise(id));
+                        return [];
+                    });
+                    if (merged) save(current);
                 },
                 getSnapTolerances: () => activeSnapTolerances(liveState()),
                 onViewportChanged,
@@ -121,6 +125,7 @@ export function createGameSession(deps: {
                 },
                 selectionManager,
                 rotationFocus,
+                tableEdits,
             });
         },
 
