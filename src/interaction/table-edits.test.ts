@@ -115,4 +115,33 @@ describe('table-edits tripwire', () => {
             .filter((path) => /\.(bringGroupToFront|setGroupOrder)\(/.test(readFileSync(path, 'utf8')));
         expect(offenders).toEqual([]);
     });
+
+    it('lets only known files import a function that moves, turns or regroups pieces', () => {
+        const changers = [
+            'moveGroup', 'rotateGroup', 'mergeGroups', 'processDrop', 'removeGroup',
+            'replaceGroups', 'applyGatheredPositions', 'absorbGroup', 'applyTableEdit',
+        ];
+        const importsOne = new RegExp(`import\\s*\\{[^}]*\\b(?:${changers.join('|')})\\b[^}]*\\}\\s*from`);
+        const importers = listRepoFiles('src')
+            .filter((path) => path.endsWith('.ts') && !path.endsWith('.test.ts'))
+            .filter((path) => !path.startsWith('src/test-helpers/'))
+            .filter((path) => importsOne.test(readFileSync(path, 'utf8')));
+        expect(
+            new Set(importers),
+            'a new importer must make its changes inside a TableEdits hold, move or commit before it is listed here',
+        ).toEqual(new Set([
+            'src/app/dev-hooks.ts',
+            'src/app/game-session.ts',
+            'src/app/rotation-ui.ts',
+            'src/app/viewport-fit.ts',
+            'src/game/absorb-group.ts',
+            'src/game/group-merging.ts',
+            'src/game/reconstruct-groups.ts',
+            'src/game/table-edit.ts',
+            'src/interaction/setup-interaction.ts',
+            'src/interaction/snap-proximity-position-controller.ts',
+            'src/interaction/snap-proximity-rotation-controller.ts',
+            'src/interaction/table-edits.ts',
+        ]));
+    });
 });
