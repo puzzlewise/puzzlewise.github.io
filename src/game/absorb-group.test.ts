@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { GameState, PieceGroup } from '../model/types.js';
 import { localToWorld } from '../model/helpers.js';
-import { makeGameState, makeMatedPiecePair } from '../test-helpers/fixtures.js';
+import { makeGameState, makeMatedPiecePair, makeRectPiece } from '../test-helpers/fixtures.js';
 import {
     TEST_MERGE_TOLERANCE_PX,
     TEST_MERGE_ROTATION_TOLERANCE_DEG,
@@ -31,6 +31,26 @@ describe('absorbGroup', () => {
         expect(state.groups.map((g) => g.id)).toEqual([10]);
         expect(state.groupsById.get(10)?.pieces.get(1)).toEqual({ x: 100, y: 0 });
         expect(state.pieceToGroup.get(1)?.id).toBe(10);
+    });
+
+    it('keeps the layout of a multi-piece group it absorbs', () => {
+        const { piece0, piece1 } = makeMatedPiecePair();
+        const state = makeGameState({
+            pieces: [piece0, piece1, makeRectPiece({ id: 2 })],
+            groups: [
+                { id: 10, pieces: new Map([[0, { x: 0, y: 0 }]]), position: { x: 40, y: 60 }, rotation: 0 },
+                {
+                    id: 11,
+                    pieces: new Map([[1, { x: 30, y: 20 }], [2, { x: 130, y: 20 }]]),
+                    position: { x: 500, y: 300 },
+                    rotation: 0,
+                },
+            ],
+        });
+        expect(absorbGroup(state, 11, 10)).toBe(true);
+        expect(state.groupsById.get(10)?.pieces.get(1)).toEqual({ x: 100, y: 0 });
+        expect(state.groupsById.get(10)?.pieces.get(2)).toEqual({ x: 200, y: 0 });
+        expect(state.pieceToGroup.get(2)?.id).toBe(10);
     });
 
     it('leaves the surviving group where it was', () => {
