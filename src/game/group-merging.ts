@@ -15,12 +15,14 @@ import {
 import { pieceCenterLocal } from './group-bounds.js';
 import { shouldSuppressMerge } from './pile-detection.js';
 import { rotateGroup } from './rotate-group.js';
+import type { GroupMerge } from './table-edit.js';
 
 const MAX_CASCADE_DEPTH = 50;
 
 export interface MergeResult {
     group: PieceGroup;
     mergeCount: number;
+    merges: GroupMerge[];
 }
 
 export function mergeGroups(
@@ -92,7 +94,7 @@ export function processDrop(
     }
 
     let currentGroupId = movedGroupId;
-    let totalMerges = 0;
+    const merges: GroupMerge[] = [];
 
     for (let depth = 0; depth < MAX_CASCADE_DEPTH; depth++) {
         const candidates = detectMerges(currentGroupId, state, tolerancePx, rotationToleranceDeg);
@@ -105,17 +107,18 @@ export function processDrop(
 
         mergeGroups(state, best);
         removeGroup(state, best.movedGroup.id);
-        totalMerges++;
+        merges.push({ from: best.movedGroup.id, into: best.targetGroup.id });
 
         currentGroupId = best.targetGroup.id;
     }
 
-    if (totalMerges === 0) {
+    if (merges.length === 0) {
         return null;
     }
 
     return {
         group: getGroup(state, currentGroupId),
-        mergeCount: totalMerges,
+        mergeCount: merges.length,
+        merges,
     };
 }
