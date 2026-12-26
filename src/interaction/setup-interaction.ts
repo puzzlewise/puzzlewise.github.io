@@ -63,19 +63,21 @@ export function setupInteraction(options: InteractionSetupOptions): () => void {
         ? new SnapProximityRotationController({ getState, getTolerances: getSnapTolerances })
         : null;
 
+    const moveSelection = (groupId: number, delta: Point): void => {
+        const ids = expandToSelection(groupId);
+        tableEdits.move(ids, () => {
+            for (const id of ids) {
+                const group = tryGetGroup(getState(), id);
+                if (group) moveGroup(group, delta);
+            }
+            snapRotation?.onGroupMoved();
+        });
+    };
+
     const autoPan = panViewport
         ? new AutoPanController({
             panViewport,
-            moveGroup(groupId, worldDelta) {
-                const ids = expandToSelection(groupId);
-                tableEdits.move(ids, () => {
-                    for (const id of ids) {
-                        const group = tryGetGroup(getState(), id);
-                        if (group) moveGroup(group, worldDelta);
-                    }
-                    snapRotation?.onGroupMoved();
-                });
-            },
+            moveGroup: moveSelection,
             screenDeltaToWorld: deltaToWorld,
             requestRender: renderNow,
             getViewportSize: () => ({
@@ -91,16 +93,7 @@ export function setupInteraction(options: InteractionSetupOptions): () => void {
             getGroupById: (id) => tryGetGroup(getState(), id),
         },
         {
-            moveGroup(groupId, delta) {
-                const ids = expandToSelection(groupId);
-                tableEdits.move(ids, () => {
-                    for (const id of ids) {
-                        const group = tryGetGroup(getState(), id);
-                        if (group) moveGroup(group, delta);
-                    }
-                    snapRotation?.onGroupMoved();
-                });
-            },
+            moveGroup: moveSelection,
             bringToFront(groupId) {
                 const ids = expandToSelection(groupId);
                 tableEdits.hold(ids, { raise: true });
