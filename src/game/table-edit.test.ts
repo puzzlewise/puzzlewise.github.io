@@ -34,6 +34,19 @@ describe('applyTableEdit', () => {
         expect(readGroupTransforms(state, [10])).toEqual([{ id: 10, x: 1, y: 2, rotation: 0 }]);
     });
 
+    it('moves a group before a merge in the same commit absorbs it', () => {
+        const state = makeMatedPairState(0);
+        const ok = applyTableEdit(state, {
+            kind: 'commit',
+            groups: [{ id: 11, x: 500, y: 500, rotation: 0 }],
+            merges: [{ from: 11, into: 10 }],
+            raised: [],
+            released: [11],
+        });
+        expect(ok).toBe(true);
+        expect(state.groups.map((g) => g.id)).toEqual([10]);
+    });
+
     it('treats a hold as nothing to apply', () => {
         const state = makeMatedPairState(0);
         expect(applyTableEdit(state, { kind: 'hold', groupIds: [11], raised: [11] })).toBe(true);

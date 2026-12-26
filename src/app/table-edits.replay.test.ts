@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GameState, Piece, Point } from '../model/types.js';
 import { getGroup, localToWorld, moveGroup } from '../model/helpers.js';
 import { applyTableEdit } from '../game/table-edit.js';
+import { rotateGroup } from '../game/rotate-group.js';
 import { SelectionManager } from '../interaction/selection-manager.js';
 import { RotationFocus, ViewportTransform, setupInteraction } from '../interaction/index.js';
 import type { InteractionSetupOptions } from '../interaction/index.js';
@@ -97,6 +98,18 @@ function makeTables(rotation: number) {
     function holdAndMove(groupId: number, delta: Point): void {
         tableEdits.hold([groupId], { raise: true });
         tableEdits.move([groupId], () => moveGroup(getGroup(live, groupId), delta));
+        expectMirrorMatches();
+    }
+
+    function turn(groupId: number, degrees: number): void {
+        tableEdits.commit([groupId], () => rotateGroup(getGroup(live, groupId), live.piecesById, degrees));
+    }
+
+    function dropCovering(groupId: number, coveredGroupId: number, cellOffset: Point): void {
+        const cell = localToWorld(cellOffset, getGroup(live, groupId));
+        const covered = getGroup(live, coveredGroupId);
+        holdAndMove(groupId, { x: covered.position.x - cell.x, y: covered.position.y - cell.y });
+        lastInteractionOptions().onDrop(groupId);
     }
 
     function placeMated(groupId: number, besideGroupId: number, nudge: Point): void {
@@ -147,7 +160,17 @@ function makeTables(rotation: number) {
         expect(mirrorOrder.filter(stillThere)).toEqual(liveOrder.filter(stillThere));
     }
 
-    return { live, placeMated, alignWithoutMerging, dragFarAway, holdMoveAndCancel, expectMirrorMatches };
+    return {
+        live,
+        liveOrder,
+        turn,
+        placeMated,
+        dropCovering,
+        alignWithoutMerging,
+        dragFarAway,
+        holdMoveAndCancel,
+        expectMirrorMatches,
+    };
 }
 
 beforeEach(() => {
@@ -176,6 +199,23 @@ describe.each([0, 90, 37])('replaying edits at %i degrees', (rotation) => {
         t.expectMirrorMatches();
         expect(t.live.groups).toHaveLength(1);
         expect(t.live.completed).toBe(true);
+    });
+
+    it('matches after a drop that raises a smaller group it covers', () => {
+        const t = makeTables(rotation);
+        t.placeMated(11, 10, { x: 3, y: 2 });
+        t.dropCovering(10, 12, { x: 100, y: 0 });
+        t.expectMirrorMatches();
+        expect(t.live.groups).toHaveLength(2);
+        expect(t.liveOrder.at(-1)).toBe(12);
+    });
+
+    it('matches after a merge between groups turned differently', () => {
+        const t = makeTables(rotation);
+        t.turn(11, 4);
+        t.placeMated(11, 10, { x: 1, y: 1 });
+        t.expectMirrorMatches();
+        expect(t.live.groups).toHaveLength(2);
     });
 
     it('matches after a canceled hold', () => {

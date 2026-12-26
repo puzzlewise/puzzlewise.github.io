@@ -122,6 +122,13 @@ describe('createGameSession', () => {
         expect(session.hasPlayableGame()).toBe(true);
     });
 
+    it('hands its table edits to the interaction it sets up', () => {
+        const tableEdits = createTableEdits({ getState: () => session.current(), renderer });
+        const session = make({ tableEdits });
+        session.install(makeState());
+        expect(lastInteractionOptions().tableEdits).toBe(tableEdits);
+    });
+
     it('keeps hasPlayableGame false until interaction is wired', () => {
         const holder: { session?: GameSession } = {};
         let hasPlayableGameDuringInstall: boolean | undefined;
