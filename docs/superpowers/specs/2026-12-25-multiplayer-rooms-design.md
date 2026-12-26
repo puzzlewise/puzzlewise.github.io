@@ -380,12 +380,39 @@ whole 192-piece puzzle is roughly 15,000–65,000 incoming messages.
 messages count raw, the quota covers at least one large puzzle a day and
 probably several; at 20:1, twenty times that.
 
+### Quota shared with the image proxy
+
+The image proxy must keep working whatever the rooms use (Adrian,
+2026-12-26). Cloudflare's Workers limits and pricing pages, read the same day:
+
+- The Workers request limit (100,000 a day) is per account, so the room Worker
+  and the image proxy share it. When it is spent, Workers return error 1027
+  until 00:00 UTC.
+- Durable Objects have their own limit rows (requests, duration, rows
+  written), and exceeding one makes "further operations on your Durable
+  Objects" fail. The Workflows row says its requests are "shared with Workers
+  requests"; the Durable Objects row does not, and the paid plan meters the two
+  separately. So the docs imply WebSocket messages do not draw on the pool the
+  proxy uses, without saying so outright.
+- If that holds, rooms draw on the shared pool only for creating a room and for
+  each connect or reconnect.
+
+**Open:** whether Durable Object requests really are a separate pool. If they
+are not, the rooms need isolating from the proxy before launch. Options then: a
+second Cloudflare account (the Self-Serve Subscription Agreement, 2.2.1(c),
+forbids use "intended to circumvent Service-specific usage limits, quotas",
+which Claude reads as a risk for an account opened for this reason), Workers
+Paid at $5 a month, or a daily cap the room Worker enforces on itself. Adrian
+decides.
+
 ## Verify before building on it
 
 These are the first steps of the plan, as throwaway tests outside the app:
 
 1. **Quota counting.** Send a known number of messages to a hibernating
-   Durable Object on the free plan and read how many requests are counted.
+   Durable Object on the free plan and read how many requests are counted,
+   and against which limit: the account's Workers requests, which the image
+   proxy shares, or the Durable Objects requests.
 2. **Screen lock.** Lock and unlock a Pixel and the iPad (iPadOS 17) with a
    room open; confirm the client notices the dead socket and reconnects.
 3. **Structure agreement.** Generate the same puzzles in Chrome, Safari and
