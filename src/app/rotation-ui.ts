@@ -27,7 +27,8 @@ export function createRotationUi(deps: {
         state: GameState,
         result: MergeResult,
         droppedGroupIds: readonly number[],
-    ) => void;
+    ) => boolean;
+    onCompleted: (state: GameState) => void;
     tableEdits: TableEdits;
 }): RotationUi {
     const {
@@ -38,6 +39,7 @@ export function createRotationUi(deps: {
         getState,
         save,
         applyMerge,
+        onCompleted,
         tableEdits,
     } = deps;
 
@@ -140,12 +142,14 @@ export function createRotationUi(deps: {
 
             const { tolerancePx, rotationToleranceDeg } = activeSnapTolerances(state);
 
+            let completed = false;
             tableEdits.commit([groupId], () => {
                 const result = processDrop(groupId, state, tolerancePx, rotationToleranceDeg);
                 if (!result) return [];
-                applyMerge(state, result, [result.group.id]);
+                completed = applyMerge(state, result, [result.group.id]);
                 return result.merges;
             });
+            if (completed) onCompleted(state);
             save(state);
         },
         onRotateEnd: (groupId) => {

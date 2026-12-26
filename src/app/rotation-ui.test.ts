@@ -100,8 +100,9 @@ describe('createRotationUi', () => {
     let state: GameState | undefined;
     let save: Mock<(state: GameState) => void>;
     let applyMerge: Mock<
-        (state: GameState, result: MergeResult, droppedGroupIds: readonly number[]) => void
+        (state: GameState, result: MergeResult, droppedGroupIds: readonly number[]) => boolean
     >;
+    let onCompleted: Mock<(state: GameState) => void>;
     let edits: TableEdit[];
     let snapStart: MockInstance<SnapProximityPositionController['start']>;
     let snapStop: MockInstance<SnapProximityPositionController['stop']>;
@@ -118,7 +119,8 @@ describe('createRotationUi', () => {
         rotationFocus = new RotationFocus();
         state = makeStateWithGroup();
         save = vi.fn();
-        applyMerge = vi.fn();
+        applyMerge = vi.fn(() => false);
+        onCompleted = vi.fn();
         edits = [];
     });
 
@@ -140,6 +142,7 @@ describe('createRotationUi', () => {
             getState: () => state,
             save,
             applyMerge,
+            onCompleted,
             tableEdits,
         });
     }
@@ -497,6 +500,45 @@ describe('createRotationUi', () => {
             expect(mergedState).toBe(state);
             expect(droppedIds).toEqual([result.group.id]);
             expect(save).toHaveBeenCalledWith(state);
+        });
+
+        function useMatedPair(): void {
+            const { piece0, piece1 } = makeMatedPiecePair();
+            state = makeGameState({
+                pieces: [piece0, piece1],
+                groups: [
+                    makeCenteredGroup(10, 0, { x: 50, y: 50 }),
+                    makeCenteredGroup(11, 1, { x: 150, y: 50 }),
+                ],
+                rotationMode: 'free',
+            });
+        }
+
+        it('runs the completion after the commit is out and before the save', () => {
+            useMatedPair();
+            make();
+            applyMerge.mockReturnValue(true);
+            let editsWhenCompleted = -1;
+            onCompleted.mockImplementation(() => {
+                editsWhenCompleted = edits.length;
+            });
+
+            handleOptions().onCommit(11);
+
+            expect(onCompleted).toHaveBeenCalledExactlyOnceWith(state);
+            expect(editsWhenCompleted).toBe(1);
+            expect(save.mock.invocationCallOrder[0])
+                .toBeGreaterThan(onCompleted.mock.invocationCallOrder[0]);
+        });
+
+        it('does not run the completion for a merge that leaves the puzzle unfinished', () => {
+            useMatedPair();
+            make();
+
+            handleOptions().onCommit(11);
+
+            expect(applyMerge).toHaveBeenCalledTimes(1);
+            expect(onCompleted).not.toHaveBeenCalled();
         });
 
         it.each([

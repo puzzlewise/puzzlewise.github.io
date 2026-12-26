@@ -22,13 +22,12 @@ export function applyMergeResult(
         currentGameAnalytics: () => Partial<NewGameData> | null;
         isResumedGame: () => boolean;
         gameStartedAt: () => number | undefined;
-        onCompleted: (state: GameState) => void;
         raiseGroup: (groupId: number) => void;
     },
-): void {
+): boolean {
     const {
         renderer, selectionManager, rotationFocus,
-        currentGameAnalytics, isResumedGame, gameStartedAt, onCompleted, raiseGroup,
+        currentGameAnalytics, isResumedGame, gameStartedAt, raiseGroup,
     } = deps;
 
     const validIds = new Set(state.groups.map(g => g.id));
@@ -54,16 +53,16 @@ export function applyMergeResult(
     const unique = [...new Set(remapped)];
     reorderGroupsAfterDrop(unique, state, raiseGroup);
 
-    if (checkAndMarkWin(state)) {
-        track(
-            'puzzle-completed',
-            buildPuzzleCompletedData(
-                state,
-                currentGameAnalytics(),
-                isResumedGame(),
-                elapsedMsSince(gameStartedAt(), Date.now()),
-            ),
-        );
-        onCompleted(state);
-    }
+    if (!checkAndMarkWin(state)) return false;
+
+    track(
+        'puzzle-completed',
+        buildPuzzleCompletedData(
+            state,
+            currentGameAnalytics(),
+            isResumedGame(),
+            elapsedMsSince(gameStartedAt(), Date.now()),
+        ),
+    );
+    return true;
 }
