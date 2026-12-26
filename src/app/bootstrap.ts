@@ -28,6 +28,7 @@ import { gatherAndZoomToFit, zoomToFitCompletedPuzzle, type ViewportFitDeps } fr
 import { createSaveCoordinator } from './save-coordinator.js';
 import { applyMergeResult } from './merge-result.js';
 import { createGameSession } from './game-session.js';
+import { createTableEdits } from './table-edits.js';
 import { createRotationUi, type RotationUi } from './rotation-ui.js';
 import { installBackgroundColor } from './install-background-color.js';
 import { installGlobalHandlers } from './global-handlers.js';
@@ -104,6 +105,8 @@ export function bootstrap(
 
     const saveCoordinator = createSaveCoordinator({ selectionManager, viewportTransform });
 
+    const tableEdits = createTableEdits({ getState: () => session.current(), renderer });
+
     const applyMerge = (
         state: GameState,
         result: MergeResult,
@@ -117,6 +120,7 @@ export function bootstrap(
             isResumedGame: () => currentGameResumed,
             gameStartedAt: () => currentGameStartedAt,
             onCompleted: onPuzzleCompleted,
+            raiseGroup: (id) => tableEdits.raise(id),
         });
     };
 
@@ -165,6 +169,7 @@ export function bootstrap(
         applyMerge,
         onViewportChanged,
         applyTransform: applyViewportTransform,
+        tableEdits,
     });
 
     const pwaUpdates = initPwaUpdates(() => saveCoordinator.flush());

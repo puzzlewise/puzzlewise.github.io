@@ -12,10 +12,13 @@ import { createFakeRenderer, type FakeRenderer } from '../test-helpers/fake-rend
 import {
     makeGameState,
     makeCenteredGroup,
+    makeMatedPairState,
     makeMatedPiecePair,
     makeRectPiece,
 } from '../test-helpers/fixtures.js';
+import type { TableEdit } from '../game/table-edit.js';
 import { activeSnapTolerances } from './snap-tolerances.js';
+import { createTableEdits } from './table-edits.js';
 import { createGameSession, type GameSession } from './game-session.js';
 import { zoomToFitCompletedPuzzle } from './viewport-fit.js';
 
@@ -59,6 +62,7 @@ describe('createGameSession', () => {
     >;
     let applyTransform: Mock<() => void>;
     let onViewportChanged: Mock<() => void>;
+    let edits: TableEdit[];
 
     beforeEach(() => {
         container = document.createElement('div');
@@ -73,6 +77,7 @@ describe('createGameSession', () => {
         applyMerge = vi.fn();
         applyTransform = vi.fn();
         onViewportChanged = vi.fn();
+        edits = [];
         vi.mocked(setupInteraction).mockClear();
         vi.spyOn(console, 'warn').mockImplementation(() => {});
     });
@@ -83,7 +88,9 @@ describe('createGameSession', () => {
     });
 
     function make(overrides: Partial<Parameters<typeof createGameSession>[0]> = {}): GameSession {
-        return createGameSession({
+        const tableEdits = createTableEdits({ getState: () => session.current(), renderer });
+        tableEdits.setListener((edit) => edits.push(edit));
+        const session = createGameSession({
             container,
             renderer,
             viewportTransform,
@@ -95,8 +102,10 @@ describe('createGameSession', () => {
             applyMerge,
             applyTransform,
             onViewportChanged,
+            tableEdits,
             ...overrides,
         });
+        return session;
     }
 
     it('reports no game before anything is installed', () => {
@@ -390,6 +399,62 @@ describe('createGameSession', () => {
 
             expect(applyMerge).not.toHaveBeenCalled();
             expect(renderer.bringGroupToFront).toHaveBeenCalledWith(8);
+            expect(edits).toEqual([expect.objectContaining({ kind: 'commit', raised: [8], released: [7] })]);
+        });
+
+        it('commits a drop with no merge, releasing every dropped group', () => {
+            const session = make();
+            session.install(makeState());
+
+            lastInteractionOptions().onDrop(8);
+
+            expect(edits).toEqual([{
+                kind: 'commit',
+                groups: [{ id: 8, x: 450, y: 450, rotation: 0 }],
+                merges: [],
+                raised: [],
+                released: [8],
+            }]);
+            expect(save).not.toHaveBeenCalled();
+        });
+
+        it('commits a merging drop with the merges processDrop reported, then saves', () => {
+            const session = make();
+            session.install(makeMatedPairState(0, { x: 3, y: 2 }));
+            save.mockImplementation(() => {
+                expect(edits).toHaveLength(1);
+            });
+
+            lastInteractionOptions().onDrop(11);
+
+            expect(edits).toEqual([{
+                kind: 'commit', groups: [], merges: [{ from: 11, into: 10 }], raised: [], released: [11],
+            }]);
+            expect(applyMerge).toHaveBeenCalledOnce();
+            expect(save).toHaveBeenCalledOnce();
+        });
+
+        it('a multi-select drop lists the surviving selected groups and releases all of them', () => {
+            const mated = makeMatedPairState(0, { x: 3, y: 2 });
+            const session = make();
+            session.install(makeGameState({
+                pieces: [...mated.pieces, makeRectPiece({ id: 2 })],
+                groups: [...mated.groups, makeCenteredGroup(12, 2, { x: 5000, y: 5000 })],
+                rotationMode: 'free',
+            }));
+            selectionManager.toolActive = true;
+            selectionManager.select(11);
+            selectionManager.select(12);
+
+            lastInteractionOptions().onDrop(11);
+
+            expect(edits).toEqual([{
+                kind: 'commit',
+                groups: [{ id: 12, x: 4950, y: 4950, rotation: 0 }],
+                merges: [{ from: 11, into: 10 }],
+                raised: [],
+                released: [11, 12],
+            }]);
         });
 
         it('z-reorders the whole selection when a multi-select drop does not merge', () => {

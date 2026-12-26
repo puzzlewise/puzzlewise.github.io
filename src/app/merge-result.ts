@@ -23,11 +23,12 @@ export function applyMergeResult(
         isResumedGame: () => boolean;
         gameStartedAt: () => number | undefined;
         onCompleted: (state: GameState) => void;
+        raiseGroup: (groupId: number) => void;
     },
 ): void {
     const {
         renderer, selectionManager, rotationFocus,
-        currentGameAnalytics, isResumedGame, gameStartedAt, onCompleted,
+        currentGameAnalytics, isResumedGame, gameStartedAt, onCompleted, raiseGroup,
     } = deps;
 
     const validIds = new Set(state.groups.map(g => g.id));
@@ -51,7 +52,7 @@ export function applyMergeResult(
         state.groups.some(g => g.id === id) ? id : result.group.id,
     );
     const unique = [...new Set(remapped)];
-    reorderGroupsAfterDrop(unique, state, (gId) => renderer.bringGroupToFront(gId));
+    reorderGroupsAfterDrop(unique, state, raiseGroup);
 
     if (checkAndMarkWin(state)) {
         track(

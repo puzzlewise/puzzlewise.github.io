@@ -18,6 +18,7 @@ import { loadOffsetDragPreference, loadMarqueeContainPreference } from '../ui/in
 import { SnapProximityRotationController } from './snap-proximity-rotation-controller.js';
 import { createFrameCoalescer } from './frame-coalescer.js';
 import type { SnapTolerances } from '../game/snap-proximity-context.js';
+import { createTableEdits, type TableEdits } from '../app/table-edits.js';
 
 export interface InteractionSetupOptions {
     container: HTMLElement;
@@ -32,6 +33,7 @@ export interface InteractionSetupOptions {
     selectionManager?: SelectionManager;
     rotationFocus?: RotationFocus;
     getSnapTolerances?: () => SnapTolerances;
+    tableEdits?: TableEdits;
 }
 
 const OFFSET_DRAG_SCREEN_PX = 50;
@@ -41,6 +43,7 @@ export function setupInteraction(options: InteractionSetupOptions): () => void {
         container, renderer, viewportTransform, getState, onStateChanged,
         onDrop, onViewportChanged, screenDeltaToWorld, panViewport, selectionManager,
         rotationFocus, getSnapTolerances,
+        tableEdits = createTableEdits({ getState, renderer }),
     } = options;
 
     const deltaToWorld = screenDeltaToWorld ?? ((d: Point) => d);
@@ -64,11 +67,14 @@ export function setupInteraction(options: InteractionSetupOptions): () => void {
         ? new AutoPanController({
             panViewport,
             moveGroup(groupId, worldDelta) {
-                for (const id of expandToSelection(groupId)) {
-                    const group = tryGetGroup(getState(), id);
-                    if (group) moveGroup(group, worldDelta);
-                }
-                snapRotation?.onGroupMoved();
+                const ids = expandToSelection(groupId);
+                tableEdits.move(ids, () => {
+                    for (const id of ids) {
+                        const group = tryGetGroup(getState(), id);
+                        if (group) moveGroup(group, worldDelta);
+                    }
+                    snapRotation?.onGroupMoved();
+                });
             },
             screenDeltaToWorld: deltaToWorld,
             requestRender: renderNow,
@@ -86,18 +92,19 @@ export function setupInteraction(options: InteractionSetupOptions): () => void {
         },
         {
             moveGroup(groupId, delta) {
-                for (const id of expandToSelection(groupId)) {
-                    const group = tryGetGroup(getState(), id);
-                    if (group) moveGroup(group, delta);
-                }
-                snapRotation?.onGroupMoved();
+                const ids = expandToSelection(groupId);
+                tableEdits.move(ids, () => {
+                    for (const id of ids) {
+                        const group = tryGetGroup(getState(), id);
+                        if (group) moveGroup(group, delta);
+                    }
+                    snapRotation?.onGroupMoved();
+                });
             },
             bringToFront(groupId) {
                 const ids = expandToSelection(groupId);
-                for (let i = ids.length - 1; i >= 0; i--) {
-                    renderer.bringGroupToFront(ids[i]);
-                    renderer.setGroupDragging(ids[i], true);
-                }
+                tableEdits.hold(ids, { raise: true });
+                for (const id of ids) renderer.setGroupDragging(id, true);
             },
             requestRender: () => dragRender.schedule(),
         },
@@ -135,7 +142,7 @@ export function setupInteraction(options: InteractionSetupOptions): () => void {
         if (expandToSelection(groupId).length > 1) return;
         if (!loadOffsetDragPreference()) return;
         const offset = deltaToWorld({ x: 0, y: -OFFSET_DRAG_SCREEN_PX });
-        moveGroup(group, offset);
+        tableEdits.move([groupId], () => moveGroup(group, offset));
         renderNow();
     }
 
@@ -197,6 +204,7 @@ export function setupInteraction(options: InteractionSetupOptions): () => void {
                 const groupId = drag.groupId;
                 snapRotation?.stop();
                 dragController.cancel();
+                tableEdits.commit(expandToSelection(groupId));
                 autoPan?.stop();
                 dragRender.flush();
                 for (const id of expandToSelection(groupId)) renderer.setGroupDragging(id, false);

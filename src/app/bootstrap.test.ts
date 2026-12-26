@@ -38,6 +38,10 @@ vi.mock('./game-session.js', async (importOriginal) => {
     return { ...actual, createGameSession: vi.fn(actual.createGameSession) };
 });
 
+vi.mock('./table-edits.js', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('./table-edits.js')>();
+    return { ...actual, createTableEdits: vi.fn(actual.createTableEdits) };
+});
 vi.mock('./share-link-loader.js', async (importOriginal) => {
     const actual = await importOriginal<typeof import('./share-link-loader.js')>();
     return {
@@ -160,6 +164,8 @@ import { createRotationUi } from './rotation-ui.js';
 import { createCompletionPresenter } from './completion-presenter.js';
 import { zoomToFitCompletedPuzzle } from './viewport-fit.js';
 import { createGameSession, type GameSession } from './game-session.js';
+import { createTableEdits } from './table-edits.js';
+import type { TableEdit } from '../game/table-edit.js';
 import { createShareLinkLoader } from './share-link-loader.js';
 import { installBackgroundColor } from './install-background-color.js';
 import { installToolbar } from './install-toolbar.js';
@@ -309,6 +315,38 @@ describe('bootstrap', () => {
         expect(vi.mocked(createRotationUi).mock.invocationCallOrder[0]).toBeLessThan(
             vi.mocked(createGameSession).mock.invocationCallOrder[0],
         );
+    });
+
+    it('hands one TableEdits, created before the rotation UI, to the session and to merges', () => {
+        bootstrap(root);
+
+        expect(createTableEdits).toHaveBeenCalledOnce();
+        expect(vi.mocked(createTableEdits).mock.invocationCallOrder[0]).toBeLessThan(
+            vi.mocked(createRotationUi).mock.invocationCallOrder[0],
+        );
+        const { tableEdits, applyMerge } = vi.mocked(createGameSession).mock.calls[0][0];
+        expect(tableEdits).toBe(vi.mocked(createTableEdits).mock.results[0].value);
+
+        const pieces = [0, 1, 2].map((id) => makeRectPiece({ id, width: 100, height: 100 }));
+        const survivor: PieceGroup = {
+            id: 0,
+            pieces: new Map([[0, { x: 0, y: 0 }], [1, { x: 100, y: 0 }]]),
+            position: { x: 0, y: 0 },
+            rotation: 0,
+        };
+        const covered: PieceGroup = {
+            id: 2, pieces: new Map([[2, { x: 0, y: 0 }]]), position: { x: 50, y: 0 }, rotation: 0,
+        };
+        const state = makeGameState({ pieces, groups: [survivor, covered] });
+        createdSession().install(state);
+        const seen: TableEdit[] = [];
+        tableEdits.setListener((edit) => seen.push(edit));
+
+        tableEdits.commit([0], () => {
+            applyMerge(state, { group: survivor, mergeCount: 1, merges: [] }, [0]);
+        });
+
+        expect(seen).toEqual([expect.objectContaining({ kind: 'commit', raised: [2], released: [0] })]);
     });
 
     it("hands the session's onInstalled the rotation UI's syncVisibility", () => {
