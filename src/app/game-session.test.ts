@@ -58,8 +58,9 @@ describe('createGameSession', () => {
     let save: Mock<(state: GameState) => void>;
     let cancelPendingSave: Mock<() => void>;
     let applyMerge: Mock<
-        (state: GameState, result: MergeResult, droppedGroupIds: readonly number[]) => void
+        (state: GameState, result: MergeResult, droppedGroupIds: readonly number[]) => boolean
     >;
+    let onCompleted: Mock<(state: GameState) => void>;
     let applyTransform: Mock<() => void>;
     let onViewportChanged: Mock<() => void>;
     let edits: TableEdit[];
@@ -74,7 +75,8 @@ describe('createGameSession', () => {
         onInstalled = vi.fn();
         save = vi.fn();
         cancelPendingSave = vi.fn();
-        applyMerge = vi.fn();
+        applyMerge = vi.fn(() => false);
+        onCompleted = vi.fn();
         applyTransform = vi.fn();
         onViewportChanged = vi.fn();
         edits = [];
@@ -100,6 +102,7 @@ describe('createGameSession', () => {
             save,
             cancelPendingSave,
             applyMerge,
+            onCompleted,
             applyTransform,
             onViewportChanged,
             tableEdits,
@@ -292,10 +295,11 @@ describe('createGameSession', () => {
             const state = makeMergeableState();
             session.install(state);
             const before = viewportTransform.getState();
-            applyMerge.mockImplementation((mergedState) => {
+            applyMerge.mockReturnValue(true);
+            onCompleted.mockImplementation((completedState) => {
                 zoomToFitCompletedPuzzle(
-                    mergedState,
-                    mergedState.groups[0],
+                    completedState,
+                    completedState.groups[0],
                     { container, renderer, viewportTransform, applyTransform, renderCurrent: vi.fn() },
                     vi.fn(),
                 );
@@ -329,6 +333,55 @@ describe('createGameSession', () => {
             expect(save.mock.invocationCallOrder[0])
                 .toBeGreaterThan(applyMerge.mock.invocationCallOrder[0]);
             expect(renderer.bringGroupToFront).not.toHaveBeenCalled();
+        });
+
+        it('runs the completion after the drop\'s commit is out and before the save', () => {
+            const session = make();
+            const state = makeMergeableState();
+            session.install(state);
+            applyMerge.mockReturnValue(true);
+            let editsWhenCompleted = -1;
+            onCompleted.mockImplementation(() => {
+                editsWhenCompleted = edits.length;
+            });
+
+            lastInteractionOptions().onDrop(11);
+
+            expect(onCompleted).toHaveBeenCalledExactlyOnceWith(state);
+            expect(editsWhenCompleted).toBe(1);
+            expect(save.mock.invocationCallOrder[0])
+                .toBeGreaterThan(onCompleted.mock.invocationCallOrder[0]);
+        });
+
+        it('keeps what the completion does to the surviving group out of the drop\'s commit', () => {
+            const session = make();
+            const state = makeMergeableState();
+            session.install(state);
+            selectionManager.toolActive = true;
+            selectionManager.select(10);
+            selectionManager.select(11);
+            applyMerge.mockReturnValue(true);
+            onCompleted.mockImplementation((completedState) => {
+                completedState.groups[0].rotation = 45;
+            });
+
+            lastInteractionOptions().onDrop(11);
+
+            expect(state.groups[0].rotation).toBe(45);
+            expect(edits).toEqual([expect.objectContaining({
+                kind: 'commit',
+                groups: [expect.objectContaining({ id: 10, rotation: 0 })],
+            })]);
+        });
+
+        it('does not run the completion for a merge that leaves the puzzle unfinished', () => {
+            const session = make();
+            session.install(makeMergeableState());
+
+            lastInteractionOptions().onDrop(11);
+
+            expect(applyMerge).toHaveBeenCalledTimes(1);
+            expect(onCompleted).not.toHaveBeenCalled();
         });
 
         it('merges on the player\'s active tolerance, not processDrop\'s default', () => {

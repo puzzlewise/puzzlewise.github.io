@@ -111,18 +111,15 @@ export function bootstrap(
         state: GameState,
         result: MergeResult,
         droppedGroupIds: readonly number[],
-    ): void => {
-        applyMergeResult(state, result, droppedGroupIds, {
-            renderer,
-            selectionManager,
-            rotationFocus,
-            currentGameAnalytics: () => currentGameAnalytics,
-            isResumedGame: () => currentGameResumed,
-            gameStartedAt: () => currentGameStartedAt,
-            onCompleted: onPuzzleCompleted,
-            raiseGroup: (id) => tableEdits.raise(id),
-        });
-    };
+    ): boolean => applyMergeResult(state, result, droppedGroupIds, {
+        renderer,
+        selectionManager,
+        rotationFocus,
+        currentGameAnalytics: () => currentGameAnalytics,
+        isResumedGame: () => currentGameResumed,
+        gameStartedAt: () => currentGameStartedAt,
+        raiseGroup: (id) => tableEdits.raise(id),
+    });
 
     const puzzleImageLoad = createPuzzleImageLoadTracker({ photoSettled: () => renderer.photoSettled() });
     let cancelBoundsWarmup = (): void => {};
@@ -135,6 +132,7 @@ export function bootstrap(
         getState: () => session.current(),
         save: (state) => saveCoordinator.autoSave(state),
         applyMerge,
+        onCompleted: onPuzzleCompleted,
         tableEdits,
     });
 
@@ -168,6 +166,7 @@ export function bootstrap(
         save: (state) => saveCoordinator.autoSave(state),
         cancelPendingSave: () => saveCoordinator.cancel(),
         applyMerge,
+        onCompleted: onPuzzleCompleted,
         onViewportChanged,
         applyTransform: applyViewportTransform,
         tableEdits,

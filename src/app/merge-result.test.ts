@@ -55,7 +55,6 @@ describe('applyMergeResult', () => {
     let renderer: FakeRenderer;
     let selectionManager: SelectionManager;
     let rotationFocus: RotationFocus;
-    let onCompleted: Mock<(state: GameState) => void>;
     let raiseGroup: Mock<(groupId: number) => void>;
     let umamiTrack: ReturnType<typeof vi.fn>;
 
@@ -65,7 +64,6 @@ describe('applyMergeResult', () => {
         renderer = createFakeRenderer();
         selectionManager = new SelectionManager();
         rotationFocus = new RotationFocus();
-        onCompleted = vi.fn();
         raiseGroup = vi.fn();
         vi.mocked(reorderGroupsAfterDrop).mockClear();
         vi.mocked(playSnapHaptic).mockClear();
@@ -83,7 +81,6 @@ describe('applyMergeResult', () => {
             currentGameAnalytics: () => null,
             isResumedGame: () => false,
             gameStartedAt: () => undefined,
-            onCompleted,
             raiseGroup,
         };
     }
@@ -198,14 +195,14 @@ describe('applyMergeResult', () => {
         expect(renderer.bringGroupToFront).not.toHaveBeenCalled();
     });
 
-    it('reports and celebrates a completed puzzle', () => {
+    it('reports a completed puzzle and tells the caller it completed', () => {
         const state = makeCompletedState();
         const survivor = state.groups[0];
 
-        applyMergeResult(state, { group: survivor, mergeCount: 1, merges: [] }, [survivor.id], deps());
+        const completed = applyMergeResult(state, { group: survivor, mergeCount: 1, merges: [] }, [survivor.id], deps());
 
         expect(umamiTrack).toHaveBeenCalledWith('puzzle-completed', expect.any(Object));
-        expect(onCompleted).toHaveBeenCalledWith(state);
+        expect(completed).toBe(true);
     });
 
     it.each([true, false])('reports resumed=%s from the session', (resumed) => {
@@ -240,23 +237,13 @@ describe('applyMergeResult', () => {
         );
     });
 
-    it('reports the completion before handing off to the celebration', () => {
-        const state = makeCompletedState();
-        const survivor = state.groups[0];
-
-        applyMergeResult(state, { group: survivor, mergeCount: 1, merges: [] }, [survivor.id], deps());
-
-        expect(umamiTrack.mock.invocationCallOrder[0])
-            .toBeLessThan(onCompleted.mock.invocationCallOrder[0]);
-    });
-
     it('does not report completion for an unfinished puzzle', () => {
         const state = makeTwoGroupState();
         const survivor = state.groups[0];
 
-        applyMergeResult(state, { group: survivor, mergeCount: 1, merges: [] }, [survivor.id], deps());
+        const completed = applyMergeResult(state, { group: survivor, mergeCount: 1, merges: [] }, [survivor.id], deps());
 
         expect(umamiTrack).not.toHaveBeenCalled();
-        expect(onCompleted).not.toHaveBeenCalled();
+        expect(completed).toBe(false);
     });
 });

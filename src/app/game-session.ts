@@ -31,7 +31,8 @@ export function createGameSession(deps: {
         state: GameState,
         result: MergeResult,
         droppedGroupIds: readonly number[],
-    ) => void;
+    ) => boolean;
+    onCompleted: (state: GameState) => void;
     onViewportChanged: () => void;
     applyTransform: () => void;
     tableEdits: TableEdits;
@@ -46,6 +47,7 @@ export function createGameSession(deps: {
         save,
         cancelPendingSave,
         applyMerge,
+        onCompleted,
         onViewportChanged,
         applyTransform,
         tableEdits,
@@ -104,16 +106,18 @@ export function createGameSession(deps: {
                     const droppedGroupIds = [...selectionManager.expandToSelectionIfActive(groupId)];
 
                     let merged = false;
+                    let completed = false;
                     tableEdits.commit(droppedGroupIds, () => {
                         const result = processDrop(groupId, current, tolerancePx, rotationToleranceDeg);
                         if (result) {
                             merged = true;
-                            applyMerge(current, result, droppedGroupIds);
+                            completed = applyMerge(current, result, droppedGroupIds);
                             return result.merges;
                         }
                         reorderGroupsAfterDrop(droppedGroupIds, current, (id) => tableEdits.raise(id));
                         return [];
                     });
+                    if (completed) onCompleted(current);
                     if (merged) save(current);
                 },
                 getSnapTolerances: () => activeSnapTolerances(liveState()),
