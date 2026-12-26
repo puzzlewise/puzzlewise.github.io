@@ -65,6 +65,7 @@ export function installToolbar(deps: InstallToolbarDeps): BackgroundColorControl
             if (!state) return;
             tableEdits.commit(state.groups.map((g) => g.id), () => {
                 fitView(state, selectionManager.selectedGroupIds);
+                return [];
             });
             save(state);
         },
