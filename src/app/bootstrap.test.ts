@@ -349,6 +349,14 @@ describe('bootstrap', () => {
         expect(seen).toEqual([expect.objectContaining({ kind: 'commit', raised: [2], released: [0] })]);
     });
 
+    it('hands the rotation UI the same TableEdits as the session', () => {
+        bootstrap(root);
+
+        const sessionDeps = vi.mocked(createGameSession).mock.calls[0][0];
+        const rotationDeps = vi.mocked(createRotationUi).mock.calls[0][0];
+        expect(rotationDeps.tableEdits).toBe(sessionDeps.tableEdits);
+    });
+
     it("hands the session's onInstalled the rotation UI's syncVisibility", () => {
         bootstrap(root);
 
