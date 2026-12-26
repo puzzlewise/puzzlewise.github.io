@@ -72,11 +72,10 @@ describe('createTableEdits', () => {
         expect(seen).toEqual([{ kind: 'commit', groups: [], merges: [], raised: [10], released: [] }]);
     });
 
-    it('a throwing change emits nothing and does not leak raises into the next commit', () => {
+    it('a throwing change emits nothing and stops collecting raises', () => {
         expect(() => edits.commit([11], () => { edits.raise(10); throw new Error('boom'); })).toThrow('boom');
-        edits.commit([11]);
-        expect(seen).toHaveLength(1);
-        expect(seen[0]).toMatchObject({ raised: [] });
+        edits.raise(11);
+        expect(seen).toEqual([{ kind: 'commit', groups: [], merges: [], raised: [11], released: [] }]);
     });
 
     it('applyRemote changes the table and the order without telling the listener', () => {
@@ -108,12 +107,12 @@ describe('createTableEdits', () => {
 });
 
 describe('table-edits tripwire', () => {
-    it('is the only caller of the renderer\'s bringGroupToFront outside the renderer', () => {
+    it('is the only caller of the renderer\'s bringGroupToFront and setGroupOrder outside the renderer', () => {
         const offenders = listRepoFiles('src')
             .filter((path) => path.endsWith('.ts') && !path.endsWith('.test.ts'))
             .filter((path) => !path.startsWith('src/renderer/') && !path.startsWith('src/test-helpers/'))
             .filter((path) => path !== 'src/app/table-edits.ts')
-            .filter((path) => /\.bringGroupToFront\(/.test(readFileSync(path, 'utf8')));
+            .filter((path) => /\.(bringGroupToFront|setGroupOrder)\(/.test(readFileSync(path, 'utf8')));
         expect(offenders).toEqual([]);
     });
 });
