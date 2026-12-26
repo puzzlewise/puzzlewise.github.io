@@ -4,6 +4,7 @@ import {
     buildPiecesById,
     getPiece,
     getWorldPosition,
+    localToWorld,
     moveGroup,
     rotatePoint,
     solvedPiecePosition,
@@ -172,6 +173,21 @@ export function makeMatedPiecePair(): { piece0: Piece; piece1: Piece } {
     ] });
 
     return { piece0, piece1 };
+}
+
+export function makeMatedPairState(rotation: number, nudge = { x: 0, y: 0 }): GameState {
+    const { piece0, piece1 } = makeMatedPiecePair();
+    const into: PieceGroup = {
+        id: 10, pieces: new Map([[0, { x: 0, y: 0 }]]), position: { x: 40, y: 60 }, rotation,
+    };
+    const mated = localToWorld({ x: 100, y: 0 }, into);
+    const from: PieceGroup = {
+        id: 11,
+        pieces: new Map([[1, { x: 0, y: 0 }]]),
+        position: { x: mated.x + nudge.x, y: mated.y + nudge.y },
+        rotation,
+    };
+    return makeGameState({ pieces: [piece0, piece1], groups: [into, from], rotationMode: 'free' });
 }
 
 export function makeCenteredGroup(
