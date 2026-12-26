@@ -345,6 +345,7 @@ describe('bootstrap', () => {
 
         tableEdits.commit([0], () => {
             applyMerge(state, { group: survivor, mergeCount: 1, merges: [] }, [0]);
+            return [];
         });
 
         expect(seen).toEqual([expect.objectContaining({ kind: 'commit', raised: [2], released: [0] })]);
