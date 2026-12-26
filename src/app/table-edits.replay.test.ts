@@ -5,7 +5,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GameState, Piece, Point } from '../model/types.js';
 import { getGroup, localToWorld, moveGroup } from '../model/helpers.js';
-import { applyTableEdit } from '../game/table-edit.js';
+import { applyTableEdit, type TableEdit } from '../game/table-edit.js';
 import { rotateGroup } from '../game/rotate-group.js';
 import { SelectionManager } from '../interaction/selection-manager.js';
 import { RotationFocus, ViewportTransform, setupInteraction } from '../interaction/index.js';
@@ -61,8 +61,10 @@ function makeTables(rotation: number) {
     const renderer = createFakeRenderer();
     renderer.bringGroupToFront.mockImplementation((id) => moveToTop(liveOrder, id));
 
+    const seen: TableEdit[] = [];
     const tableEdits = createTableEdits({ getState: () => live, renderer });
     tableEdits.setListener((edit) => {
+        seen.push(edit);
         expect(applyTableEdit(mirror, edit)).toBe(true);
         if (edit.kind === 'move') return;
         for (const id of edit.raised) moveToTop(mirrorOrder, id);
@@ -86,9 +88,13 @@ function makeTables(rotation: number) {
             currentGameAnalytics: () => null,
             isResumedGame: () => false,
             gameStartedAt: () => undefined,
-            onCompleted: () => {},
             raiseGroup: (id) => tableEdits.raise(id),
         }),
+        onCompleted: () => {
+            for (const table of [live, mirror]) {
+                for (const group of table.groups) group.rotation = 0;
+            }
+        },
         applyTransform: () => {},
         onViewportChanged: () => {},
         tableEdits,
@@ -96,9 +102,23 @@ function makeTables(rotation: number) {
     session.install(live);
 
     function holdAndMove(groupId: number, delta: Point): void {
-        tableEdits.hold([groupId], { raise: true });
-        tableEdits.move([groupId], () => moveGroup(getGroup(live, groupId), delta));
+        const ids = [...selectionManager.expandToSelectionIfActive(groupId)];
+        tableEdits.hold(ids, { raise: true });
+        tableEdits.move(ids, () => {
+            for (const id of ids) moveGroup(getGroup(live, id), delta);
+        });
         expectMirrorMatches();
+    }
+
+    function select(...groupIds: number[]): void {
+        selectionManager.toolActive = true;
+        for (const id of groupIds) selectionManager.select(id);
+    }
+
+    function lastCommit(): Extract<TableEdit, { kind: 'commit' }> {
+        const commit = seen.findLast((edit) => edit.kind === 'commit');
+        if (!commit) throw new Error('no commit was emitted');
+        return commit;
     }
 
     function turn(groupId: number, degrees: number): void {
@@ -166,6 +186,8 @@ function makeTables(rotation: number) {
     return {
         live,
         liveOrder,
+        select,
+        lastCommit,
         turn,
         placeMated,
         dropCovering,
@@ -219,6 +241,17 @@ describe.each([0, 90, 37])('replaying edits at %i degrees', (rotation) => {
         t.placeMated(11, 10, { x: 1, y: 1 });
         t.expectMirrorMatches();
         expect(t.live.groups).toHaveLength(2);
+    });
+
+    it('keeps the completion straightening out of a multi-select drop\'s commit', () => {
+        const t = makeTables(rotation);
+        t.alignWithoutMerging(12, 10);
+        t.select(10, 12);
+        t.placeMated(10, 11, { x: 2, y: -2 });
+        t.expectMirrorMatches();
+        expect(t.live.groups).toHaveLength(1);
+        expect(t.live.groups[0].rotation).toBe(0);
+        expect(t.lastCommit().groups).toEqual([expect.objectContaining({ id: 12, rotation })]);
     });
 
     it('matches after a canceled hold', () => {
