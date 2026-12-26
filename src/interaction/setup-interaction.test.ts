@@ -61,6 +61,8 @@ function createFakeRenderer(pieceAt: (point: { x: number; y: number }) => number
         init: vi.fn(),
         renderState: vi.fn(),
         bringGroupToFront: vi.fn(),
+        groupOrder: vi.fn(() => []),
+        setGroupOrder: vi.fn(),
         setViewportTransform: vi.fn(),
         transitionViewport: vi.fn(() => Promise.resolve()),
         animateGroupRotation: vi.fn(() => Promise.resolve()),
