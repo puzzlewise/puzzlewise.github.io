@@ -435,10 +435,15 @@ If the second or third fails, come back to Adrian before continuing.
    each and no Worker requests. 500 pings answered by
    `setWebSocketAutoResponse` were counted nowhere and did not wake the
    object. Still open: the dashboard reading for the 20:1 question.
-2. **Connection loss.** Passed on a Pixel 7a (Chrome 159) for app switches and
-   Wi-Fi loss. Screen locks on the iPad and the Pixel 9a have not been run.
+2. **Connection loss.** Passed: app switches and Wi-Fi loss on a Pixel 7a,
+   screen locks of 45 s and 5 min on the iPad (iPadOS 17.7) and a Pixel 9a
+   (Chrome 159, in Battery Saver by the end of the long lock).
    - Chrome on Android closes the socket 5 s after the browser leaves the
-     foreground and freezes the page after 60 s.
+     foreground (5 to 12 s after a screen lock) and freezes the page later.
+   - iPadOS suspends the page at the lock and drops the connection about 4 s
+     later. At unlock the socket still reads as open for about 0.1 s.
+   - After a screen lock both devices were connected again within 0.6 s of
+     the unlock.
    - Back in the foreground, a new connection is up in 0.1–0.4 s. If an
      attempt started while hidden is still pending, in this tab or another tab
      of the app, it took up to 16 s: only one WebSocket handshake runs at a
@@ -460,6 +465,10 @@ What follows for the design:
   the page is hidden. When the page becomes hidden it closes a socket that is
   still connecting and cancels retries. It reconnects at once when the page
   becomes visible or the network returns.
+- **Waking up.** Several wake signals can arrive within milliseconds
+  (`visibilitychange`, `resume`, a second `visibilitychange`); one that finds
+  an attempt under way leaves it alone. A socket that still reads as open
+  after a wake is pinged, and replaced if no answer comes within about 2 s.
 - **Reconnecting is routine on a phone.** It follows every app switch longer
   than 5 s and normally takes well under a second. Proposed for the mockups,
   not yet agreed with Adrian: the "reconnecting" notice appears only once
