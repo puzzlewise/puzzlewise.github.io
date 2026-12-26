@@ -28,7 +28,7 @@ import { gatherAndZoomToFit, zoomToFitCompletedPuzzle, type ViewportFitDeps } fr
 import { createSaveCoordinator } from './save-coordinator.js';
 import { applyMergeResult } from './merge-result.js';
 import { createGameSession } from './game-session.js';
-import { createTableEdits } from './table-edits.js';
+import { createTableEdits } from '../interaction/table-edits.js';
 import { createRotationUi, type RotationUi } from './rotation-ui.js';
 import { installBackgroundColor } from './install-background-color.js';
 import { installGlobalHandlers } from './global-handlers.js';
