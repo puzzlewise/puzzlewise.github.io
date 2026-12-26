@@ -10,6 +10,7 @@ import { pickManualRotationPivot } from '../game/rotation-pivot.js';
 import { getGroupLocalBounds, getGroupVisualBounds, processDrop } from '../game/index.js';
 import { localToWorld } from '../model/helpers.js';
 import { activeSnapTolerances } from './snap-tolerances.js';
+import type { TableEdits } from './table-edits.js';
 
 export interface RotationUi {
     syncVisibility: (state: GameState | undefined) => void;
@@ -27,6 +28,7 @@ export function createRotationUi(deps: {
         result: MergeResult,
         droppedGroupIds: readonly number[],
     ) => void;
+    tableEdits: TableEdits;
 }): RotationUi {
     const {
         container,
@@ -36,6 +38,7 @@ export function createRotationUi(deps: {
         getState,
         save,
         applyMerge,
+        tableEdits,
     } = deps;
 
     function getFocusedGroupScreenBounds(
@@ -65,7 +68,7 @@ export function createRotationUi(deps: {
             if (!group) return;
 
             const deltaDeg = direction === 'cw' ? 90 : -90;
-            rotateGroup(group, state.piecesById, deltaDeg);
+            tableEdits.commit([groupId], () => rotateGroup(group, state.piecesById, deltaDeg));
 
             renderer.renderState(state);
             save(state);
@@ -79,6 +82,7 @@ export function createRotationUi(deps: {
     });
 
     let manualPivot: { groupId: number; pivotLocal: Point } | null = null;
+    let uncommittedHold = false;
 
     const handleRender = createFrameCoalescer(() => {
         const state = getState();
@@ -107,6 +111,8 @@ export function createRotationUi(deps: {
                 };
             }
             manualPivot = { groupId, pivotLocal };
+            uncommittedHold = true;
+            tableEdits.hold([groupId], { raise: false });
             return localToWorld(pivotLocal, group);
         },
         onRotate: (groupId, deltaDegrees) => {
@@ -114,30 +120,39 @@ export function createRotationUi(deps: {
             if (!state) return;
             const group = state.groupsById.get(groupId);
             if (!group) return;
-            rotateGroup(
-                group, state.piecesById, deltaDegrees,
-                manualPivot?.groupId === groupId ? manualPivot.pivotLocal : undefined,
-            );
-            snapPosition.onGroupRotated();
+            tableEdits.move([groupId], () => {
+                rotateGroup(
+                    group, state.piecesById, deltaDegrees,
+                    manualPivot?.groupId === groupId ? manualPivot.pivotLocal : undefined,
+                );
+                snapPosition.onGroupRotated();
+            });
             handleRender.schedule();
         },
         onCommit: (groupId) => {
+            uncommittedHold = false;
             handleRender.flush();
             const state = getState();
             if (!state) return;
 
             const { tolerancePx, rotationToleranceDeg } = activeSnapTolerances(state);
 
-            const result = processDrop(groupId, state, tolerancePx, rotationToleranceDeg);
-            if (result) {
+            tableEdits.commit([groupId], () => {
+                const result = processDrop(groupId, state, tolerancePx, rotationToleranceDeg);
+                if (!result) return [];
                 applyMerge(state, result, [result.group.id]);
-            }
+                return result.merges;
+            });
             save(state);
         },
-        onRotateEnd: () => {
+        onRotateEnd: (groupId) => {
             handleRender.flush();
             manualPivot = null;
             snapPosition.stop();
+            if (uncommittedHold) {
+                uncommittedHold = false;
+                tableEdits.commit([groupId]);
+            }
         },
         getFocusedGroupScreenBounds,
         getGroupRotationDegrees: (groupId) => getState()?.groupsById.get(groupId)?.rotation ?? null,

@@ -135,6 +135,7 @@ export function bootstrap(
         getState: () => session.current(),
         save: (state) => saveCoordinator.autoSave(state),
         applyMerge,
+        tableEdits,
     });
 
     function createOnInstalled(
