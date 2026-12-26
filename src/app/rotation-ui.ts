@@ -68,7 +68,10 @@ export function createRotationUi(deps: {
             if (!group) return;
 
             const deltaDeg = direction === 'cw' ? 90 : -90;
-            tableEdits.commit([groupId], () => rotateGroup(group, state.piecesById, deltaDeg));
+            tableEdits.commit([groupId], () => {
+                rotateGroup(group, state.piecesById, deltaDeg);
+                return [];
+            });
 
             renderer.renderState(state);
             save(state);

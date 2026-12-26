@@ -102,7 +102,10 @@ function makeTables(rotation: number) {
     }
 
     function turn(groupId: number, degrees: number): void {
-        tableEdits.commit([groupId], () => rotateGroup(getGroup(live, groupId), live.piecesById, degrees));
+        tableEdits.commit([groupId], () => {
+            rotateGroup(getGroup(live, groupId), live.piecesById, degrees);
+            return [];
+        });
     }
 
     function dropCovering(groupId: number, coveredGroupId: number, cellOffset: Point): void {

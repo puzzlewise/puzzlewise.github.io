@@ -5,7 +5,7 @@ import { applyTableEdit, readGroupTransforms, type GroupMerge, type TableEdit } 
 export interface TableEdits {
     hold(groupIds: readonly number[], options: { raise: boolean }): void;
     move(groupIds: readonly number[], change: () => void): void;
-    commit(groupIds: readonly number[], change?: () => readonly GroupMerge[] | void): void;
+    commit(groupIds: readonly number[], change?: () => readonly GroupMerge[]): void;
     raise(groupId: number): void;
     applyRemote(edit: TableEdit): boolean;
     setListener(listener: ((edit: TableEdit) => void) | null): void;
