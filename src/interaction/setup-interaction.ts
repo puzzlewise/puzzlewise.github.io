@@ -18,7 +18,7 @@ import { loadOffsetDragPreference, loadMarqueeContainPreference } from '../ui/in
 import { SnapProximityRotationController } from './snap-proximity-rotation-controller.js';
 import { createFrameCoalescer } from './frame-coalescer.js';
 import type { SnapTolerances } from '../game/snap-proximity-context.js';
-import { createTableEdits, type TableEdits } from '../app/table-edits.js';
+import { createTableEdits, type TableEdits } from './table-edits.js';
 
 export interface InteractionSetupOptions {
     container: HTMLElement;

@@ -10,7 +10,7 @@ import { pickManualRotationPivot } from '../game/rotation-pivot.js';
 import { getGroupLocalBounds, getGroupVisualBounds, processDrop } from '../game/index.js';
 import { localToWorld } from '../model/helpers.js';
 import { activeSnapTolerances } from './snap-tolerances.js';
-import type { TableEdits } from './table-edits.js';
+import type { TableEdits } from '../interaction/table-edits.js';
 
 export interface RotationUi {
     syncVisibility: (state: GameState | undefined) => void;

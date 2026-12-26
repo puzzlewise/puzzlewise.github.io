@@ -12,7 +12,7 @@ import { makeMatedPairState } from '../test-helpers/fixtures.js';
 import type { BackgroundColorControl } from './install-background-color.js';
 import type { GameSession } from './game-session.js';
 import { installToolbar, type InstallToolbarDeps } from './install-toolbar.js';
-import { createTableEdits } from './table-edits.js';
+import { createTableEdits } from '../interaction/table-edits.js';
 
 function makeBackgroundColor(): BackgroundColorControl {
     return { adopt: vi.fn(() => 'adopted' as const) };

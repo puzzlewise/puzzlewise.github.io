@@ -38,10 +38,11 @@ vi.mock('./game-session.js', async (importOriginal) => {
     return { ...actual, createGameSession: vi.fn(actual.createGameSession) };
 });
 
-vi.mock('./table-edits.js', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('./table-edits.js')>();
+vi.mock('../interaction/table-edits.js', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('../interaction/table-edits.js')>();
     return { ...actual, createTableEdits: vi.fn(actual.createTableEdits) };
 });
+
 vi.mock('./share-link-loader.js', async (importOriginal) => {
     const actual = await importOriginal<typeof import('./share-link-loader.js')>();
     return {
@@ -164,7 +165,7 @@ import { createRotationUi } from './rotation-ui.js';
 import { createCompletionPresenter } from './completion-presenter.js';
 import { zoomToFitCompletedPuzzle } from './viewport-fit.js';
 import { createGameSession, type GameSession } from './game-session.js';
-import { createTableEdits } from './table-edits.js';
+import { createTableEdits } from '../interaction/table-edits.js';
 import type { TableEdit } from '../game/table-edit.js';
 import { createShareLinkLoader } from './share-link-loader.js';
 import { installBackgroundColor } from './install-background-color.js';

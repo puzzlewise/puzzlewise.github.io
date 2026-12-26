@@ -111,7 +111,7 @@ describe('table-edits tripwire', () => {
         const offenders = listRepoFiles('src')
             .filter((path) => path.endsWith('.ts') && !path.endsWith('.test.ts'))
             .filter((path) => !path.startsWith('src/renderer/') && !path.startsWith('src/test-helpers/'))
-            .filter((path) => path !== 'src/app/table-edits.ts')
+            .filter((path) => path !== 'src/interaction/table-edits.ts')
             .filter((path) => /\.(bringGroupToFront|setGroupOrder)\(/.test(readFileSync(path, 'utf8')));
         expect(offenders).toEqual([]);
     });

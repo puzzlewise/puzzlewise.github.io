@@ -18,7 +18,7 @@ import {
 } from '../test-helpers/fixtures.js';
 import type { TableEdit } from '../game/table-edit.js';
 import { activeSnapTolerances } from './snap-tolerances.js';
-import { createTableEdits } from './table-edits.js';
+import { createTableEdits } from '../interaction/table-edits.js';
 import { createGameSession, type GameSession } from './game-session.js';
 import { zoomToFitCompletedPuzzle } from './viewport-fit.js';
 

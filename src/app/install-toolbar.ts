@@ -13,7 +13,7 @@ import {
 import type { SelectionManager } from '../interaction/selection-manager.js';
 import type { BackgroundColorControl } from './install-background-color.js';
 import type { GameSession } from './game-session.js';
-import type { TableEdits } from './table-edits.js';
+import type { TableEdits } from '../interaction/table-edits.js';
 
 export interface InstallToolbarDeps {
     container: HTMLElement;

@@ -8,7 +8,7 @@ import type { SelectionManager } from '../interaction/selection-manager.js';
 import type { Renderer } from '../renderer/index.js';
 import { diagnostics } from '../diagnostics.js';
 import { activeSnapTolerances } from './snap-tolerances.js';
-import type { TableEdits } from './table-edits.js';
+import type { TableEdits } from '../interaction/table-edits.js';
 
 export interface GameSession {
     current(): GameState | undefined;
