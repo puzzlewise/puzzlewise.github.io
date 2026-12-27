@@ -8,17 +8,24 @@ export class RoomBudget extends DurableObject {
         super(ctx, env);
         const sql = ctx.storage.sql;
         sql.exec(
-            'CREATE TABLE IF NOT EXISTS spent (id INTEGER PRIMARY KEY CHECK (id = 0), day INTEGER NOT NULL, used INTEGER NOT NULL)',
+            'CREATE TABLE IF NOT EXISTS spent (id INTEGER PRIMARY KEY CHECK (id = 0), day INTEGER NOT NULL, used INTEGER NOT NULL, creates INTEGER NOT NULL)',
         );
         this.core = new RoomBudgetCore(
             {
                 read: () => {
-                    const rows = sql.exec('SELECT day, used FROM spent WHERE id = 0').toArray();
+                    const rows = sql.exec('SELECT day, used, creates FROM spent WHERE id = 0').toArray();
+                    if (rows.length === 0) return null;
+                    const [row] = rows;
 
-                    return rows.length === 0 ? null : { day: Number(rows[0].day), used: Number(rows[0].used) };
+                    return { day: Number(row.day), used: Number(row.used), creates: Number(row.creates) };
                 },
-                write: (day, used) => {
-                    sql.exec('INSERT OR REPLACE INTO spent (id, day, used) VALUES (0, ?, ?)', day, used);
+                write: (day, used, creates) => {
+                    sql.exec(
+                        'INSERT OR REPLACE INTO spent (id, day, used, creates) VALUES (0, ?, ?, ?)',
+                        day,
+                        used,
+                        creates,
+                    );
                 },
             },
             () => Date.now(),

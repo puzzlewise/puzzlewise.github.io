@@ -1,21 +1,27 @@
 import { describe, expect, it } from 'vitest';
-import { ADDRESS_WINDOW_MS, CREATES_PER_ADDRESS, DAILY_BUDGET, RoomBudgetCore } from './room-budget.js';
+import {
+    ADDRESS_WINDOW_MS,
+    CREATES_PER_ADDRESS,
+    DAILY_BUDGET,
+    DAILY_CREATES,
+    RoomBudgetCore,
+} from './room-budget.js';
 
 const DAY_MS = 86_400_000;
 
 function budget() {
-    let row: { day: number; used: number } | null = null;
+    let row: { day: number; used: number; creates: number } | null = null;
     let writes = 0;
     let now = Date.UTC(2026, 11, 27, 12);
     const core = new RoomBudgetCore(
-        { read: () => row, write: (day, used) => { row = { day, used }; writes += 1; } },
+        { read: () => row, write: (day, used, creates) => { row = { day, used, creates }; writes += 1; } },
         () => now,
     );
     return {
         core,
         used: () => row?.used ?? 0,
         writes: () => writes,
-        seed: (used: number) => { row = { day: Math.floor(now / DAY_MS), used }; },
+        seed: (used: number, creates = 0) => { row = { day: Math.floor(now / DAY_MS), used, creates }; },
         advance: (ms: number) => { now += ms; },
     };
 }
@@ -42,6 +48,28 @@ describe('the daily budget', () => {
         b.advance(DAY_MS);
         expect(b.core.spend('connect', null)).toBe('ok');
         expect(b.used()).toBe(1);
+    });
+
+    it('closes room creation at its own allowance while connects carry on, and reopens the next day', () => {
+        const b = budget();
+        b.seed(DAILY_CREATES - 1, DAILY_CREATES - 1);
+
+        expect(b.core.spend('create', null)).toBe('ok');
+        const writes = b.writes();
+        expect(b.core.spend('create', null)).toBe('closed-today');
+        expect(b.writes()).toBe(writes);
+        expect(b.core.spend('connect', null)).toBe('ok');
+        expect(b.used()).toBe(DAILY_CREATES + 1);
+
+        b.advance(DAY_MS);
+        expect(b.core.spend('create', null)).toBe('ok');
+    });
+
+    it('does not count a connect against the creation allowance', () => {
+        const b = budget();
+
+        for (let i = 0; i <= DAILY_CREATES; i++) expect(b.core.spend('connect', null)).toBe('ok');
+        expect(b.core.spend('create', null)).toBe('ok');
     });
 });
 
