@@ -153,7 +153,11 @@ describe('.oxlintrc.jsonc', () => {
         const console_ = config.overrides?.find(
             (o) => o.rules && 'no-console' in o.rules,
         );
-        expect(console_?.files).toEqual(['**/*.test.ts', 'src/diagnostics.ts']);
+        expect(console_?.files).toEqual([
+            '**/*.test.ts',
+            'src/diagnostics.ts',
+            'src/rooms/server/room-log.ts',
+        ]);
         expect(console_?.rules).not.toHaveProperty('oxc/approx-constant');
     });
 });
