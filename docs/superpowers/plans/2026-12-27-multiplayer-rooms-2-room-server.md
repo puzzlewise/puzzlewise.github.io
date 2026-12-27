@@ -21,11 +21,12 @@ The spec leaves the wire format, thresholds and storage layout to the builder. T
 5. **Only `grab` takes over a stale hold.** A `commit` treats a stale holder's group as held.
 6. **A merge may absorb a group nobody holds.** The spec's table says the absorbed group is the sender's. A rotate-button press is a commit without a grab and can merge (`src/app/rotation-ui.ts` runs `processDrop`), so the rule is that neither group is held by someone else.
 7. **Daily cap:** 10,000 creates plus connects per UTC day. Past it the server answers `closed-today` until 00:00 UTC. It answers the same way when Cloudflare's own Durable Object limit for the day is spent, so clients stop instead of retrying against the shared request pool.
-8. **Creation limit per address:** 10 rooms per 10 minutes. The address (`CF-Connecting-IP`) is held in memory for that window only, never stored and never logged.
-9. **Workers Logs are off** for this Worker, because request URLs contain room ids and the id is the only credential for a room. The cost is no stored logs when debugging.
-10. **Allowed origins:** `https://puzzlewise.github.io` and the image proxy's http dev hosts. The legacy `https://adrianschmidt.github.io` build is left out.
-11. **Limits:** 512 pieces (fractal borderless at the "192" size has 207–220 pieces), ids up to 1,000,000, coordinates and rotations within ±1,000,000, definition 16,384 characters, create body 131,072 bytes, message 65,536 characters, 60 messages per 2 s per connection.
-12. **Config uses `exports`**, which Cloudflare's docs now recommend over `migrations`. It passed a dry run but has not been deployed; the fallback is under "After merge".
+8. **Creation limit per address:** 10 rooms per 10 minutes. The room server holds the address (`CF-Connecting-IP`) in memory for that window only. It never stores it and never writes it to a log line.
+9. **A room has an id and a key** (changed after Adrian's review on 2026-12-27; the spec has one 128-bit id). The id, 16 hex characters, names the room: it is in the URL path and in every log line about the room, and on its own it opens nothing. The key, 32 hex characters, is what lets a client in. It travels in the create response and in the query string of the socket URL, is stored with the puzzle, and is never logged: `redact_query_string` makes Cloudflare drop the query string from what it stores, and the server's own lines never contain it. A missing or wrong key is answered exactly like a room that does not exist. An invite link has to carry both. The id is short on purpose: Cloudflare masks hex runs of 32 or more in the URLs it records, and a 16-character id stays readable there.
+10. **Logs are on, and they are the server's own lines.** One structured line when a room is created, a connection opens, a request is refused (with the reason), a connection ends (with the reason) and a room expires, each with the room id. Nothing is written per socket message, so log volume follows the number of requests, not the amount of play. Cloudflare's automatic per-invocation logs are off for two reasons: they store every request's headers, the client address included, and the docs do not say whether each socket message counts as an invocation, which could spend the account's 500 MB daily log allowance that the image proxy shares.
+11. **Allowed origins:** `https://puzzlewise.github.io` and the image proxy's http dev hosts. The legacy `https://adrianschmidt.github.io` build is left out.
+12. **Limits:** 512 pieces (fractal borderless at the "192" size has 207–220 pieces), ids up to 1,000,000, coordinates and rotations within ±1,000,000, definition 16,384 characters, create body 131,072 bytes, message 65,536 characters, 60 messages per 2 s per connection.
+13. **Config uses `exports`**, which Cloudflare's docs now recommend over `migrations`. It passed a dry run but has not been deployed; the fallback is under "After merge".
 
 ## Verified before writing
 
@@ -44,8 +45,12 @@ Checked on 2026-12-27 with wrangler 4.176.0 on local `workerd`, unless noted. Bu
 - `wrangler deploy --dry-run` accepts an `exports` block with two SQLite Durable Object classes.
 - Real puzzles (9 style variants, 4 sizes, 3 seeds): mate relations are always symmetric and every starting group is connected through mates. Fractal pieces can have an edge mated to their own piece. Borderless wavy keeps 192 pieces but their ids run to 251. Fractal borderless at the largest size has 207–220 pieces.
 - Production, 2026-12-26: WebSocket messages add no Worker requests, and auto-response pings are counted nowhere and do not wake the object.
+- `wrangler deploy --dry-run` accepts `"observability": { "redact_query_string": true, "logs": { "enabled": true, "invocation_logs": false } }` without a warning. A `console.log` of an object inside the Worker runs in the harness and prints nothing into the test output.
+- Cloudflare's docs, read 2026-12-27. Workers Logs stores "invocation logs, custom logs, errors, and uncaught exceptions". An invocation log holds the request URL and headers, and `logs.invocation_logs: false` turns it off. Redaction of URLs and headers is heuristic ("Logs can retain client IP addresses", "Do not put secrets in URLs"); `redact_query_string` is the switch that is not: it removes query strings "from request URLs in both logs and traces". The URL heuristic masks a run of 32 or more hex digits. An object passed to `console.log` is stored as queryable fields. On the Free plan logs are kept 7 days, and past 500 MB a day per account Cloudflare stops storing new ones until 00:00 UTC.
 
 Not verified: `exports` on a real deploy, whether the CI token may create Durable Object classes, the EU jurisdiction path (production only), and that `workerd` starts on the CI runner after `npm ci --ignore-scripts` (its binary comes from an optional dependency, as esbuild's does). The first PR run and the first deploy settle these.
+
+Also not verified, because only stored logs show it: that the key is absent from them, which request fields Cloudflare attaches to the server's own lines (the plan assumes not the headers), and that uncaught exceptions are still stored with invocation logs off. "After merge" checks the first two.
 
 ## Global Constraints
 
@@ -56,6 +61,7 @@ Not verified: `exports` on a real deploy, whether the CI token may create Durabl
 - Files in `src/rooms/` and `src/rooms/server/` import only from `src/rooms/` by relative path, plus `cloudflare:workers` in the two Durable Object files. `src/rooms/testing/` and `*.test.ts` files may import anything.
 - A Durable Object never calls `accept()` on a socket and never uses `setTimeout` or `setInterval`. Only alarms.
 - One storage write per commit, none on a move, nothing personal in storage.
+- The room key appears in no log line, no error text and no response except the create response. Log lines go through `RoomHost.log` or `writeLog` only, and none is written per socket message.
 - The object can be evicted between any two messages. What it needs afterwards is in storage or in a socket attachment; a field on `RoomCore` is a cache.
 - Never deploy from a working machine. The Worker reaches production only through the workflow after merge.
 - A red geometry digest is a real signal. Never run `vitest -u`.
@@ -72,6 +78,7 @@ Not verified: `exports` on a real deploy, whether the CI token may create Durabl
 - **A commit whose second merge is invalid** leaves the table and storage as they were. (Tasks 4 and 6)
 - **Real puzzle structure:** piece ids with gaps, self-mated fractal pieces, multi-piece starting groups and more than 192 pieces all create and join. (Tasks 1, 2 and 10)
 - **Hostile frames** (binary, oversized, not JSON, wrong shapes, non-finite numbers, repeated ids) close only the sender and leave the room working for the others. (Tasks 2, 7 and 10)
+- **The right id with a wrong, missing or malformed key** is refused exactly like an unknown room, accepts no socket, and leaves no key in a log line. (Tasks 5 and 10)
 
 ## Protocol
 
@@ -95,7 +102,8 @@ export const PING = 'ping';
 export const PONG = 'pong';
 export const PING_INTERVAL_MS = 10_000;
 export const HOLDING_PING_INTERVAL_MS = 5_000;
-export const ROOM_ID_PATTERN = /^[0-9a-f]{32}$/;
+export const ROOM_ID_PATTERN = /^[0-9a-f]{16}$/;
+export const ROOM_KEY_PATTERN = /^[0-9a-f]{32}$/;
 
 export const CLOSE = {
     invalid: 4400,
@@ -141,6 +149,11 @@ export interface CreateRequest {
     mates: MateGraph;
     groups: WireGroup[];
     order: number[];
+}
+
+export interface RoomInvite {
+    room: string;
+    key: string;
 }
 
 export type ClientMessage =
@@ -189,9 +202,11 @@ export function isCoordinate(value: unknown): value is number {
 
 Every frame is a JSON text frame, except the ping pair: the client sends the text `ping` and Cloudflare answers `pong` without waking the object.
 
-**HTTP.** `POST /rooms` with a `CreateRequest` as the body, sent as `text/plain` so the browser makes no preflight. `201 { "room": "<32 hex>" }`, or `{ "error": RoomError }` with status 403 `origin`, 400 `invalid`, 426 `update`, 413 `too-large`, 429 `too-many`, 503 `closed-today`, 409 `exists`, 404 `not-found`. Responses to an allowed origin carry `access-control-allow-origin` with that origin; all carry `vary: Origin` and `cache-control: no-store`.
+**HTTP.** `POST /rooms` with a `CreateRequest` as the body, sent as `text/plain` so the browser makes no preflight. `201` with a `RoomInvite`, `{ "room": "<16 hex>", "key": "<32 hex>" }`, or `{ "error": RoomError }` with status 403 `origin`, 400 `invalid`, 426 `update`, 413 `too-large`, 429 `too-many`, 503 `closed-today`, 409 `exists`, 404 `not-found`. Responses to an allowed origin carry `access-control-allow-origin` with that origin; all carry `vary: Origin` and `cache-control: no-store`.
 
-**Socket.** `GET /rooms/<room>/socket?v=1` with `Upgrade: websocket`. A disallowed origin gets a plain 403. Every other refusal is an accepted socket closed at once with a `CLOSE` code and its `CLOSE_REASON`, because a browser cannot read the status of a failed handshake.
+**Socket.** `GET /rooms/<room>/socket?v=1&key=<key>` with `Upgrade: websocket`. A disallowed origin gets a plain 403. Every other refusal is an accepted socket closed at once with a `CLOSE` code and its `CLOSE_REASON`, because a browser cannot read the status of a failed handshake.
+
+**Id and key.** The Worker mints both when it creates a room. The id names the room and may appear anywhere. The key admits a client. It exists in three places only: the create response, the query string of the socket URL, and the room's stored puzzle. A socket request whose key is missing, malformed or not the room's is refused with `CLOSE.gone`, the answer for a room that does not exist, so the id alone reveals nothing about a room.
 
 **Joining.** The server sends `definition`. The client compares digests and sends `ready`. The server answers `snapshot` and tells the others `joined`. A connection that has not sent `ready` receives nothing else and may send nothing else. Sending `ready` again asks for a fresh snapshot.
 
@@ -227,9 +242,10 @@ A merge `[from, into]` moves the pieces of `from` into `into` and removes `from`
 | `src/rooms/server/room-core.ts` | A room's whole behavior over `RoomHost` |
 | `src/rooms/server/room-budget.ts` | Daily budget and per-address creation limit |
 | `src/rooms/server/request-rules.ts` | Origin allowlist and routes |
+| `src/rooms/server/room-log.ts` | The room server's one `console` call |
 | `src/rooms/server/room-object.ts` | `Room` Durable Object: wires `RoomCore` to Cloudflare |
 | `src/rooms/server/budget-object.ts` | `RoomBudget` Durable Object: wires the budget to SQL storage |
-| `src/rooms/server/rooms-worker.ts` | Worker entry: routing, CORS, budget, refusals, room ids |
+| `src/rooms/server/rooms-worker.ts` | Worker entry: routing, CORS, budget, refusals, room ids and keys |
 | `src/rooms/server/cloudflare-workers.d.ts` | The few Cloudflare types the shells use |
 | `src/rooms/testing/room-fixtures.ts` | Grid mate graphs and tables for tests |
 | `src/rooms/testing/real-puzzles.ts` | Generated puzzles as room input |
@@ -1005,9 +1021,20 @@ export interface RoomHost {
     write(key: StorageKey, value: unknown): void;
     setAlarm(at: number): Promise<void>;
     deleteAll(): Promise<void>;
+    log(line: RoomLogLine): void;
+}
+
+export interface RoomLogLine {
+    event: 'create' | 'connect' | 'refuse' | 'close' | 'expire';
+    room?: string;
+    color?: number;
+    reason?: string;
+    error?: string;
 }
 
 export interface StoredPuzzle {
+    room: string;
+    key: string;
     definition: string;
     mates: MateGraph;
     digest: string;
@@ -1021,8 +1048,8 @@ export interface StoredTable {
 
 export class RoomCore {
     constructor(host: RoomHost);
-    create(request: CreateRequest): Promise<boolean>;
-    connect(accept: () => RoomSocket): Promise<CloseCode | null>;
+    create(invite: RoomInvite, request: CreateRequest): Promise<boolean>;
+    connect(invite: RoomInvite, accept: () => RoomSocket): Promise<CloseCode | null>;
     message(socket: RoomSocket, data: string | ArrayBuffer): void;
     closed(socket: RoomSocket): void;
     alarm(): Promise<void>;
@@ -1032,7 +1059,7 @@ export class RoomCore {
   `host.sockets()` returns only sockets that are still open. `state()` returns a copy.
 - Produces in `testing/fake-room-host.ts`:
   - `class FakeSocket implements RoomSocket` with `sent: ServerMessage[]` (each `send` parsed, ignored once closed), `take(): ServerMessage[]` (returns `sent` and empties it), `closedWith: { code: number; reason: string } | null` (set by the first `close`), `pingAt: number | null` (what `lastPingAt()` returns) and `hangUp(): void` (marks it closed with `{ code: 1000, reason: '' }`, as if the client closed it). `state` and `setState` copy with `structuredClone`.
-  - `class FakeRoomHost implements RoomHost` with `time = 1_000_000`, `advance(ms: number): void`, `storage: Map<string, unknown>` (`read` and `write` copy with `structuredClone`), `writes` (count of `write` calls), `alarmAt: number | null`, `all: FakeSocket[]`, `open(): FakeSocket` (creates and registers one) and `sockets()` returning the entries of `all` whose `closedWith` is `null`. `deleteAll` empties `storage` and clears `alarmAt`.
+  - `class FakeRoomHost implements RoomHost` with `time = 1_000_000`, `advance(ms: number): void`, `storage: Map<string, unknown>` (`read` and `write` copy with `structuredClone`), `writes` (count of `write` calls), `alarmAt: number | null`, `logs: RoomLogLine[]` (every line `log` received, in order), `all: FakeSocket[]`, `open(): FakeSocket` (creates and registers one) and `sockets()` returning the entries of `all` whose `closedWith` is `null`. `deleteAll` empties `storage` and clears `alarmAt`.
 
   A test rebuilds the object after an eviction with `new RoomCore(host)` on the same host.
 
@@ -1040,8 +1067,15 @@ export class RoomCore {
 
 - *Live sockets* are those from `host.sockets()` that have a state whose `left` is false. Holds, colors and players are read from their states on every call, never cached.
 - The puzzle, its `MateIndex` and the `RoomTable` are loaded from storage on first use and kept on the core. The in-memory table carries the transforms of moves in flight; storage does not.
-- `create`: returns `false` if `puzzle` is already stored. Otherwise writes `puzzle` (with `digestMateGraph(request.mates)`) and `table` (with `lastCommitAt: now`), sets the alarm to `now + ROOM_LIFETIME_MS`, returns `true`.
-- `connect`: with no stored puzzle return `CLOSE.gone` without calling `accept`. If `now >= lastCommitAt + ROOM_LIFETIME_MS`, expire the room and return `CLOSE.gone`. Drop dead connections (Task 7). With `MAX_PLAYERS` live sockets return `CLOSE.full`. Otherwise call `accept()`, give the socket the state `{ color: <lowest free>, ready: false, at: now, n: 0, holds: [], left: false }`, send `definition`, return `null`.
+- `create`: if `puzzle` is already stored, logs `{ event: 'refuse', room, reason: 'exists' }` and returns `false`. Otherwise writes `puzzle` (the invite's `room` and `key`, the definition, the mates and `digestMateGraph(request.mates)`) and `table` (with `lastCommitAt: now`), sets the alarm to `now + ROOM_LIFETIME_MS`, logs `{ event: 'create', room }` and returns `true`.
+- `connect`, in this order, never calling `accept` on a refusal:
+  1. No stored puzzle: log `{ event: 'refuse', room, reason: 'unknown' }`, return `CLOSE.gone`.
+  2. The invite's key is not the stored key: log that line with `reason: 'key'`, return `CLOSE.gone`. Two keys of equal length are compared over all their characters, without stopping at the first difference.
+  3. `now >= lastCommitAt + ROOM_LIFETIME_MS`: expire the room (Task 7), return `CLOSE.gone`.
+  4. Drop dead connections (Task 7).
+  5. `MAX_PLAYERS` live sockets: log that line with `reason: 'full'`, return `CLOSE.full`.
+  6. Call `accept()`, give the socket the state `{ color: <lowest free>, ready: false, at: now, n: 0, holds: [], left: false }`, log `{ event: 'connect', room, color }`, send `definition`, return `null`.
+- In a log line, `room` is the invite's in `create` and `connect` and the stored puzzle's everywhere else. No line ever holds a key.
 - `message`, in this order:
   1. No state, or `left`: return.
   2. No stored puzzle: `close(CLOSE.gone, 'gone')`, return.
@@ -1053,9 +1087,9 @@ export class RoomCore {
   8. Handle the message.
 - `ready`: set `ready`, send the snapshot, and if it was not ready before, send `joined` to the other live ready sockets.
 - A snapshot for a socket is `{ t: 'snapshot', acked: state.n, ...tableToWire(table), holds, players, you: state.color }`, with `holds` sorted by group id and `players` the colors of the live ready sockets, ascending.
-- *Dropping* a socket with a code: if its state is missing or `left`, do nothing. Otherwise store its state with `left: true`, `ready: false`, `holds: []`; if it held groups, store the table and send the others a `commit` with those groups' current transforms, no merges, no raises and `released` set to the held ids; if it was ready, send the others `left`; forget its rate and last-seen entries; close it with the code and its `CLOSE_REASON`. `closed(socket)` does the same without closing.
+- *Dropping* a socket with a code: if its state is missing or `left`, do nothing. Otherwise store its state with `left: true`, `ready: false`, `holds: []`; if it held groups, store the table and send the others a `commit` with those groups' current transforms, no merges, no raises and `released` set to the held ids; if it was ready, send the others `left`; forget its rate and last-seen entries; log `{ event: 'close', room, color, reason }` with the code's `CLOSE_REASON`; close it with the code and that reason. `closed(socket)` does the same without closing, and its `reason` is `left`.
 
-This task implements `create`, `connect` without the dead-connection sweep, steps 1, 2, 5, 7 and 8 of `message` for `ready`, the snapshot, and dropping (step 7 and the color-reuse test need it).
+This task implements `create`, `connect` without its steps 3 and 4, steps 1, 2, 5, 7 and 8 of `message` for `ready`, the snapshot, and dropping (step 7 and the color-reuse test need it).
 
 - [ ] **Step 1: Write `src/rooms/testing/fake-room-host.ts`** as described under Interfaces.
 
@@ -1072,17 +1106,18 @@ import { RoomCore } from './room-core.js';
 
 const DIGEST = '2c9aafd63ada1283';
 const TABLE = singlesTable(gridMates(3, 2));
+const INVITE = { room: '0123456789abcdef', key: 'ab'.repeat(16) };
 
 async function room(mates: MateGraph = gridMates(3, 2)) {
     const host = new FakeRoomHost();
     const core = new RoomCore(host);
-    await core.create(createRequest(mates));
+    await core.create(INVITE, createRequest(mates));
     return { host, core };
 }
 
 async function connect(core: RoomCore, host: FakeRoomHost): Promise<FakeSocket> {
     let socket: FakeSocket | undefined;
-    expect(await core.connect(() => (socket = host.open()))).toBeNull();
+    expect(await core.connect(INVITE, () => (socket = host.open()))).toBeNull();
     return socket!;
 }
 
@@ -1101,7 +1136,12 @@ describe('creating a room', () => {
     it('stores the puzzle and the table and arms the expiry alarm', async () => {
         const { host } = await room();
 
-        expect(host.read('puzzle')).toEqual({ definition: 'definition-for-tests', mates: gridMates(3, 2), digest: DIGEST });
+        expect(host.read('puzzle')).toEqual({
+            ...INVITE,
+            definition: 'definition-for-tests',
+            mates: gridMates(3, 2),
+            digest: DIGEST,
+        });
         expect(host.read('table')).toEqual({ ...TABLE, lastCommitAt: host.time });
         expect(host.alarmAt).toBe(host.time + ROOM_LIFETIME_MS);
     });
@@ -1110,7 +1150,7 @@ describe('creating a room', () => {
         const { host, core } = await room();
         const writes = host.writes;
 
-        expect(await core.create(createRequest(gridMates(2, 2)))).toBe(false);
+        expect(await core.create(INVITE, createRequest(gridMates(2, 2)))).toBe(false);
         expect(host.writes).toBe(writes);
     });
 });
@@ -1119,7 +1159,17 @@ describe('connecting', () => {
     it('refuses a room that was never created without accepting the socket', async () => {
         const host = new FakeRoomHost();
 
-        expect(await new RoomCore(host).connect(() => host.open())).toBe(CLOSE.gone);
+        expect(await new RoomCore(host).connect(INVITE, () => host.open())).toBe(CLOSE.gone);
+        expect(host.all).toHaveLength(0);
+    });
+
+    it('refuses a wrong key exactly like a room that was never created', async () => {
+        const { host, core } = await room();
+        const wrong = ['', INVITE.key.slice(1), `${INVITE.key.slice(0, 31)}0`, INVITE.key.toUpperCase()];
+
+        for (const key of wrong) {
+            expect(await core.connect({ ...INVITE, key }, () => host.open())).toBe(CLOSE.gone);
+        }
         expect(host.all).toHaveLength(0);
     });
 
@@ -1169,8 +1219,9 @@ describe('connecting', () => {
         const { host, core } = await room();
         for (let i = 0; i < 8; i++) await connect(core, host);
 
-        expect(await core.connect(() => host.open())).toBe(CLOSE.full);
+        expect(await core.connect(INVITE, () => host.open())).toBe(CLOSE.full);
         expect(host.all).toHaveLength(8);
+        expect(host.logs.slice(-1)).toEqual([{ event: 'refuse', room: INVITE.room, reason: 'full' }]);
     });
 
     it('closes a connection that sends an operation before ready', async () => {
@@ -1194,6 +1245,37 @@ describe('connecting', () => {
             { t: 'definition', definition: 'definition-for-tests', digest: DIGEST },
             { t: 'snapshot', acked: 0, ...TABLE, holds: [], players: [0, 1], you: 1 },
         ]);
+    });
+});
+
+describe('the log', () => {
+    it('records the create and each connect by room id', async () => {
+        const { host, core } = await room();
+        await connect(core, host);
+
+        expect(host.logs).toEqual([
+            { event: 'create', room: INVITE.room },
+            { event: 'connect', room: INVITE.room, color: 0 },
+        ]);
+    });
+
+    it('records why a request was refused, and never a key', async () => {
+        const { host, core } = await room();
+        const empty = new FakeRoomHost();
+        const wrong = { ...INVITE, key: 'cd'.repeat(16) };
+
+        await core.create(INVITE, createRequest());
+        await core.connect(wrong, () => host.open());
+        await new RoomCore(empty).connect(INVITE, () => empty.open());
+
+        expect(host.logs.slice(1)).toEqual([
+            { event: 'refuse', room: INVITE.room, reason: 'exists' },
+            { event: 'refuse', room: INVITE.room, reason: 'key' },
+        ]);
+        expect(empty.logs).toEqual([{ event: 'refuse', room: INVITE.room, reason: 'unknown' }]);
+        const text = JSON.stringify([...host.logs, ...empty.logs]);
+        expect(text).not.toContain(INVITE.key);
+        expect(text).not.toContain(wrong.key);
     });
 });
 ```
@@ -1477,12 +1559,12 @@ git commit -m "feat(rooms): referee grabs, moves and commits in the room core"
 - Modify: `src/rooms/server/room-core.ts`, `src/rooms/server/room-core.test.ts`
 
 **Interfaces:**
-- Produces: steps 4 and 6 of `message`, the dead-connection sweep in `connect`, and `alarm`.
+- Produces: steps 4 and 6 of `message`, steps 3 and 4 of `connect`, and `alarm`.
 
 - *Sweep:* drop, with `CLOSE.timeout`, every live socket last seen more than `DEAD_CONNECTION_MS` ago. Step 3 of `message` runs before it, so the sender of the current message is never swept.
 - *Rate:* per color, in memory: a window start and a count. A message `RATE_WINDOW_MS` or more after the window start begins a new window. The message that makes the count exceed `RATE_LIMIT` drops the socket.
 - `alarm`: with no stored table, return. If `now < lastCommitAt + ROOM_LIFETIME_MS`, set the alarm to that time. Otherwise expire the room.
-- *Expiring:* close every socket from `host.sockets()` with `CLOSE.gone`, call `deleteAll()`, forget the cached puzzle and table.
+- *Expiring:* log `{ event: 'expire', room }`, close every socket from `host.sockets()` with `CLOSE.gone` (these closes write no `close` line), call `deleteAll()`, forget the cached puzzle and table.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -1520,6 +1602,21 @@ describe('leaving', () => {
         core.closed(b);
 
         expect(a.take()).toEqual([]);
+    });
+
+    it('logs how each connection ended', async () => {
+        const { host, core } = await room();
+        const a = await join(core, host);
+        const b = await join(core, host);
+
+        a.hangUp();
+        core.closed(a);
+        core.message(b, 'not json');
+
+        expect(host.logs.slice(-2)).toEqual([
+            { event: 'close', room: INVITE.room, color: 0, reason: 'left' },
+            { event: 'close', room: INVITE.room, color: 1, reason: 'invalid' },
+        ]);
     });
 });
 
@@ -1643,14 +1740,15 @@ describe('expiry', () => {
         expect(a.closedWith).toEqual({ code: CLOSE.gone, reason: 'gone' });
         expect(host.storage.size).toBe(0);
         expect(host.alarmAt).toBeNull();
-        expect(await core.connect(() => host.open())).toBe(CLOSE.gone);
+        expect(host.logs.slice(-1)).toEqual([{ event: 'expire', room: INVITE.room }]);
+        expect(await core.connect(INVITE, () => host.open())).toBe(CLOSE.gone);
     });
 
     it('treats a room past its lifetime as gone even if the alarm never ran', async () => {
         const { host, core } = await room();
         host.advance(ROOM_LIFETIME_MS);
 
-        expect(await core.connect(() => host.open())).toBe(CLOSE.gone);
+        expect(await core.connect(INVITE, () => host.open())).toBe(CLOSE.gone);
         expect(host.storage.size).toBe(0);
     });
 });
@@ -1798,7 +1896,7 @@ describe('the creation limit per address', () => {
 import { describe, expect, it } from 'vitest';
 import { isAllowedOrigin, matchRoute } from './request-rules.js';
 
-const ROOM = '0123456789abcdef0123456789abcdef';
+const ROOM = '0123456789abcdef';
 
 describe('isAllowedOrigin', () => {
     it.each([
@@ -1839,6 +1937,7 @@ describe('matchRoute', () => {
         ['POST', '/rooms/'],
         ['POST', `/rooms/${ROOM}/socket`],
         ['GET', '/rooms/short/socket'],
+        ['GET', `/rooms/${ROOM}${ROOM}/socket`],
         ['GET', `/rooms/${ROOM.toUpperCase()}/socket`],
         ['GET', `/rooms/${ROOM}/socket/`],
         ['GET', `/rooms/${ROOM}`],
@@ -1879,12 +1978,14 @@ git commit -m "feat(rooms): add the daily budget and the request rules"
 ### Task 9: The Worker, its config and a first run on workerd
 
 **Files:**
-- Create: `src/rooms/server/cloudflare-workers.d.ts`, `src/rooms/server/room-object.ts`, `src/rooms/server/budget-object.ts`, `src/rooms/server/rooms-worker.ts`, `wrangler.rooms.jsonc`, `src/rooms/testing/room-test-client.ts`
+- Create: `src/rooms/server/cloudflare-workers.d.ts`, `src/rooms/server/room-log.ts`, `src/rooms/server/room-object.ts`, `src/rooms/server/budget-object.ts`, `src/rooms/server/rooms-worker.ts`, `wrangler.rooms.jsonc`, `src/rooms/testing/room-test-client.ts`
+- Modify: `.oxlintrc.jsonc`, `src/lint-config.test.ts`
 - Test: `src/rooms/server/rooms-worker.test.ts`
 
 **Interfaces:**
-- Consumes: `RoomCore`, `RoomHost`, `RoomSocket`, `SocketState`; `RoomBudgetCore`; `isAllowedOrigin`, `matchRoute`; `parseCreateRequest`; the protocol constants.
+- Consumes: `RoomCore`, `RoomHost`, `RoomSocket`, `SocketState`, `RoomLogLine`; `RoomBudgetCore`; `isAllowedOrigin`, `matchRoute`; `parseCreateRequest`; the protocol constants.
 - Produces: the Worker's default export and the classes `Room` and `RoomBudget`, re-exported from `rooms-worker.ts` under those names.
+- Produces in `room-log.ts`: `writeLog(line: RoomLogLine): void`.
 - Produces in `testing/room-test-client.ts`:
 
 ```ts
@@ -1905,11 +2006,11 @@ export function createRoom(
 
 export function openClient(
     base: URL,
-    room: string,
+    invite: RoomInvite,
     options?: { origin?: string; version?: number },
 ): Promise<TestClient>;
 
-export function joinRoom(base: URL, room: string): Promise<{
+export function joinRoom(base: URL, invite: RoomInvite): Promise<{
     client: TestClient;
     definition: Extract<ServerMessage, { t: 'definition' }>;
     snapshot: Extract<ServerMessage, { t: 'snapshot' }>;
@@ -1987,16 +2088,23 @@ declare const WebSocketRequestResponsePair: new (request: string, response: stri
     // and local runs override this with a value other than "eu".
     "vars": { "ROOM_JURISDICTION": "eu" },
 
-    // Off because request URLs carry room ids, and the id is the only
-    // credential for a room.
-    "observability": { "enabled": false }
+    // The room key travels in the socket URL's query string, so query strings
+    // are kept out of everything Cloudflare stores. Cloudflare's own
+    // per-invocation logs are off: they hold each request's headers, client
+    // address included, and may count every socket message, against a daily
+    // log allowance the image proxy shares. What is stored is what
+    // src/rooms/server/room-log.ts prints.
+    "observability": {
+        "redact_query_string": true,
+        "logs": { "enabled": true, "invocation_logs": false }
+    }
 }
 ```
 
 - [ ] **Step 3: Write `src/rooms/testing/room-test-client.ts`**
 
 - `createRoom` POSTs to `/rooms` on `base` with `content-type: text/plain`. The body is sent as is when it is a string, otherwise as JSON. `Origin` defaults to `http://localhost:5173`; `null` sends none. `CF-Connecting-IP` is sent only when `address` is given, because Cloudflare rejects a request that brings its own.
-- `openClient` opens `/rooms/<room>/socket?v=<version>` (default `PROTOCOL_VERSION`) with `ws:` for an `http:` base and `wss:` for `https:`, passing `{ headers: { Origin } }` as the constructor's second argument (cast the constructor; the DOM type does not know it). It resolves once the socket is open and rejects if the socket fails before opening.
+- `openClient` opens `/rooms/<invite.room>/socket?v=<version>&key=<invite.key>` (the version defaults to `PROTOCOL_VERSION`) with `ws:` for an `http:` base and `wss:` for `https:`, passing `{ headers: { Origin } }` as the constructor's second argument (cast the constructor; the DOM type does not know it). It resolves once the socket is open and rejects if the socket fails before opening.
 - `next()` resolves with the next JSON frame, in arrival order, and rejects after 3,000 ms. `pong` frames are not JSON frames: `ping()` sends `ping` and resolves when `pong` arrives.
 - `closed()` resolves with the close code and reason, also when the close happened before the call.
 - `joinRoom` opens a client, takes `definition`, sends `ready` and takes `snapshot`.
@@ -2008,7 +2116,7 @@ declare const WebSocketRequestResponsePair: new (request: string, response: stri
 ```ts
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestHarness } from 'wrangler';
-import { ROOM_ID_PATTERN } from '../protocol.js';
+import { ROOM_ID_PATTERN, ROOM_KEY_PATTERN, type RoomInvite } from '../protocol.js';
 import { createRequest, gridMates, singlesTable } from '../testing/room-fixtures.js';
 import { createRoom, joinRoom } from '../testing/room-test-client.js';
 
@@ -2033,10 +2141,11 @@ describe('the room Worker on workerd', () => {
         expect(response.status).toBe(201);
         expect(response.headers.get('access-control-allow-origin')).toBe('http://localhost:5173');
         expect(response.headers.get('cache-control')).toBe('no-store');
-        const { room } = (await response.json()) as { room: string };
-        expect(room).toMatch(ROOM_ID_PATTERN);
+        const invite = (await response.json()) as RoomInvite;
+        expect(invite.room).toMatch(ROOM_ID_PATTERN);
+        expect(invite.key).toMatch(ROOM_KEY_PATTERN);
 
-        const { client, definition, snapshot } = await joinRoom(base, room);
+        const { client, definition, snapshot } = await joinRoom(base, invite);
         expect(definition).toEqual({ t: 'definition', definition: 'definition-for-tests', digest: '2c9aafd63ada1283' });
         expect(snapshot).toEqual({
             t: 'snapshot',
@@ -2071,7 +2180,32 @@ describe('the room Worker on workerd', () => {
 Run: `npm test -- src/rooms/server/rooms-worker.test.ts`
 Expected: FAIL in `beforeAll`: the Worker entry does not exist.
 
-- [ ] **Step 6: Write `src/rooms/server/budget-object.ts`**
+- [ ] **Step 6: Write `src/rooms/server/room-log.ts` and let it print**
+
+```ts
+import type { RoomLogLine } from './room-core.js';
+
+export function writeLog(line: RoomLogLine): void {
+    console.log(line);
+}
+```
+
+Cloudflare stores an object passed to `console.log` as queryable fields. This is the room server's only `console` call, and `no-console` is strict for source, so the file joins that rule's override. In `.oxlintrc.jsonc`, the override entry becomes:
+
+```jsonc
+        {
+            // 30 of 31 hits are console stubs and spies in tests; the last is
+            // diagnostics.ts, where console output is the feature. room-log.ts
+            // is the room server's log writer: Cloudflare stores what it
+            // prints. Source keeps a strict global no-console.
+            "files": ["**/*.test.ts", "src/diagnostics.ts", "src/rooms/server/room-log.ts"],
+            "rules": { "no-console": "off" }
+        },
+```
+
+In `src/lint-config.test.ts`, the test "keeps the two exemptions in separate overrides entries" pins that entry's `files`. Change its expectation to `['**/*.test.ts', 'src/diagnostics.ts', 'src/rooms/server/room-log.ts']` and nothing else in that file.
+
+- [ ] **Step 7: Write `src/rooms/server/budget-object.ts`**
 
 `RoomBudget extends DurableObject` and exposes one RPC method, `spend(kind: SpendKind, address: string | null): SpendResult`, backed by one `RoomBudgetCore` per instance. Its store is a single-row table created on first use:
 
@@ -2081,24 +2215,24 @@ CREATE TABLE IF NOT EXISTS spent (id INTEGER PRIMARY KEY CHECK (id = 0), day INT
 
 `write` is `INSERT OR REPLACE INTO spent (id, day, used) VALUES (0, ?, ?)`. `read` queries the row on every `spend`; the count is never cached on the object, so a row changed from outside (as the Task 10 test does) takes effect at once.
 
-- [ ] **Step 7: Write `src/rooms/server/room-object.ts`**
+- [ ] **Step 8: Write `src/rooms/server/room-object.ts`**
 
 `Room extends DurableObject`. Its constructor sets `ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING, PONG))` and builds one `RoomCore` over a host made from `ctx`:
 
-- `now` is `Date.now()`. `read` and `write` are `ctx.storage.kv.get` and `put`. `setAlarm` and `deleteAll` are the storage's.
+- `now` is `Date.now()`. `read` and `write` are `ctx.storage.kv.get` and `put`. `setAlarm` and `deleteAll` are the storage's. `log` is `writeLog`.
 - `sockets()` wraps each socket of `ctx.getWebSockets()` whose `readyState` is 1.
 - A wrapped socket's `state()` is `deserializeAttachment()` or `null`; `setState` is `serializeAttachment`; `lastPingAt()` is the time of `ctx.getWebSocketAutoResponseTimestamp(socket)` or `null`. `send`, `close` and `setState` swallow an exception, because a socket can die at any moment.
 
 The class has:
 
-- `create(request: CreateRequest): Promise<boolean>`, an RPC method that calls the core.
-- `fetch(request)`: creates a `WebSocketPair` and calls `core.connect` with a callback that runs `ctx.acceptWebSocket(pair[1])` and returns the wrapped socket. On a refusal it answers `Response.json({ refuse: code }, { status: 409 })` and never touches the pair again. Otherwise it answers `new Response(null, { status: 101, webSocket: pair[0] } as ResponseInit)`.
+- `create(invite: RoomInvite, request: CreateRequest): Promise<boolean>`, an RPC method that calls the core.
+- `fetch(request)`: builds the invite from the URL (`room` from the path through `matchRoute`, `key` from the query, the empty string when absent), creates a `WebSocketPair` and calls `core.connect` with the invite and a callback that runs `ctx.acceptWebSocket(pair[1])` and returns the wrapped socket. On a refusal it answers `Response.json({ refuse: code }, { status: 409 })` and never touches the pair again. Otherwise it answers `new Response(null, { status: 101, webSocket: pair[0] } as ResponseInit)`.
 - `webSocketMessage(socket, message)`: `core.message`.
 - `webSocketClose(socket)`: `core.closed`, then `socket.close(1000, '')` inside a try.
 - `webSocketError(socket)`: `core.closed`.
 - `alarm()`: `core.alarm()`.
 
-- [ ] **Step 8: Write `src/rooms/server/rooms-worker.ts`**
+- [ ] **Step 9: Write `src/rooms/server/rooms-worker.ts`**
 
 It re-exports `Room` and `RoomBudget` and default-exports `{ fetch(request, env) }`. `env` has `ROOMS`, `BUDGET` and `ROOM_JURISDICTION`; declare the namespace shape locally (`jurisdiction(name)`, `idFromName(name)`, `get(id)`). A namespace is used as `env.X.jurisdiction('eu')` when `ROOM_JURISDICTION` is exactly `eu`, and as `env.X` otherwise. The room object is `idFromName(<room id>)`; the budget object is `idFromName('global')`.
 
@@ -2112,23 +2246,26 @@ Every JSON response carries `vary: Origin`, `cache-control: no-store` and `x-con
    1. Read the body as text while counting bytes, stopping past `MAX_CREATE_BYTES`: 413 `too-large`.
    2. `parseCreateRequest`; on failure 400 `invalid`, 426 `update` or 413 `too-large`.
    3. `spend('create', <CF-Connecting-IP or null>)`: `too-many` is 429, `closed-today` is 503.
-   4. Mint the id: 16 bytes from `crypto.getRandomValues`, as 32 lowercase hex characters.
-   5. `create(request)` on the room object; `false` is 409 `exists`.
-   6. 201 `{ room }`.
+   4. Mint the invite from `crypto.getRandomValues`: `room` is 8 bytes as 16 lowercase hex characters, `key` is 16 bytes as 32.
+   5. `create(invite, request)` on the room object; `false` is 409 `exists`.
+   6. 201 with the invite as the body.
 4. **Socket:**
    1. No `Upgrade: websocket` header (compared without regard to case): 400 `invalid`.
    2. `v` in the query is not `PROTOCOL_VERSION`: refusal socket, `CLOSE.update`.
-   3. `spend('connect', <address>)` is not `ok`: refusal socket, `CLOSE.closedToday`.
-   4. Forward the request to the room object with `fetch`. Status 101: return the response as it is. Otherwise read `refuse` from its JSON: refusal socket with that code.
+   3. `key` in the query does not match `ROOM_KEY_PATTERN`: refusal socket, `CLOSE.gone`. No object is called.
+   4. `spend('connect', <address>)` is not `ok`: refusal socket, `CLOSE.closedToday`.
+   5. Forward the request to the room object with `fetch`. Status 101: return the response as it is. Otherwise read `refuse` from its JSON: refusal socket with that code.
 
 A call to either Durable Object that throws is answered as `closed-today` (503, or a refusal socket with `CLOSE.closedToday`): the likeliest cause is Cloudflare's daily Durable Object limit, and a client told anything else would retry against the request pool the image proxy shares.
 
-- [ ] **Step 9: Run the tests to see them pass**
+**Log lines.** For each refusal the Worker decides itself once a route has matched, it calls `writeLog({ event: 'refuse', reason })`, with `room` added on the socket route. The reasons are `origin`, `invalid`, `update`, `too-large`, `too-many` and `closed-today` for a create, and `origin`, `invalid`, `update`, `key` and `closed-today` for a socket. When the refusal follows an object call that threw, the line also has `error`: the error's message, cut to 200 characters, so a bug in an object is not mistaken for a spent limit. The room object logs what it decides (`exists`, `unknown`, `key`, `full`), so the Worker writes no line for those, and none for a request without a route. No line takes anything from the query string or the body.
 
-Run: `npm test -- src/rooms/server/rooms-worker.test.ts src/rooms/rooms-island.test.ts`
+- [ ] **Step 10: Run the tests to see them pass**
+
+Run: `npm test -- src/rooms/server/rooms-worker.test.ts src/rooms/rooms-island.test.ts src/lint-config.test.ts`
 Expected: PASS.
 
-- [ ] **Step 10: Dry-run the deploy and check the gate**
+- [ ] **Step 11: Dry-run the deploy and check the gate**
 
 Run: `npm exec --no-install wrangler -- deploy --dry-run -c wrangler.rooms.jsonc`
 Expected: exit 0, with both Durable Object bindings and `ROOM_JURISDICTION` listed.
@@ -2139,10 +2276,10 @@ Expected: both clean.
 Run: `ps -Ao pid,ppid,etime,command | awk '$2==1 && /workerd/'`
 Expected: no output.
 
-- [ ] **Step 11: Commit**
+- [ ] **Step 12: Commit**
 
 ```bash
-git add src/rooms wrangler.rooms.jsonc
+git add src/rooms wrangler.rooms.jsonc .oxlintrc.jsonc src/lint-config.test.ts
 git commit -m "feat(rooms): add the room Worker and its Durable Objects"
 ```
 
@@ -2161,16 +2298,16 @@ These tests are the evidence that the shells behave on `workerd` as the fakes do
 
 - [ ] **Step 1: Write the failing tests**
 
-Add inside the `describe` of `src/rooms/server/rooms-worker.test.ts`, extending the imports as needed. Every create goes through `newRoom`, which uses a fresh address so the per-address limit does not couple the tests:
+Add inside the `describe` of `src/rooms/server/rooms-worker.test.ts`, extending the imports as needed. Every create goes through `newRoom`, which uses a fresh address so the per-address limit does not couple the tests. It returns the invite, which the tests below hold in a variable named `room`:
 
 ```ts
 let creates = 0;
 
-async function newRoom(request: CreateRequest = createRequest()): Promise<string> {
+async function newRoom(request: CreateRequest = createRequest()): Promise<RoomInvite> {
     creates += 1;
     const response = await createRoom(base, request, { address: `198.51.100.${creates}` });
     expect(response.status).toBe(201);
-    return ((await response.json()) as { room: string }).room;
+    return (await response.json()) as RoomInvite;
 }
 
 it('relays a grab, a move and a commit between two clients', async () => {
@@ -2205,7 +2342,7 @@ it('keeps holds and committed state when the object is evicted', async () => {
     await a.next();
     await b.next();
 
-    await server.getWorker().evictDurableObject('ROOMS', { name: room, webSockets: 'hibernate' });
+    await server.getWorker().evictDurableObject('ROOMS', { name: room.room, webSockets: 'hibernate' });
 
     b.send({ t: 'grab', n: 1, groups: [1], raised: [] });
     expect(await b.next()).toEqual({ t: 'ack', n: 1, skipped: [[1, 10, 0, 0]] });
@@ -2246,14 +2383,26 @@ it('turns the ninth client away', async () => {
     for (const client of clients) client.close();
 });
 
-it('refuses an unknown room, another protocol version and a foreign origin', async () => {
-    const unknown = await openClient(base, 'f'.repeat(32));
-    expect(await unknown.closed()).toEqual({ code: CLOSE.gone, reason: 'gone' });
+it('refuses an unknown room, a wrong or missing key, another protocol version and a foreign origin', async () => {
+    const room = await newRoom();
+    const gone = [
+        { room: 'f'.repeat(16), key: room.key },
+        { room: room.room, key: 'f'.repeat(32) },
+        { room: room.room, key: room.key.slice(1) },
+        { room: room.room, key: '' },
+    ];
+    for (const invite of gone) {
+        const client = await openClient(base, invite);
+        expect(await client.closed()).toEqual({ code: CLOSE.gone, reason: 'gone' });
+    }
 
-    const outdated = await openClient(base, await newRoom(), { version: 2 });
+    const outdated = await openClient(base, room, { version: 2 });
     expect(await outdated.closed()).toEqual({ code: CLOSE.update, reason: 'update' });
 
-    await expect(openClient(base, await newRoom(), { origin: 'https://example.com' })).rejects.toThrow();
+    await expect(openClient(base, room, { origin: 'https://example.com' })).rejects.toThrow();
+
+    const { client } = await joinRoom(base, room);
+    client.close();
 });
 
 it('closes only the sender of a hostile frame', async () => {
@@ -2401,9 +2550,12 @@ describe('the room Worker config', () => {
         expect(config).not.toHaveProperty('migrations');
     });
 
-    it('pins rooms to the EU and keeps request logs off', () => {
+    it('pins rooms to the EU and keeps the key and request headers out of stored logs', () => {
         expect(config.vars).toEqual({ ROOM_JURISDICTION: 'eu' });
-        expect(config.observability).toEqual({ enabled: false });
+        expect(config.observability).toEqual({
+            redact_query_string: true,
+            logs: { enabled: true, invocation_logs: false },
+        });
     });
 
     it('is deployed by its own workflow when its sources change', () => {
@@ -2489,7 +2641,7 @@ Directly after the existing `- run: npm exec --no-install wrangler -- deploy --d
 
 - [ ] **Step 5: Update `CLAUDE.md`**
 
-Three edits:
+Four edits:
 
 1. In "Comments: banned in code, intent-only in config", add `wrangler.rooms.jsonc` to the list of config files after `wrangler.jsonc`.
 2. In "Check for orphaned test workers after an interrupted run", add at the end:
@@ -2518,7 +2670,16 @@ Three edits:
    messages. Whatever it needs afterwards is in storage or in a socket's
    attachment; a field on `RoomCore` is a cache that may be gone by the next
    message.
+
+   A room has an id and a key. The id may appear anywhere. The key lets a
+   client in, so it must never reach a log line, an error message or
+   analytics. The server logs only through `writeLog` in
+   `src/rooms/server/room-log.ts`: one line per request, connection end or
+   expiry, never one per socket message, because Cloudflare's daily log
+   allowance is per account and the image proxy shares it.
    ```
+
+4. In "The oxlint config's disabled rules are load-bearing", the clause "`no-console` is off for tests *and* `diagnostics.ts`" becomes "`no-console` is off for tests, `diagnostics.ts` *and* the room server's `room-log.ts`".
 
 - [ ] **Step 6: Run the tests to see them pass**
 
@@ -2549,16 +2710,17 @@ One scenario, run two ways: against the local harness in every test run, so it i
 
 ```ts
 import { expect } from 'vitest';
+import type { RoomInvite } from '../protocol.js';
 import { createRequest } from './room-fixtures.js';
 import { createRoom, joinRoom } from './room-test-client.js';
 
 export async function runSmoke(base: URL): Promise<void> {
     const response = await createRoom(base, createRequest());
     expect(response.status).toBe(201);
-    const { room } = (await response.json()) as { room: string };
+    const invite = (await response.json()) as RoomInvite;
 
-    const a = (await joinRoom(base, room)).client;
-    const b = (await joinRoom(base, room)).client;
+    const a = (await joinRoom(base, invite)).client;
+    const b = (await joinRoom(base, invite)).client;
     expect(await a.next()).toEqual({ t: 'joined', color: 1 });
     await a.ping();
 
@@ -2638,13 +2800,15 @@ Not tasks for the implementer. These need Adrian's Cloudflare account and happen
    - **`exports` is rejected.** Replace the `exports` block with `"migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room", "RoomBudget"] }]`, the form the 2026-12-26 production check deployed, and update the `exports` and `migrations` assertions in `rooms-config.test.ts`. Storage type cannot change once a namespace exists, so decide this before the first successful deploy, not after.
 2. Run the smoke test against the Worker's `workers.dev` URL: `ROOMS_SMOKE_URL=https://puzzle-rooms.<subdomain>.workers.dev npm test -- src/rooms/server/deployed-smoke.test.ts`. It costs one create and two connects and leaves one room that expires after 30 days. A pass also proves the EU jurisdiction call works in production, which no local test can.
 3. Record the URL for Plan 3, which adds `VITE_ROOM_SERVER_URL`.
+4. Open the stored logs for the smoke run in the Cloudflare dashboard (Workers, `puzzle-rooms`, Logs) and confirm three things. The run's `create`, `connect` and `close` lines are there and can be filtered by `room`. The key is in none of them, including any request URL Cloudflare attached. Cloudflare attached no request headers, so no client address; if it did, decide whether the lines stay as they are. A line per socket message would mean something other than `writeLog` is logging.
 
 ## Client contract for Plan 3
 
 What the client must do for this server to behave as designed. Plan 3 owns the code; this is the server's side of the agreement.
 
-- **Create** with `POST <base>/rooms`, body as `text/plain`, no custom headers, so there is no preflight.
-- **Connect** to `<base>/rooms/<room>/socket?v=1`. A refusal arrives as an opened socket that closes with a `CLOSE` code. A handshake that fails outright means unreachable.
+- **Create** with `POST <base>/rooms`, body as `text/plain`, no custom headers, so there is no preflight. The 201 body is a `RoomInvite`: the room's id and its key.
+- **The invite link** carries the id and the key, and the local room record keeps both. The key is a secret: neither it nor the socket URL may reach analytics, an error report or a log.
+- **Connect** to `<base>/rooms/<room>/socket?v=1&key=<key>`. A refusal arrives as an opened socket that closes with a `CLOSE` code. A handshake that fails outright means unreachable.
 - **Join:** on `definition`, compare `digestMateGraph(mateGraphOf(pieces))` with `digest`, then send `ready`. Validate every `snapshot` with `parseTable` against the client's own mate graph.
 - **Ping** by sending the text `ping` every `PING_INTERVAL_MS` while visible and every `HOLDING_PING_INTERVAL_MS` while holding. The `pong` answer is not JSON.
 - **Number** `grab` and `commit` from 1 per connection. Each is answered by one `ack`, or by a `snapshot` whose `acked` is at least its number. Everything received before that answer was ordered before the message.
@@ -2653,6 +2817,6 @@ What the client must do for this server to behave as designed. Plan 3 owns the c
 - **Ask for a snapshot** by sending `ready` again when an incoming operation cannot be applied.
 - **Rate:** at most 8 `move` messages a second. 60 messages in 2 s closes the connection.
 - **`closed-today`** (503 or 4503): stop until the next UTC day. Every other failure: retry with a growing, capped delay, and never while the page is hidden.
-- **Other codes:** 4426 or 426 runs the update-and-reload path; 4404 means the room is gone; 4409 full; 4408 the server presumed the client dead, so reconnect; 4400 is a client bug, so reconnect with the same backoff.
+- **Other codes:** 4426 or 426 runs the update-and-reload path; 4404 means the room is gone or the key is wrong, and the client cannot tell which; 4409 full; 4408 the server presumed the client dead, so reconnect; 4400 is a client bug, so reconnect with the same backoff.
 - **Colors** are 0 to 7 and a reconnect may get a different one.
 - A parser for `ServerMessage` belongs in `src/rooms/` beside `parseClientMessage`, and is Plan 3's to add.
