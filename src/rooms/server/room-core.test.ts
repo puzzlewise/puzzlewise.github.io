@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CLOSE, ROOM_LIFETIME_MS, type ClientMessage, type MateGraph } from '../protocol.js';
+import { CLOSE, ROOM_LIFETIME_MS, STALE_HOLD_MS, type ClientMessage, type MateGraph } from '../protocol.js';
 import { FakeRoomHost, type FakeSocket } from '../testing/fake-room-host.js';
 import { createRequest, gridMates, singlesTable } from '../testing/room-fixtures.js';
 import { RoomCore } from './room-core.js';
@@ -184,5 +184,259 @@ describe('the log', () => {
         const text = JSON.stringify([...host.logs, ...empty.logs]);
         expect(text).not.toContain(INVITE.key);
         expect(text).not.toContain(wrong.key);
+    });
+});
+
+describe('grab', () => {
+    it('acknowledges the sender and tells the others who holds what', async () => {
+        const { host, core } = await room();
+        const a = await join(core, host);
+        const b = await join(core, host);
+
+        send(core, a, { t: 'grab', n: 1, groups: [1], raised: [1] });
+
+        expect(a.take()).toEqual([{ t: 'ack', n: 1, skipped: [] }]);
+        expect(b.take()).toEqual([{ t: 'grab', by: 0, groups: [1], raised: [1] }]);
+        expect(a.state()).toMatchObject({ holds: [1], n: 1 });
+    });
+
+    it('skips a group someone else holds and relays nothing', async () => {
+        const { host, core } = await room();
+        const a = await join(core, host);
+        const b = await join(core, host);
+        send(core, a, { t: 'grab', n: 1, groups: [1], raised: [1] });
+        a.take();
+        b.take();
+
+        send(core, b, { t: 'grab', n: 1, groups: [1], raised: [1] });
+
+        expect(b.take()).toEqual([{ t: 'ack', n: 1, skipped: [[1, 10, 0, 0]] }]);
+        expect(a.take()).toEqual([]);
+        expect(b.state()?.holds).toEqual([]);
+    });
+
+    it('adds a second grab to what the sender already holds', async () => {
+        const { host, core } = await room();
+        const a = await join(core, host);
+        send(core, a, { t: 'grab', n: 1, groups: [1], raised: [] });
+
+        send(core, a, { t: 'grab', n: 2, groups: [2], raised: [] });
+
+        expect(a.state()?.holds).toEqual([1, 2]);
+    });
+
+    it('relays only the groups it granted when a grab is granted in part', async () => {
+        const { host, core } = await room();
+        const a = await join(core, host);
+        const b = await join(core, host);
+        send(core, a, { t: 'grab', n: 1, groups: [2], raised: [] });
+        a.take();
+        b.take();
+
+        send(core, b, { t: 'grab', n: 1, groups: [1, 2], raised: [] });
+
+        expect(a.take()).toEqual([{ t: 'grab', by: 1, groups: [1], raised: [] }]);
+        expect(b.take()).toEqual([{ t: 'ack', n: 1, skipped: [[2, 20, 0, 0]] }]);
+    });
+
+    it('sends nothing to a connection that is not ready and leaves it out of the players', async () => {
+        const { host, core } = await room();
+        const a = await join(core, host);
+        const b = await connect(core, host);
+
+        send(core, a, { t: 'grab', n: 1, groups: [1], raised: [] });
+        send(core, a, { t: 'ready' });
+
+        expect(b.take()).toEqual([expect.objectContaining({ t: 'definition' })]);
+        expect(a.take().slice(-1)).toEqual([expect.objectContaining({ t: 'snapshot', players: [0] })]);
+    });
+
+    it('answers a grab of an unknown group with a snapshot carrying its number', async () => {
+        const { host, core } = await room();
+        const a = await join(core, host);
+
+        send(core, a, { t: 'grab', n: 4, groups: [99], raised: [] });
+
+        expect(a.take()).toEqual([expect.objectContaining({ t: 'snapshot', acked: 4, holds: [] })]);
+    });
+
+    it('shows the holds and the raised order to a player who joins later', async () => {
+        const { host, core } = await room();
+        const a = await join(core, host);
+        send(core, a, { t: 'grab', n: 1, groups: [1], raised: [1] });
+
+        const c = await connect(core, host);
+        c.take();
+        send(core, c, { t: 'ready' });
+
+        expect(c.take()).toEqual([expect.objectContaining({ t: 'snapshot', holds: [[1, 0]], order: [0, 2, 3, 4, 5, 1] })]);
+    });
+});
+
+describe('move', () => {
+    it('relays a held group to the others without storing anything', async () => {
+        const { host, core } = await room();
+        const a = await join(core, host);
+        const b = await join(core, host);
+        send(core, a, { t: 'grab', n: 1, groups: [1], raised: [] });
+        a.take();
+        b.take();
+        const writes = host.writes;
+
+        send(core, a, { t: 'move', groups: [[1, 55, 66, 90]] });
+
+        expect(b.take()).toEqual([{ t: 'move', groups: [[1, 55, 66, 90]] }]);
+        expect(a.take()).toEqual([]);
+        expect(host.writes).toBe(writes);
+    });
+
+    it('relays nothing for a group the sender does not hold', async () => {
+        const { host, core } = await room();
+        const a = await join(core, host);
+        const b = await join(core, host);
+
+        send(core, a, { t: 'move', groups: [[1, 55, 66, 90]] });
+
+        expect(b.take()).toEqual([]);
+    });
+});
+
+describe('commit', () => {
+    it('stores once, releases the holds, relays and acknowledges', async () => {
+        const { host, core } = await room();
+        const a = await join(core, host);
+        const b = await join(core, host);
+        send(core, a, { t: 'grab', n: 1, groups: [1], raised: [1] });
+        a.take();
+        b.take();
+        const writes = host.writes;
+
+        send(core, a, { t: 'commit', n: 2, groups: [[1, 5, 6, 0]], merges: [[1, 0]], raised: [0] });
+
+        expect(a.take()).toEqual([{ t: 'ack', n: 2, skipped: [] }]);
+        expect(b.take()).toEqual([{ t: 'commit', by: 0, groups: [[1, 5, 6, 0]], merges: [[1, 0]], raised: [0], released: [1] }]);
+        expect(host.writes).toBe(writes + 1);
+        expect(host.read('table')).toEqual({
+            groups: [[0, 0, 0, 0, [0, 1]], [2, 20, 0, 0, [2]], [3, 30, 0, 0, [3]], [4, 40, 0, 0, [4]], [5, 50, 0, 0, [5]]],
+            order: [2, 3, 4, 5, 0],
+            lastCommitAt: host.time,
+        });
+        expect(a.state()).toMatchObject({ holds: [], n: 2 });
+    });
+
+    it('refuses an invalid merge, releases the holds where they stood and sends a snapshot', async () => {
+        const { host, core } = await room();
+        const a = await join(core, host);
+        const b = await join(core, host);
+        send(core, a, { t: 'grab', n: 1, groups: [1], raised: [] });
+        send(core, a, { t: 'move', groups: [[1, 5, 6, 0]] });
+        a.take();
+        b.take();
+
+        send(core, a, { t: 'commit', n: 2, groups: [[1, 7, 8, 0]], merges: [[1, 5]], raised: [] });
+
+        expect(a.take()).toEqual([expect.objectContaining({ t: 'snapshot', acked: 2, holds: [] })]);
+        expect(b.take()).toEqual([{ t: 'commit', by: 0, groups: [[1, 5, 6, 0]], merges: [], raised: [], released: [1] }]);
+        expect(host.read('table')).toMatchObject({ groups: expect.arrayContaining([[1, 5, 6, 0, [1]]]) });
+    });
+
+    it('tells the sender which groups it skipped and the others only what was applied', async () => {
+        const { host, core } = await room();
+        const a = await join(core, host);
+        const b = await join(core, host);
+        send(core, b, { t: 'grab', n: 1, groups: [2], raised: [] });
+        a.take();
+        b.take();
+
+        send(core, a, { t: 'commit', n: 1, groups: [[2, 7, 8, 0], [3, 1, 1, 0]], merges: [], raised: [] });
+
+        expect(a.take()).toEqual([{ t: 'ack', n: 1, skipped: [[2, 20, 0, 0]] }]);
+        expect(b.take()).toEqual([{ t: 'commit', by: 0, groups: [[3, 1, 1, 0]], merges: [], raised: [], released: [] }]);
+    });
+});
+
+describe('a hold whose holder went quiet', () => {
+    it('can be taken after 15 s, and the previous holder is told', async () => {
+        const { host, core } = await room();
+        const a = await join(core, host);
+        const b = await join(core, host);
+        send(core, a, { t: 'grab', n: 1, groups: [1], raised: [] });
+        a.take();
+        b.take();
+        host.advance(STALE_HOLD_MS + 1);
+
+        send(core, b, { t: 'grab', n: 1, groups: [1], raised: [1] });
+
+        expect(b.take()).toEqual([{ t: 'ack', n: 1, skipped: [] }]);
+        expect(a.take()).toEqual([
+            { t: 'grab', by: 1, groups: [1], raised: [1] },
+            expect.objectContaining({ t: 'snapshot', holds: [[1, 1]] }),
+        ]);
+        expect(a.state()?.holds).toEqual([]);
+    });
+
+    it('leaves the previous holder the groups that were not taken', async () => {
+        const { host, core } = await room();
+        const a = await join(core, host);
+        const b = await join(core, host);
+        send(core, a, { t: 'grab', n: 1, groups: [1, 2], raised: [] });
+        host.advance(STALE_HOLD_MS + 1);
+
+        send(core, b, { t: 'grab', n: 1, groups: [1], raised: [] });
+
+        expect(a.state()?.holds).toEqual([2]);
+        expect(b.state()?.holds).toEqual([1]);
+    });
+
+    it('stays with a holder whose pings keep arriving', async () => {
+        const { host, core } = await room();
+        const a = await join(core, host);
+        const b = await join(core, host);
+        send(core, a, { t: 'grab', n: 1, groups: [1], raised: [] });
+        host.advance(STALE_HOLD_MS + 1);
+        a.pingAt = host.time - 1_000;
+        b.take();
+
+        send(core, b, { t: 'grab', n: 1, groups: [1], raised: [] });
+
+        expect(b.take()).toEqual([{ t: 'ack', n: 1, skipped: [[1, 10, 0, 0]] }]);
+    });
+
+    it('stays with a holder that keeps sending moves', async () => {
+        const { host, core } = await room();
+        const a = await join(core, host);
+        const b = await join(core, host);
+        send(core, a, { t: 'grab', n: 1, groups: [1], raised: [] });
+        host.advance(10_000);
+        send(core, a, { t: 'move', groups: [[1, 11, 0, 0]] });
+        host.advance(10_000);
+        b.take();
+
+        send(core, b, { t: 'grab', n: 1, groups: [1], raised: [] });
+
+        expect(b.take()).toEqual([{ t: 'ack', n: 1, skipped: [[1, 11, 0, 0]] }]);
+    });
+});
+
+describe('eviction mid-hold', () => {
+    it('keeps the hold, relays the next move and lands the commit on a rebuilt object', async () => {
+        const { host, core } = await room();
+        const a = await join(core, host);
+        const b = await join(core, host);
+        send(core, a, { t: 'grab', n: 1, groups: [1], raised: [] });
+        send(core, a, { t: 'move', groups: [[1, 55, 66, 0]] });
+        a.take();
+        b.take();
+        const rebuilt = new RoomCore(host);
+
+        send(rebuilt, b, { t: 'grab', n: 1, groups: [1], raised: [] });
+        expect(b.take()).toEqual([{ t: 'ack', n: 1, skipped: [[1, 10, 0, 0]] }]);
+
+        send(rebuilt, a, { t: 'move', groups: [[1, 60, 70, 0]] });
+        expect(b.take()).toEqual([{ t: 'move', groups: [[1, 60, 70, 0]] }]);
+
+        send(rebuilt, a, { t: 'commit', n: 2, groups: [[1, 60, 70, 0]], merges: [], raised: [] });
+        expect(a.take()).toEqual([{ t: 'ack', n: 2, skipped: [] }]);
+        expect(host.read('table')).toMatchObject({ groups: expect.arrayContaining([[1, 60, 70, 0, [1]]]) });
     });
 });
