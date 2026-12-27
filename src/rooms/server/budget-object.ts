@@ -1,0 +1,31 @@
+import { DurableObject, type DurableObjectState } from 'cloudflare:workers';
+import { RoomBudgetCore, type SpendKind, type SpendResult } from './room-budget.js';
+
+export class RoomBudget extends DurableObject {
+    private readonly core: RoomBudgetCore;
+
+    constructor(ctx: DurableObjectState, env: unknown) {
+        super(ctx, env);
+        const sql = ctx.storage.sql;
+        sql.exec(
+            'CREATE TABLE IF NOT EXISTS spent (id INTEGER PRIMARY KEY CHECK (id = 0), day INTEGER NOT NULL, used INTEGER NOT NULL)',
+        );
+        this.core = new RoomBudgetCore(
+            {
+                read: () => {
+                    const rows = sql.exec('SELECT day, used FROM spent WHERE id = 0').toArray();
+
+                    return rows.length === 0 ? null : { day: Number(rows[0].day), used: Number(rows[0].used) };
+                },
+                write: (day, used) => {
+                    sql.exec('INSERT OR REPLACE INTO spent (id, day, used) VALUES (0, ?, ?)', day, used);
+                },
+            },
+            () => Date.now(),
+        );
+    }
+
+    spend(kind: SpendKind, address: string | null): SpendResult {
+        return this.core.spend(kind, address);
+    }
+}

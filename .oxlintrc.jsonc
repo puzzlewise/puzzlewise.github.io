@@ -100,9 +100,10 @@
     "overrides": [
         {
             // 30 of 31 hits are console stubs and spies in tests; the last is
-            // diagnostics.ts, where console output is the feature. Source keeps
-            // a strict global no-console.
-            "files": ["**/*.test.ts", "src/diagnostics.ts"],
+            // diagnostics.ts, where console output is the feature. room-log.ts
+            // is the room server's log writer: Cloudflare stores what it
+            // prints. Source keeps a strict global no-console.
+            "files": ["**/*.test.ts", "src/diagnostics.ts", "src/rooms/server/room-log.ts"],
             "rules": { "no-console": "off" }
         },
         {
