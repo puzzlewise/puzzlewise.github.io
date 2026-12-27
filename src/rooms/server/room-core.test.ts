@@ -744,7 +744,7 @@ describe('expiry', () => {
         expect(a.closedWith).toEqual({ code: CLOSE.gone, reason: 'gone' });
         expect(host.storage.size).toBe(0);
         expect(host.alarmAt).toBeNull();
-        expect(host.logs.slice(-1)).toEqual([{ event: 'expire', room: INVITE.room }]);
+        expect(host.logs.slice(-1)).toEqual([{ event: 'expire', room: INVITE.room, reason: 'lifetime' }]);
         expect(await core.connect(INVITE, () => host.open())).toBe(CLOSE.gone);
     });
 
@@ -754,6 +754,7 @@ describe('expiry', () => {
 
         expect(await core.connect(INVITE, () => host.open())).toBe(CLOSE.gone);
         expect(host.storage.size).toBe(0);
+        expect(host.logs.slice(-1)).toEqual([{ event: 'expire', room: INVITE.room, reason: 'lifetime' }]);
     });
 
     it('lets a player in when someone connected within the lifetime, even if the alarm never ran', async () => {
@@ -796,7 +797,7 @@ describe('a finished room', () => {
         const rebuilt = new RoomCore(host);
         await rebuilt.alarm();
         expect(host.storage.size).toBe(0);
-        expect(host.logs.slice(-1)).toEqual([{ event: 'expire', room: INVITE.room }]);
+        expect(host.logs.slice(-1)).toEqual([{ event: 'expire', room: INVITE.room, reason: 'finished' }]);
         expect(await rebuilt.connect(INVITE, () => host.open())).toBe(CLOSE.gone);
     });
 

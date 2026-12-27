@@ -154,7 +154,7 @@ export class RoomCore {
         if (!sameKey(invite.key, room.puzzle.key)) return refuse('key', CLOSE.gone);
         const now = this.host.now();
         if (now >= this.lastUsed(room) + ROOM_LIFETIME_MS && !this.inUse(now)) {
-            await this.expire(invite.room);
+            await this.expire(invite.room, 'lifetime');
 
             return CLOSE.gone;
         }
@@ -252,7 +252,7 @@ export class RoomCore {
             return;
         }
 
-        await this.expire(puzzle?.room);
+        await this.expire(puzzle?.room, now < end ? 'finished' : 'lifetime');
     }
 
     private lastUsed(room: Loaded): number {
@@ -268,8 +268,8 @@ export class RoomCore {
         return this.live().some((other) => now - this.lastSeen(other) <= DEAD_CONNECTION_MS);
     }
 
-    private async expire(room: string | undefined): Promise<void> {
-        this.host.log({ event: 'expire', room });
+    private async expire(room: string | undefined, reason: 'finished' | 'lifetime'): Promise<void> {
+        this.host.log({ event: 'expire', room, reason });
         for (const socket of this.host.sockets()) socket.close(CLOSE.gone, CLOSE_REASON[CLOSE.gone]);
         await this.host.deleteAll();
         this.loaded = null;
