@@ -14,6 +14,7 @@ import {
 } from '../protocol.js';
 import { REAL_PUZZLES, realPuzzle } from '../testing/real-puzzles.js';
 import { createRequest, gridMates, singlesTable } from '../testing/room-fixtures.js';
+import { runSmoke } from '../testing/room-smoke.js';
 import { createRoom, joinRoom, openClient } from '../testing/room-test-client.js';
 import { CREATES_PER_ADDRESS, DAILY_BUDGET } from './room-budget.js';
 
@@ -302,5 +303,9 @@ describe('the room Worker on workerd', () => {
         } finally {
             await storage.exec('UPDATE spent SET used = 0');
         }
+    });
+
+    it('passes the smoke scenario used against the deployed server', async () => {
+        await runSmoke(base);
     });
 });
