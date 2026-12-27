@@ -44,6 +44,7 @@ jobs:
       # credentials, so it runs on every PR including forks. Same
       # step-not-a-job reasoning as the lint step above.
       - run: npm exec --no-install wrangler -- deploy --dry-run
+      - run: npm exec --no-install wrangler -- deploy --dry-run -c wrangler.rooms.jsonc
 
       - run: npm run build
         env:
