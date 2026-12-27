@@ -10,5 +10,6 @@ export function errorText(thrown: unknown): string {
 }
 
 export function writeLog(line: RoomLogLine): void {
-    console.log(line);
+    if (line.error === undefined) console.log(line);
+    else console.error(line);
 }
