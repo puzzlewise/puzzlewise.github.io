@@ -16,7 +16,7 @@ import { REAL_PUZZLES, realPuzzle } from '../testing/real-puzzles.js';
 import { createRequest, gridMates, singlesTable } from '../testing/room-fixtures.js';
 import { runSmoke } from '../testing/room-smoke.js';
 import { createRoom, joinRoom, openClient } from '../testing/room-test-client.js';
-import { CREATES_PER_ADDRESS, DAILY_BUDGET } from './room-budget.js';
+import { CREATES_PER_ADDRESS, DAILY_BUDGET, DAILY_CREATES } from './room-budget.js';
 
 let server: ReturnType<typeof createTestHarness>;
 let base: URL;
@@ -302,6 +302,23 @@ describe('the room Worker on workerd', () => {
             expect(await client.closed()).toEqual({ code: CLOSE.closedToday, reason: 'closed-today' });
         } finally {
             await storage.exec('UPDATE spent SET used = 0');
+        }
+    });
+
+    it('closes room creation at its own daily allowance while existing rooms stay open', async () => {
+        const room = await newRoom();
+        const storage = await server.getWorker().getDurableObjectStorage('BUDGET', { name: 'global' });
+        await storage.exec('UPDATE spent SET creates = ?', DAILY_CREATES);
+
+        try {
+            const refused = await createRoom(base, createRequest());
+            expect(refused.status).toBe(503);
+            expect(await refused.json()).toEqual({ error: 'closed-today' });
+
+            const { client } = await joinRoom(base, room);
+            client.close();
+        } finally {
+            await storage.exec('UPDATE spent SET creates = 0');
         }
     });
 

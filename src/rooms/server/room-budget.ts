@@ -1,4 +1,5 @@
 export const DAILY_BUDGET = 10_000;
+export const DAILY_CREATES = 200;
 export const CREATES_PER_ADDRESS = 10;
 export const ADDRESS_WINDOW_MS = 600_000;
 
@@ -7,9 +8,15 @@ const DAY_MS = 86_400_000;
 export type SpendKind = 'create' | 'connect';
 export type SpendResult = 'ok' | 'closed-today' | 'too-many';
 
+export interface BudgetRow {
+    day: number;
+    used: number;
+    creates: number;
+}
+
 export interface BudgetStore {
-    read(): { day: number; used: number } | null;
-    write(day: number, used: number): void;
+    read(): BudgetRow | null;
+    write(day: number, used: number, creates: number): void;
 }
 
 export class RoomBudgetCore {
@@ -33,9 +40,11 @@ export class RoomBudgetCore {
         const day = Math.floor(now / DAY_MS);
         const row = this.store.read();
         const used = row?.day === day ? row.used : 0;
+        const creates = row?.day === day ? row.creates : 0;
         if (used >= DAILY_BUDGET) return 'closed-today';
+        if (kind === 'create' && creates >= DAILY_CREATES) return 'closed-today';
 
-        this.store.write(day, used + 1);
+        this.store.write(day, used + 1, kind === 'create' ? creates + 1 : creates);
         if (limited !== null) this.creates.set(limited, [...(this.creates.get(limited) ?? []), now]);
 
         return 'ok';
