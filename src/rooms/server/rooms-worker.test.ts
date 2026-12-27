@@ -322,6 +322,45 @@ describe('the room Worker on workerd', () => {
         }
     });
 
+    it('deletes a finished room once everyone has left', async () => {
+        const room = await newRoom(createRequest(gridMates(2, 1)));
+        const a = (await joinRoom(base, room)).client;
+        const b = (await joinRoom(base, room)).client;
+        await a.next();
+        a.send({ t: 'commit', n: 1, groups: [[1, 5, 6, 0]], merges: [[1, 0]], raised: [] });
+        await a.next();
+        await b.next();
+
+        a.close();
+        b.close();
+        await a.closed();
+        await b.closed();
+
+        const probe = async (): Promise<number | null> => {
+            const client = await openClient(base, room);
+            const code = await Promise.race([
+                client.closed().then((end) => end.code),
+                client.next().then(
+                    () => null,
+                    () => null,
+                ),
+            ]);
+            if (code === null) {
+                client.close();
+                await client.closed();
+            }
+
+            return code;
+        };
+        let code = await probe();
+        for (let attempt = 0; attempt < 10 && code === null; attempt++) {
+            await new Promise((resolve) => setTimeout(resolve, 100));
+            code = await probe();
+        }
+
+        expect(code).toBe(CLOSE.gone);
+    });
+
     it('passes the smoke scenario used against the deployed server', async () => {
         await runSmoke(base);
     });
