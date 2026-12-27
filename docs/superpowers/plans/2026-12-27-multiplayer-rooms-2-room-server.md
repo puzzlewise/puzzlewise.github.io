@@ -22,7 +22,7 @@ The spec leaves the wire format, thresholds and storage layout to the builder. T
 6. **A merge may absorb a group nobody holds.** The spec's table says the absorbed group is the sender's. A rotate-button press is a commit without a grab and can merge (`src/app/rotation-ui.ts` runs `processDrop`), so the rule is that neither group is held by someone else.
 7. **Daily cap:** 10,000 creates plus connects per UTC day. Past it the server answers `closed-today` until 00:00 UTC. It answers the same way when Cloudflare's own Durable Object limit for the day is spent, so clients stop instead of retrying against the shared request pool.
 8. **Creation limit per address:** 10 rooms per 10 minutes. The room server holds the address (`CF-Connecting-IP`) in memory for that window only. It never stores it and never writes it to a log line.
-9. **A room has an id and a key** (changed after Adrian's review on 2026-12-27; the spec has one 128-bit id). The id, 16 hex characters, names the room: it is in the URL path and in every log line about the room, and on its own it opens nothing. The key, 32 hex characters, is what lets a client in. It travels in the create response and in the query string of the socket URL, is stored with the puzzle, and is never logged: `redact_query_string` makes Cloudflare drop the query string from what it stores, and the server's own lines never contain it. A missing or wrong key is answered exactly like a room that does not exist. An invite link has to carry both. The id is short on purpose: Cloudflare masks hex runs of 32 or more in the URLs it records, and a 16-character id stays readable there.
+9. **A room has an id and a key** (changed after Adrian's review on 2026-12-27; the spec has one 128-bit id). The id, 16 hex characters, names the room: it is in the URL path and in every log line about the room, and on its own it opens nothing. The key, 32 hex characters, is what lets a client in. It travels in the create response and in the query string of the socket URL, is stored with the puzzle, and is never logged: the server's own lines never contain it, and in any URL Cloudflare records its rules mask the value of a query parameter with `key` in its name and any run of 32 or more hex digits. The parameter's name and the key's length are therefore part of the protection. A missing or wrong key is answered exactly like a room that does not exist. An invite link has to carry both. The hex rule is also why the id is short: a 16-character id stays readable in a recorded URL.
 10. **Logs are on, and they are the server's own lines.** One structured line when a room is created, a connection opens, a request is refused (with the reason), a connection ends (with the reason) and a room expires, each with the room id. Nothing is written per socket message, so log volume follows the number of requests, not the amount of play. Cloudflare's automatic per-invocation logs are off for two reasons: they store every request's headers, the client address included, and the docs do not say whether each socket message counts as an invocation, which could spend the account's 500 MB daily log allowance that the image proxy shares.
 11. **Allowed origins:** `https://puzzlewise.github.io` and the image proxy's http dev hosts. The legacy `https://adrianschmidt.github.io` build is left out.
 12. **Limits:** 512 pieces (fractal borderless at the "192" size has 207–220 pieces), ids up to 1,000,000, coordinates and rotations within ±1,000,000, definition 16,384 characters, create body 131,072 bytes, message 65,536 characters, 60 messages per 2 s per connection.
@@ -45,8 +45,8 @@ Checked on 2026-12-27 with wrangler 4.176.0 on local `workerd`, unless noted. Bu
 - `wrangler deploy --dry-run` accepts an `exports` block with two SQLite Durable Object classes.
 - Real puzzles (9 style variants, 4 sizes, 3 seeds): mate relations are always symmetric and every starting group is connected through mates. Fractal pieces can have an edge mated to their own piece. Borderless wavy keeps 192 pieces but their ids run to 251. Fractal borderless at the largest size has 207–220 pieces.
 - Production, 2026-12-26: WebSocket messages add no Worker requests, and auto-response pings are counted nowhere and do not wake the object.
-- `wrangler deploy --dry-run` accepts `"observability": { "redact_query_string": true, "logs": { "enabled": true, "invocation_logs": false } }` without a warning. A `console.log` of an object inside the Worker runs in the harness and prints nothing into the test output.
-- Cloudflare's docs, read 2026-12-27. Workers Logs stores "invocation logs, custom logs, errors, and uncaught exceptions". An invocation log holds the request URL and headers, and `logs.invocation_logs: false` turns it off. Redaction of URLs and headers is heuristic ("Logs can retain client IP addresses", "Do not put secrets in URLs"); `redact_query_string` is the switch that is not: it removes query strings "from request URLs in both logs and traces". The URL heuristic masks a run of 32 or more hex digits. An object passed to `console.log` is stored as queryable fields. On the Free plan logs are kept 7 days, and past 500 MB a day per account Cloudflare stops storing new ones until 00:00 UTC.
+- `wrangler deploy --dry-run` accepts `"observability": { "logs": { "enabled": true, "invocation_logs": false } }` without a warning. A `console.log` of an object inside the Worker runs in the harness and prints nothing into the test output.
+- Cloudflare's docs, read 2026-12-27. Workers Logs stores "invocation logs, custom logs, errors, and uncaught exceptions". An invocation log holds the request URL and headers, and `logs.invocation_logs: false` turns it off. In the URLs it records, Cloudflare masks query parameter values "when the parameter name contains `auth`, `jwt`, `key`, `pass`, `pwd`, `secret`, or `token`", and any run of 32 or more hex digits. What those rules do not match is kept, and so are client addresses in headers. `observability.redact_query_string` would drop whole query strings; it is left out on purpose, because both rules already cover the key and it would hide `v` as well. An object passed to `console.log` is stored as queryable fields. On the Free plan logs are kept 7 days, and past 500 MB a day per account Cloudflare stops storing new ones until 00:00 UTC.
 
 Not verified: `exports` on a real deploy, whether the CI token may create Durable Object classes, the EU jurisdiction path (production only), and that `workerd` starts on the CI runner after `npm ci --ignore-scripts` (its binary comes from an optional dependency, as esbuild's does). The first PR run and the first deploy settle these.
 
@@ -2088,16 +2088,11 @@ declare const WebSocketRequestResponsePair: new (request: string, response: stri
     // and local runs override this with a value other than "eu".
     "vars": { "ROOM_JURISDICTION": "eu" },
 
-    // The room key travels in the socket URL's query string, so query strings
-    // are kept out of everything Cloudflare stores. Cloudflare's own
-    // per-invocation logs are off: they hold each request's headers, client
-    // address included, and may count every socket message, against a daily
-    // log allowance the image proxy shares. What is stored is what
-    // src/rooms/server/room-log.ts prints.
-    "observability": {
-        "redact_query_string": true,
-        "logs": { "enabled": true, "invocation_logs": false }
-    }
+    // Cloudflare's own per-invocation logs are off: they hold each request's
+    // headers, client address included, and may count every socket message,
+    // against a daily log allowance the image proxy shares. What is stored is
+    // what src/rooms/server/room-log.ts prints.
+    "observability": { "logs": { "enabled": true, "invocation_logs": false } }
 }
 ```
 
@@ -2550,12 +2545,9 @@ describe('the room Worker config', () => {
         expect(config).not.toHaveProperty('migrations');
     });
 
-    it('pins rooms to the EU and keeps the key and request headers out of stored logs', () => {
+    it('pins rooms to the EU and stores only the log lines the server writes itself', () => {
         expect(config.vars).toEqual({ ROOM_JURISDICTION: 'eu' });
-        expect(config.observability).toEqual({
-            redact_query_string: true,
-            logs: { enabled: true, invocation_logs: false },
-        });
+        expect(config.observability).toEqual({ logs: { enabled: true, invocation_logs: false } });
     });
 
     it('is deployed by its own workflow when its sources change', () => {
@@ -2673,9 +2665,12 @@ Four edits:
 
    A room has an id and a key. The id may appear anywhere. The key lets a
    client in, so it must never reach a log line, an error message or
-   analytics. The server logs only through `writeLog` in
-   `src/rooms/server/room-log.ts`: one line per request, connection end or
-   expiry, never one per socket message, because Cloudflare's daily log
+   analytics. It travels in the socket URL as the query parameter `key`:
+   Cloudflare masks a parameter with `key` in its name, and any run of 32
+   or more hex digits, in the URLs it records, so neither that name nor the
+   key's length is free to change. The server logs only through `writeLog`
+   in `src/rooms/server/room-log.ts`: one line per request, connection end
+   or expiry, never one per socket message, because Cloudflare's daily log
    allowance is per account and the image proxy shares it.
    ```
 
@@ -2800,7 +2795,7 @@ Not tasks for the implementer. These need Adrian's Cloudflare account and happen
    - **`exports` is rejected.** Replace the `exports` block with `"migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room", "RoomBudget"] }]`, the form the 2026-12-26 production check deployed, and update the `exports` and `migrations` assertions in `rooms-config.test.ts`. Storage type cannot change once a namespace exists, so decide this before the first successful deploy, not after.
 2. Run the smoke test against the Worker's `workers.dev` URL: `ROOMS_SMOKE_URL=https://puzzle-rooms.<subdomain>.workers.dev npm test -- src/rooms/server/deployed-smoke.test.ts`. It costs one create and two connects and leaves one room that expires after 30 days. A pass also proves the EU jurisdiction call works in production, which no local test can.
 3. Record the URL for Plan 3, which adds `VITE_ROOM_SERVER_URL`.
-4. Open the stored logs for the smoke run in the Cloudflare dashboard (Workers, `puzzle-rooms`, Logs) and confirm three things. The run's `create`, `connect` and `close` lines are there and can be filtered by `room`. The key is in none of them, including any request URL Cloudflare attached. Cloudflare attached no request headers, so no client address; if it did, decide whether the lines stay as they are. A line per socket message would mean something other than `writeLog` is logging.
+4. Open the stored logs for the smoke run in the Cloudflare dashboard (Workers, `puzzle-rooms`, Logs) and confirm three things. The run's `create`, `connect` and `close` lines are there and can be filtered by `room`. The key is in none of them, including any request URL Cloudflare attached; if it is there, add `"redact_query_string": true` to `observability`, which drops whole query strings from what is stored. Cloudflare attached no request headers, so no client address; if it did, decide whether the lines stay as they are. A line per socket message would mean something other than `writeLog` is logging.
 
 ## Client contract for Plan 3
 
