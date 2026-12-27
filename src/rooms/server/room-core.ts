@@ -195,13 +195,13 @@ export class RoomCore {
         }
         const message = typeof data === 'string' ? parseClientMessage(data) : null;
         if (!message) {
-            this.end(room, socket, CLOSE.invalid);
+            this.end(room, socket, CLOSE.invalid, { detail: typeof data === 'string' ? 'unparsed' : 'binary' });
 
             return;
         }
         this.sweep(room);
         if (message.t !== 'ready' && !state.ready) {
-            this.end(room, socket, CLOSE.invalid);
+            this.end(room, socket, CLOSE.invalid, { detail: 'not-ready' });
 
             return;
         }
