@@ -99,6 +99,10 @@ function sameKey(a: string, b: string): boolean {
     return difference === 0;
 }
 
+function isFinished(table: RoomTable): boolean {
+    return table.groups.size === 1;
+}
+
 function send(socket: RoomSocket, message: ServerMessage): void {
     socket.send(JSON.stringify(message));
 }
@@ -235,7 +239,7 @@ export class RoomCore {
         }
 
         const end = (room ? this.lastUsed(room) : stored.lastCommitAt) + ROOM_LIFETIME_MS;
-        if (now < end) {
+        if (now < end && !(room && isFinished(room.table))) {
             await this.host.setAlarm(end);
 
             return;
@@ -453,6 +457,7 @@ export class RoomCore {
         }
         this.seen.delete(state.color);
         this.rates.delete(state.color);
+        if (isFinished(room.table) && this.live().length === 0) void this.host.setAlarm(this.host.now());
 
         const reason = code === null ? 'left' : CLOSE_REASON[code];
         this.host.log({ event: 'close', room: room.puzzle.room, color: state.color, reason });

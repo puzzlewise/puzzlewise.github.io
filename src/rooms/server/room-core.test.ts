@@ -730,3 +730,83 @@ describe('expiry', () => {
         expect(await new RoomCore(host).connect(INVITE, () => host.open())).toBeNull();
     });
 });
+
+describe('a finished room', () => {
+    async function finished() {
+        const { host, core } = await room(gridMates(2, 1));
+        const a = await join(core, host);
+        const b = await join(core, host);
+        send(core, a, { t: 'commit', n: 1, groups: [[1, 5, 6, 0]], merges: [[1, 0]], raised: [] });
+
+        return { host, core, a, b };
+    }
+
+    function leave(core: RoomCore, socket: FakeSocket): void {
+        socket.hangUp();
+        core.closed(socket);
+    }
+
+    it('is deleted as soon as the last player has left', async () => {
+        const { host, core, a, b } = await finished();
+        const armed = host.alarmAt;
+
+        leave(core, b);
+        expect(host.alarmAt).toBe(armed);
+
+        leave(core, a);
+        expect(host.alarmAt).toBe(host.time);
+
+        const rebuilt = new RoomCore(host);
+        await rebuilt.alarm();
+        expect(host.storage.size).toBe(0);
+        expect(host.logs.slice(-1)).toEqual([{ event: 'expire', room: INVITE.room }]);
+        expect(await rebuilt.connect(INVITE, () => host.open())).toBe(CLOSE.gone);
+    });
+
+    it('is deleted when the last player is dropped instead of leaving', async () => {
+        const { host, core, a, b } = await finished();
+        leave(core, b);
+
+        core.message(a, 'not json');
+
+        expect(host.alarmAt).toBe(host.time);
+    });
+
+    it('stays when a player comes back before it is deleted', async () => {
+        const { host, core, a, b } = await finished();
+        leave(core, a);
+        leave(core, b);
+        const c = await join(core, host);
+
+        await core.alarm();
+
+        expect(c.closedWith).toBeNull();
+        expect(host.read('puzzle')).toBeDefined();
+        expect(host.alarmAt).toBe(host.time + ROOM_LIFETIME_MS);
+    });
+
+    it('is deleted at the next alarm when the only connections left have gone silent', async () => {
+        const { host, core, a, b } = await finished();
+        host.advance(DEAD_CONNECTION_MS + 1);
+
+        await core.alarm();
+
+        expect(a.closedWith).toEqual({ code: CLOSE.gone, reason: 'gone' });
+        expect(b.closedWith).toEqual({ code: CLOSE.gone, reason: 'gone' });
+        expect(host.storage.size).toBe(0);
+    });
+});
+
+describe('an unfinished room', () => {
+    it('keeps its alarm when the last player leaves', async () => {
+        const { host, core } = await room();
+        const armed = host.alarmAt;
+        const a = await join(core, host);
+
+        a.hangUp();
+        core.closed(a);
+
+        expect(host.alarmAt).toBe(armed);
+        expect(host.read('puzzle')).toBeDefined();
+    });
+});
