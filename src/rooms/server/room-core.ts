@@ -5,14 +5,18 @@ import {
     CLOSE_REASON,
     MAX_PLAYERS,
     ROOM_LIFETIME_MS,
+    STALE_HOLD_MS,
     type CloseCode,
+    type CommitMessage,
     type CreateRequest,
+    type GrabMessage,
     type MateGraph,
+    type MoveMessage,
     type RoomInvite,
     type ServerMessage,
     type WireGroup,
-    type WireHold,
 } from '../protocol.js';
+import { applyCommit, applyGrab, applyMove } from '../room-rules.js';
 import { parseTable, tableToWire, transformOf, type RoomTable } from '../room-table.js';
 
 export interface SocketState {
@@ -93,6 +97,7 @@ function send(socket: RoomSocket, message: ServerMessage): void {
 export class RoomCore {
     private readonly host: RoomHost;
     private loaded: Loaded | null = null;
+    private readonly seen = new Map<number, number>();
 
     constructor(host: RoomHost) {
         this.host = host;
@@ -157,19 +162,33 @@ export class RoomCore {
             return;
         }
 
+        this.seen.set(state.color, this.host.now());
         const message = typeof data === 'string' ? parseClientMessage(data) : null;
         if (!message) {
             this.end(room, socket, CLOSE.invalid);
 
             return;
         }
-        if (message.t !== 'ready') {
+        if (message.t !== 'ready' && !state.ready) {
             this.end(room, socket, CLOSE.invalid);
 
             return;
         }
 
-        this.ready(room, socket, state);
+        switch (message.t) {
+            case 'ready':
+                this.ready(room, socket, state);
+                break;
+            case 'grab':
+                this.grab(room, socket, state, message);
+                break;
+            case 'move':
+                this.move(room, state, message);
+                break;
+            case 'commit':
+                this.commit(room, socket, state, message);
+                break;
+        }
     }
 
     closed(socket: RoomSocket): void {
@@ -208,29 +227,127 @@ export class RoomCore {
         });
     }
 
-    private ready(room: Loaded, socket: RoomSocket, state: SocketState): void {
-        socket.setState({ ...state, ready: true });
+    private others(color: number): Live[] {
+        return this.live().filter((other) => other.state.ready && other.state.color !== color);
+    }
+
+    private holds(live: readonly Live[]): Map<number, number> {
+        const holds = new Map<number, number>();
+        for (const { state } of live) {
+            for (const id of state.holds) holds.set(id, state.color);
+        }
+
+        return holds;
+    }
+
+    private lastSeen({ socket, state }: Live): number {
+        return Math.max(state.at, socket.lastPingAt() ?? 0, this.seen.get(state.color) ?? 0);
+    }
+
+    private snapshot(room: Loaded, socket: RoomSocket): void {
+        const state = socket.state();
+        if (!state) return;
         const live = this.live();
-        const holds = live
-            .flatMap((other) => other.state.holds.map((group): WireHold => [group, other.state.color]))
-            .sort((a, b) => a[0] - b[0]);
-        const players = live
-            .filter((other) => other.state.ready)
-            .map((other) => other.state.color)
-            .sort((a, b) => a - b);
         send(socket, {
             t: 'snapshot',
             acked: state.n,
             ...tableToWire(room.table),
-            holds,
-            players,
+            holds: [...this.holds(live)].sort((a, b) => a[0] - b[0]),
+            players: live
+                .filter((other) => other.state.ready)
+                .map((other) => other.state.color)
+                .sort((a, b) => a - b),
             you: state.color,
         });
+    }
+
+    private ready(room: Loaded, socket: RoomSocket, state: SocketState): void {
+        socket.setState({ ...state, ready: true });
+        this.snapshot(room, socket);
         if (state.ready) return;
-        for (const other of live) {
-            if (other.state.ready && other.state.color !== state.color) {
-                send(other.socket, { t: 'joined', color: state.color });
+        for (const other of this.others(state.color)) send(other.socket, { t: 'joined', color: state.color });
+    }
+
+    private grab(room: Loaded, socket: RoomSocket, state: SocketState, message: GrabMessage): void {
+        const live = this.live();
+        const now = this.host.now();
+        const stale = new Set(
+            live
+                .filter((other) => other.state.color !== state.color && now - this.lastSeen(other) > STALE_HOLD_MS)
+                .map((other) => other.state.color),
+        );
+        const result = applyGrab(room.table, this.holds(live), stale, state.color, message);
+        if (!result) {
+            socket.setState({ ...state, n: message.n });
+            this.snapshot(room, socket);
+
+            return;
+        }
+
+        socket.setState({ ...state, n: message.n, holds: [...new Set([...state.holds, ...result.granted])] });
+        const taken = new Set(result.taken.map(([id]) => id));
+        const losers = live.filter(
+            (other) => other.state.color !== state.color && other.state.holds.some((id) => taken.has(id)),
+        );
+        for (const loser of losers) {
+            loser.socket.setState({ ...loser.state, holds: loser.state.holds.filter((id) => !taken.has(id)) });
+        }
+        if (result.granted.length > 0) {
+            for (const other of this.others(state.color)) {
+                send(other.socket, { t: 'grab', by: state.color, groups: result.granted, raised: result.raised });
             }
+        }
+        for (const loser of losers) this.snapshot(room, loser.socket);
+        send(socket, { t: 'ack', n: message.n, skipped: result.skipped });
+    }
+
+    private move(room: Loaded, state: SocketState, message: MoveMessage): void {
+        const accepted = applyMove(room.table, this.holds(this.live()), state.color, message);
+        if (accepted.length === 0) return;
+        for (const other of this.others(state.color)) send(other.socket, { t: 'move', groups: accepted });
+    }
+
+    private commit(room: Loaded, socket: RoomSocket, state: SocketState, message: CommitMessage): void {
+        const result = applyCommit(room.table, room.mates, this.holds(this.live()), state.color, message);
+        socket.setState({ ...state, n: message.n, holds: [] });
+        if (!result) {
+            this.release(room, state);
+            this.snapshot(room, socket);
+
+            return;
+        }
+
+        this.store(room);
+        for (const other of this.others(state.color)) {
+            send(other.socket, {
+                t: 'commit',
+                by: state.color,
+                groups: result.groups,
+                merges: result.merges,
+                raised: result.raised,
+                released: state.holds,
+            });
+        }
+        send(socket, { t: 'ack', n: message.n, skipped: result.skipped });
+    }
+
+    private release(room: Loaded, state: SocketState): void {
+        if (state.holds.length === 0) return;
+        this.store(room);
+        const groups = state.holds.flatMap((id) => {
+            const group = room.table.groups.get(id);
+
+            return group ? [transformOf(group)] : [];
+        });
+        for (const other of this.others(state.color)) {
+            send(other.socket, {
+                t: 'commit',
+                by: state.color,
+                groups,
+                merges: [],
+                raised: [],
+                released: state.holds,
+            });
         }
     }
 
@@ -238,29 +355,11 @@ export class RoomCore {
         const state = socket.state();
         if (!state || state.left) return;
         socket.setState({ ...state, left: true, ready: false, holds: [] });
-        const others = this.live().filter((other) => other.state.ready);
-
-        if (state.holds.length > 0) {
-            this.store(room);
-            const groups = state.holds.flatMap((id) => {
-                const group = room.table.groups.get(id);
-
-                return group ? [transformOf(group)] : [];
-            });
-            for (const other of others) {
-                send(other.socket, {
-                    t: 'commit',
-                    by: state.color,
-                    groups,
-                    merges: [],
-                    raised: [],
-                    released: state.holds,
-                });
-            }
-        }
+        this.release(room, state);
         if (state.ready) {
-            for (const other of others) send(other.socket, { t: 'left', color: state.color });
+            for (const other of this.others(state.color)) send(other.socket, { t: 'left', color: state.color });
         }
+        this.seen.delete(state.color);
 
         const reason = code === null ? 'left' : CLOSE_REASON[code];
         this.host.log({ event: 'close', room: room.puzzle.room, color: state.color, reason });
