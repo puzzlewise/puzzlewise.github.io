@@ -619,23 +619,85 @@ describe('abuse', () => {
 });
 
 describe('expiry', () => {
-    const DAY = 24 * 60 * 60 * 1000;
+    const QUARTER = ROOM_LIFETIME_MS / 4;
+
+    it('comes 48 hours after a room was last used', () => {
+        expect(ROOM_LIFETIME_MS).toBe(48 * 60 * 60 * 1000);
+    });
 
     it('re-arms the alarm when there was a commit since it was set', async () => {
         const { host, core } = await room();
         const created = host.time;
         const a = await join(core, host);
-        host.advance(10 * DAY);
+        host.advance(QUARTER);
         send(core, a, { t: 'commit', n: 1, groups: [[1, 5, 6, 0]], merges: [], raised: [] });
-        host.advance(20 * DAY);
+        host.advance(3 * QUARTER);
 
         await core.alarm();
 
-        expect(host.alarmAt).toBe(created + 10 * DAY + ROOM_LIFETIME_MS);
+        expect(host.alarmAt).toBe(created + QUARTER + ROOM_LIFETIME_MS);
         expect(host.read('puzzle')).toBeDefined();
     });
 
-    it('deletes everything and closes the sockets 30 days after the last commit', async () => {
+    it('re-arms the alarm when someone connected since it was set, also on a rebuilt object', async () => {
+        const { host, core } = await room();
+        const created = host.time;
+        host.advance(QUARTER);
+        const a = await join(core, host);
+        a.hangUp();
+        core.closed(a);
+        host.advance(3 * QUARTER);
+
+        await new RoomCore(host).alarm();
+
+        expect(host.alarmAt).toBe(created + QUARTER + ROOM_LIFETIME_MS);
+        expect(host.read('puzzle')).toBeDefined();
+    });
+
+    it('keeps a room while a connected player keeps pinging, and deletes it once the pings stop', async () => {
+        const { host, core } = await room();
+        const a = await join(core, host);
+        host.advance(ROOM_LIFETIME_MS);
+        a.pingAt = host.time - 1_000;
+
+        await core.alarm();
+
+        expect(a.closedWith).toBeNull();
+        expect(host.alarmAt).toBe(host.time + ROOM_LIFETIME_MS);
+
+        host.advance(ROOM_LIFETIME_MS);
+        await new RoomCore(host).alarm();
+
+        expect(a.closedWith).toEqual({ code: CLOSE.gone, reason: 'gone' });
+        expect(host.storage.size).toBe(0);
+    });
+
+    it('lets another player in while a connected player keeps pinging, even if the alarm is late', async () => {
+        const { host, core } = await room();
+        const a = await join(core, host);
+        host.advance(ROOM_LIFETIME_MS);
+        a.pingAt = host.time - 1_000;
+
+        const b = await connect(core, host);
+
+        expect(a.closedWith).toBeNull();
+        expect(b.closedWith).toBeNull();
+        expect(host.read('puzzle')).toBeDefined();
+    });
+
+    it('counts from the alarm that found a player pinging, so that player can leave and come back', async () => {
+        const { host, core } = await room();
+        const a = await join(core, host);
+        host.advance(ROOM_LIFETIME_MS);
+        a.pingAt = host.time - 1_000;
+        await core.alarm();
+        a.hangUp();
+        host.advance(QUARTER);
+
+        expect(await new RoomCore(host).connect(INVITE, () => host.open())).toBeNull();
+    });
+
+    it('deletes everything and closes the sockets once the lifetime has passed', async () => {
         const { host, core } = await room();
         const a = await join(core, host);
         host.advance(ROOM_LIFETIME_MS);
@@ -655,5 +717,16 @@ describe('expiry', () => {
 
         expect(await core.connect(INVITE, () => host.open())).toBe(CLOSE.gone);
         expect(host.storage.size).toBe(0);
+    });
+
+    it('lets a player in when someone connected within the lifetime, even if the alarm never ran', async () => {
+        const { host, core } = await room();
+        host.advance(3 * QUARTER);
+        const a = await join(core, host);
+        a.hangUp();
+        core.closed(a);
+        host.advance(3 * QUARTER);
+
+        expect(await new RoomCore(host).connect(INVITE, () => host.open())).toBeNull();
     });
 });

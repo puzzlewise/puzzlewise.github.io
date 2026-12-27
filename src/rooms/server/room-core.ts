@@ -39,7 +39,7 @@ export interface RoomSocket {
     lastPingAt(): number | null;
 }
 
-export type StorageKey = 'puzzle' | 'table';
+export type StorageKey = 'puzzle' | 'table' | 'used';
 
 export interface RoomHost {
     now(): number;
@@ -78,6 +78,7 @@ interface Loaded {
     mates: MateIndex;
     table: RoomTable;
     lastCommitAt: number;
+    usedAt: number;
 }
 
 interface Live {
@@ -145,7 +146,8 @@ export class RoomCore {
         const room = this.load();
         if (!room) return refuse(this.host.read('puzzle') === undefined ? 'unknown' : 'unreadable', CLOSE.gone);
         if (!sameKey(invite.key, room.puzzle.key)) return refuse('key', CLOSE.gone);
-        if (this.host.now() >= room.lastCommitAt + ROOM_LIFETIME_MS) {
+        const now = this.host.now();
+        if (now >= this.lastUsed(room) + ROOM_LIFETIME_MS && !this.inUse(now)) {
             await this.expire(invite.room);
 
             return CLOSE.gone;
@@ -160,7 +162,8 @@ export class RoomCore {
         while (taken.has(color)) color += 1;
 
         const socket = accept();
-        socket.setState({ color, ready: false, at: this.host.now(), n: 0, holds: [], left: false });
+        socket.setState({ color, ready: false, at: now, n: 0, holds: [], left: false });
+        this.use(room, now);
         this.host.log({ event: 'connect', room: invite.room, color });
         send(socket, { t: 'definition', definition: room.puzzle.definition, digest: room.puzzle.digest });
 
@@ -219,17 +222,39 @@ export class RoomCore {
     }
 
     async alarm(): Promise<void> {
-        const table = this.host.read('table') as StoredTable | undefined;
-        if (!table) return;
-        const end = table.lastCommitAt + ROOM_LIFETIME_MS;
-        if (this.host.now() < end) {
+        const stored = this.host.read('table') as StoredTable | undefined;
+        if (!stored) return;
+        const puzzle = this.host.read('puzzle') as StoredPuzzle | undefined;
+        const room = this.load();
+        const now = this.host.now();
+        if (room && this.inUse(now)) {
+            this.use(room, now);
+            await this.host.setAlarm(now + ROOM_LIFETIME_MS);
+
+            return;
+        }
+
+        const end = (room ? this.lastUsed(room) : stored.lastCommitAt) + ROOM_LIFETIME_MS;
+        if (now < end) {
             await this.host.setAlarm(end);
 
             return;
         }
 
-        const puzzle = this.host.read('puzzle') as StoredPuzzle | undefined;
         await this.expire(puzzle?.room);
+    }
+
+    private lastUsed(room: Loaded): number {
+        return Math.max(room.lastCommitAt, room.usedAt);
+    }
+
+    private use(room: Loaded, now: number): void {
+        room.usedAt = now;
+        this.host.write('used', now);
+    }
+
+    private inUse(now: number): boolean {
+        return this.live().some((other) => now - this.lastSeen(other) <= DEAD_CONNECTION_MS);
     }
 
     private async expire(room: string | undefined): Promise<void> {
@@ -268,7 +293,14 @@ export class RoomCore {
         const mates = indexMates(puzzle.mates);
         const table = parseTable(stored.groups, stored.order, mates);
         if (!table) return null;
-        this.loaded = { puzzle, mates, table, lastCommitAt: stored.lastCommitAt };
+        const used = this.host.read('used');
+        this.loaded = {
+            puzzle,
+            mates,
+            table,
+            lastCommitAt: stored.lastCommitAt,
+            usedAt: typeof used === 'number' ? used : 0,
+        };
 
         return this.loaded;
     }
