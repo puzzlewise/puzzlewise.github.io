@@ -14,7 +14,7 @@ import { RoomBudget } from './budget-object.js';
 import { isAllowedOrigin, matchRoute } from './request-rules.js';
 import type { SpendKind, SpendResult } from './room-budget.js';
 import type { RoomLogLine } from './room-core.js';
-import { writeLog } from './room-log.js';
+import { errorText, writeLog } from './room-log.js';
 import { Room } from './room-object.js';
 
 export { Room, RoomBudget };
@@ -56,8 +56,6 @@ const ERROR_STATUS: Readonly<Record<RoomError, number>> = {
     exists: 409,
 };
 
-const ERROR_TEXT_LIMIT = 200;
-
 function objectOf<Stub>(env: Env, namespace: ObjectNamespace<Stub>, name: string): Stub {
     const placed = env.ROOM_JURISDICTION === 'none' ? namespace : namespace.jurisdiction('eu');
 
@@ -71,10 +69,7 @@ function spend(env: Env, kind: SpendKind, request: Request): Promise<SpendResult
 function logRefusal(reason: string, room: string | null, thrown?: unknown): void {
     const line: RoomLogLine = { event: 'refuse', reason };
     if (room !== null) line.room = room;
-    if (thrown !== undefined) {
-        const text = thrown instanceof Error ? thrown.message : 'a thrown value that is not an Error';
-        line.error = text.slice(0, ERROR_TEXT_LIMIT);
-    }
+    if (thrown !== undefined) line.error = errorText(thrown);
     writeLog(line);
 }
 
