@@ -2,7 +2,7 @@ import { DurableObject, type DurableObjectState, type HibernatableSocket } from 
 import { PING, PONG, type CreateRequest, type RoomInvite } from '../protocol.js';
 import { matchRoute } from './request-rules.js';
 import { RoomCore, type RoomSocket, type SocketState } from './room-core.js';
-import { writeLog } from './room-log.js';
+import { errorText, writeLog } from './room-log.js';
 
 declare const WebSocketPair: new () => { 0: WebSocket; 1: HibernatableSocket };
 declare const WebSocketRequestResponsePair: new (request: string, response: string) => unknown;
@@ -74,13 +74,13 @@ export class Room extends DurableObject {
         this.core.message(wrap(this.ctx, socket), message);
     }
 
-    webSocketClose(socket: HibernatableSocket): void {
-        this.core.closed(wrap(this.ctx, socket));
+    webSocketClose(socket: HibernatableSocket, code: number): void {
+        this.core.closed(wrap(this.ctx, socket), code);
         quietly(() => socket.close(1000, ''));
     }
 
-    webSocketError(socket: HibernatableSocket): void {
-        this.core.closed(wrap(this.ctx, socket));
+    webSocketError(socket: HibernatableSocket, error: unknown): void {
+        this.core.failed(wrap(this.ctx, socket), errorText(error));
     }
 
     alarm(): Promise<void> {

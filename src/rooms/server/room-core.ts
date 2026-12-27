@@ -56,6 +56,8 @@ export interface RoomLogLine {
     room?: string;
     color?: number;
     reason?: string;
+    code?: number;
+    detail?: string;
     error?: string;
 }
 
@@ -220,9 +222,14 @@ export class RoomCore {
         }
     }
 
-    closed(socket: RoomSocket): void {
+    closed(socket: RoomSocket, code: number): void {
         const room = this.load();
-        if (room) this.end(room, socket, null);
+        if (room) this.end(room, socket, null, { code });
+    }
+
+    failed(socket: RoomSocket, detail: string): void {
+        const room = this.load();
+        if (room) this.end(room, socket, null, { reason: 'failed', detail });
     }
 
     async alarm(): Promise<void> {
@@ -447,7 +454,12 @@ export class RoomCore {
         }
     }
 
-    private end(room: Loaded, socket: RoomSocket, code: CloseCode | null): void {
+    private end(
+        room: Loaded,
+        socket: RoomSocket,
+        code: CloseCode | null,
+        how: Pick<RoomLogLine, 'reason' | 'code' | 'detail'> = {},
+    ): void {
         const state = socket.state();
         if (!state || state.left) return;
         socket.setState({ ...state, left: true, ready: false, holds: [] });
@@ -460,7 +472,7 @@ export class RoomCore {
         if (isFinished(room.table) && this.live().length === 0) void this.host.setAlarm(this.host.now());
 
         const reason = code === null ? 'left' : CLOSE_REASON[code];
-        this.host.log({ event: 'close', room: room.puzzle.room, color: state.color, reason });
+        this.host.log({ event: 'close', room: room.puzzle.room, color: state.color, reason, ...how });
         if (code !== null) socket.close(code, reason);
     }
 }

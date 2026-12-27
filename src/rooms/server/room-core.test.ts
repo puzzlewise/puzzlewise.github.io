@@ -127,7 +127,7 @@ describe('connecting', () => {
         expect([await color(), await color(), await color()]).toEqual([0, 1, 2]);
 
         host.all[1].hangUp();
-        core.closed(host.all[1]);
+        core.closed(host.all[1], 1000);
 
         expect(await color()).toBe(1);
     });
@@ -461,8 +461,8 @@ describe('leaving', () => {
         const writes = host.writes;
 
         a.hangUp();
-        core.closed(a);
-        core.closed(a);
+        core.closed(a, 1000);
+        core.closed(a, 1000);
 
         expect(b.take()).toEqual([
             { t: 'commit', by: 0, groups: [[1, 55, 66, 0]], merges: [], raised: [], released: [1] },
@@ -478,24 +478,44 @@ describe('leaving', () => {
         const b = await connect(core, host);
 
         b.hangUp();
-        core.closed(b);
+        core.closed(b, 1000);
 
         expect(a.take()).toEqual([]);
+    });
+
+    it('treats a connection that failed like one that left', async () => {
+        const { host, core } = await room();
+        const a = await join(core, host);
+        const b = await join(core, host);
+        send(core, a, { t: 'grab', n: 1, groups: [1], raised: [] });
+        b.take();
+
+        a.hangUp();
+        core.failed(a, 'the connection was lost');
+
+        expect(b.take()).toEqual([
+            { t: 'commit', by: 0, groups: [[1, 10, 0, 0]], merges: [], raised: [], released: [1] },
+            { t: 'left', color: 0 },
+        ]);
     });
 
     it('logs how each connection ended', async () => {
         const { host, core } = await room();
         const a = await join(core, host);
         const b = await join(core, host);
+        const c = await join(core, host);
 
         a.hangUp();
-        core.closed(a);
+        core.closed(a, 1001);
         core.message(b, 'not json');
-        core.closed(b);
+        core.closed(b, 4400);
+        c.hangUp();
+        core.failed(c, 'the connection was lost');
 
-        expect(host.logs.slice(-2)).toEqual([
-            { event: 'close', room: INVITE.room, color: 0, reason: 'left' },
+        expect(host.logs.slice(-3)).toEqual([
+            { event: 'close', room: INVITE.room, color: 0, reason: 'left', code: 1001 },
             { event: 'close', room: INVITE.room, color: 1, reason: 'invalid' },
+            { event: 'close', room: INVITE.room, color: 2, reason: 'failed', detail: 'the connection was lost' },
         ]);
     });
 });
@@ -645,7 +665,7 @@ describe('expiry', () => {
         host.advance(QUARTER);
         const a = await join(core, host);
         a.hangUp();
-        core.closed(a);
+        core.closed(a, 1000);
         host.advance(3 * QUARTER);
 
         await new RoomCore(host).alarm();
@@ -724,7 +744,7 @@ describe('expiry', () => {
         host.advance(3 * QUARTER);
         const a = await join(core, host);
         a.hangUp();
-        core.closed(a);
+        core.closed(a, 1000);
         host.advance(3 * QUARTER);
 
         expect(await new RoomCore(host).connect(INVITE, () => host.open())).toBeNull();
@@ -743,7 +763,7 @@ describe('a finished room', () => {
 
     function leave(core: RoomCore, socket: FakeSocket): void {
         socket.hangUp();
-        core.closed(socket);
+        core.closed(socket, 1000);
     }
 
     it('is deleted as soon as the last player has left', async () => {
@@ -804,7 +824,7 @@ describe('an unfinished room', () => {
         const a = await join(core, host);
 
         a.hangUp();
-        core.closed(a);
+        core.closed(a, 1000);
 
         expect(host.alarmAt).toBe(armed);
         expect(host.read('puzzle')).toBeDefined();
