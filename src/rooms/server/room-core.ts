@@ -3,7 +3,10 @@ import { parseClientMessage } from '../parse.js';
 import {
     CLOSE,
     CLOSE_REASON,
+    DEAD_CONNECTION_MS,
     MAX_PLAYERS,
+    RATE_LIMIT,
+    RATE_WINDOW_MS,
     ROOM_LIFETIME_MS,
     STALE_HOLD_MS,
     type CloseCode,
@@ -82,6 +85,11 @@ interface Live {
     state: SocketState;
 }
 
+interface Rate {
+    start: number;
+    count: number;
+}
+
 function sameKey(a: string, b: string): boolean {
     if (a.length !== b.length) return false;
     let difference = 0;
@@ -98,6 +106,7 @@ export class RoomCore {
     private readonly host: RoomHost;
     private loaded: Loaded | null = null;
     private readonly seen = new Map<number, number>();
+    private readonly rates = new Map<number, Rate>();
 
     constructor(host: RoomHost) {
         this.host = host;
@@ -127,16 +136,22 @@ export class RoomCore {
         return true;
     }
 
-    connect(invite: RoomInvite, accept: () => RoomSocket): Promise<CloseCode | null> {
-        const refuse = (reason: string, code: CloseCode): Promise<CloseCode> => {
+    async connect(invite: RoomInvite, accept: () => RoomSocket): Promise<CloseCode | null> {
+        const refuse = (reason: string, code: CloseCode): CloseCode => {
             this.host.log({ event: 'refuse', room: invite.room, reason });
 
-            return Promise.resolve(code);
+            return code;
         };
         const room = this.load();
         if (!room) return refuse(this.host.read('puzzle') === undefined ? 'unknown' : 'unreadable', CLOSE.gone);
         if (!sameKey(invite.key, room.puzzle.key)) return refuse('key', CLOSE.gone);
+        if (this.host.now() >= room.lastCommitAt + ROOM_LIFETIME_MS) {
+            await this.expire(invite.room);
 
+            return CLOSE.gone;
+        }
+
+        this.sweep(room);
         const live = this.live();
         if (live.length >= MAX_PLAYERS) return refuse('full', CLOSE.full);
 
@@ -149,7 +164,7 @@ export class RoomCore {
         this.host.log({ event: 'connect', room: invite.room, color });
         send(socket, { t: 'definition', definition: room.puzzle.definition, digest: room.puzzle.digest });
 
-        return Promise.resolve(null);
+        return null;
     }
 
     message(socket: RoomSocket, data: string | ArrayBuffer): void {
@@ -162,13 +177,20 @@ export class RoomCore {
             return;
         }
 
-        this.seen.set(state.color, this.host.now());
+        const now = this.host.now();
+        this.seen.set(state.color, now);
+        if (this.tooFast(state.color, now)) {
+            this.end(room, socket, CLOSE.tooFast);
+
+            return;
+        }
         const message = typeof data === 'string' ? parseClientMessage(data) : null;
         if (!message) {
             this.end(room, socket, CLOSE.invalid);
 
             return;
         }
+        this.sweep(room);
         if (message.t !== 'ready' && !state.ready) {
             this.end(room, socket, CLOSE.invalid);
 
@@ -196,8 +218,46 @@ export class RoomCore {
         if (room) this.end(room, socket, null);
     }
 
-    alarm(): Promise<void> {
-        return Promise.resolve();
+    async alarm(): Promise<void> {
+        const table = this.host.read('table') as StoredTable | undefined;
+        if (!table) return;
+        const end = table.lastCommitAt + ROOM_LIFETIME_MS;
+        if (this.host.now() < end) {
+            await this.host.setAlarm(end);
+
+            return;
+        }
+
+        const puzzle = this.host.read('puzzle') as StoredPuzzle | undefined;
+        await this.expire(puzzle?.room);
+    }
+
+    private async expire(room: string | undefined): Promise<void> {
+        this.host.log({ event: 'expire', room });
+        for (const socket of this.host.sockets()) socket.close(CLOSE.gone, CLOSE_REASON[CLOSE.gone]);
+        await this.host.deleteAll();
+        this.loaded = null;
+        this.seen.clear();
+        this.rates.clear();
+    }
+
+    private tooFast(color: number, now: number): boolean {
+        const rate = this.rates.get(color);
+        if (!rate || now - rate.start >= RATE_WINDOW_MS) {
+            this.rates.set(color, { start: now, count: 1 });
+
+            return false;
+        }
+        rate.count += 1;
+
+        return rate.count > RATE_LIMIT;
+    }
+
+    private sweep(room: Loaded): void {
+        const now = this.host.now();
+        for (const other of this.live()) {
+            if (now - this.lastSeen(other) > DEAD_CONNECTION_MS) this.end(room, other.socket, CLOSE.timeout);
+        }
     }
 
     private load(): Loaded | null {
@@ -360,6 +420,7 @@ export class RoomCore {
             for (const other of this.others(state.color)) send(other.socket, { t: 'left', color: state.color });
         }
         this.seen.delete(state.color);
+        this.rates.delete(state.color);
 
         const reason = code === null ? 'left' : CLOSE_REASON[code];
         this.host.log({ event: 'close', room: room.puzzle.room, color: state.color, reason });

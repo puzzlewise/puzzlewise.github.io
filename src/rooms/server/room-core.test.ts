@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { CLOSE, ROOM_LIFETIME_MS, STALE_HOLD_MS, type ClientMessage, type MateGraph } from '../protocol.js';
+import {
+    CLOSE,
+    DEAD_CONNECTION_MS,
+    RATE_LIMIT,
+    RATE_WINDOW_MS,
+    ROOM_LIFETIME_MS,
+    STALE_HOLD_MS,
+    type ClientMessage,
+    type MateGraph,
+} from '../protocol.js';
 import { FakeRoomHost, type FakeSocket } from '../testing/fake-room-host.js';
 import { createRequest, gridMates, singlesTable } from '../testing/room-fixtures.js';
 import { RoomCore } from './room-core.js';
@@ -438,5 +447,213 @@ describe('eviction mid-hold', () => {
         send(rebuilt, a, { t: 'commit', n: 2, groups: [[1, 60, 70, 0]], merges: [], raised: [] });
         expect(a.take()).toEqual([{ t: 'ack', n: 2, skipped: [] }]);
         expect(host.read('table')).toMatchObject({ groups: expect.arrayContaining([[1, 60, 70, 0, [1]]]) });
+    });
+});
+
+describe('leaving', () => {
+    it('releases the holds where they last stood and tells the others once', async () => {
+        const { host, core } = await room();
+        const a = await join(core, host);
+        const b = await join(core, host);
+        send(core, a, { t: 'grab', n: 1, groups: [1], raised: [] });
+        send(core, a, { t: 'move', groups: [[1, 55, 66, 0]] });
+        b.take();
+        const writes = host.writes;
+
+        a.hangUp();
+        core.closed(a);
+        core.closed(a);
+
+        expect(b.take()).toEqual([
+            { t: 'commit', by: 0, groups: [[1, 55, 66, 0]], merges: [], raised: [], released: [1] },
+            { t: 'left', color: 0 },
+        ]);
+        expect(host.writes).toBe(writes + 1);
+        expect(host.read('table')).toMatchObject({ groups: expect.arrayContaining([[1, 55, 66, 0, [1]]]) });
+    });
+
+    it('says nothing when a connection that never sent ready leaves', async () => {
+        const { host, core } = await room();
+        const a = await join(core, host);
+        const b = await connect(core, host);
+
+        b.hangUp();
+        core.closed(b);
+
+        expect(a.take()).toEqual([]);
+    });
+
+    it('logs how each connection ended', async () => {
+        const { host, core } = await room();
+        const a = await join(core, host);
+        const b = await join(core, host);
+
+        a.hangUp();
+        core.closed(a);
+        core.message(b, 'not json');
+        core.closed(b);
+
+        expect(host.logs.slice(-2)).toEqual([
+            { event: 'close', room: INVITE.room, color: 0, reason: 'left' },
+            { event: 'close', room: INVITE.room, color: 1, reason: 'invalid' },
+        ]);
+    });
+});
+
+describe('a connection that vanished', () => {
+    it('is dropped after 30 s of silence when anyone else sends a message', async () => {
+        const { host, core } = await room();
+        const a = await join(core, host);
+        const b = await join(core, host);
+        send(core, a, { t: 'grab', n: 1, groups: [1], raised: [] });
+        b.take();
+        host.advance(DEAD_CONNECTION_MS + 1);
+
+        send(core, b, { t: 'ready' });
+
+        expect(a.closedWith).toEqual({ code: CLOSE.timeout, reason: 'timeout' });
+        expect(b.take()).toEqual([
+            { t: 'commit', by: 0, groups: [[1, 10, 0, 0]], merges: [], raised: [], released: [1] },
+            { t: 'left', color: 0 },
+            expect.objectContaining({ t: 'snapshot', players: [1], holds: [] }),
+        ]);
+    });
+
+    it('is dropped when a new connection arrives, which takes its place', async () => {
+        const { host, core } = await room();
+        for (let i = 0; i < 8; i++) await join(core, host);
+        host.advance(DEAD_CONNECTION_MS + 1);
+        for (const socket of host.all.slice(1)) socket.pingAt = host.time;
+
+        const ninth = await connect(core, host);
+
+        expect(host.all[0].closedWith).toEqual({ code: CLOSE.timeout, reason: 'timeout' });
+        expect(ninth.state()?.color).toBe(0);
+    });
+
+    it('stays while its pings keep arriving', async () => {
+        const { host, core } = await room();
+        const a = await join(core, host);
+        const b = await join(core, host);
+        host.advance(20_000);
+        a.pingAt = host.time;
+        host.advance(20_000);
+
+        send(core, b, { t: 'ready' });
+
+        expect(a.closedWith).toBeNull();
+    });
+});
+
+describe('abuse', () => {
+    it('closes a connection that sends more than 60 messages in 2 s and releases its holds', async () => {
+        const { host, core } = await room();
+        const a = await join(core, host);
+        const b = await join(core, host);
+        send(core, a, { t: 'grab', n: 1, groups: [1], raised: [] });
+
+        for (let i = 0; i < RATE_LIMIT; i++) send(core, a, { t: 'move', groups: [[1, i, 0, 0]] });
+
+        expect(a.closedWith).toEqual({ code: CLOSE.tooFast, reason: 'too-fast' });
+        expect(b.take().slice(-2)).toEqual([
+            expect.objectContaining({ t: 'commit', by: 0, released: [1] }),
+            { t: 'left', color: 0 },
+        ]);
+    });
+
+    it('lets a connection carry on once the window has passed', async () => {
+        const { host, core } = await room();
+        const a = await join(core, host);
+
+        for (let i = 0; i < RATE_LIMIT - 5; i++) send(core, a, { t: 'ready' });
+        host.advance(RATE_WINDOW_MS);
+        for (let i = 0; i < RATE_LIMIT - 5; i++) send(core, a, { t: 'ready' });
+
+        expect(a.closedWith).toBeNull();
+    });
+
+    it('does not count a closed connection against the next one given its color', async () => {
+        const { host, core } = await room();
+        const a = await join(core, host);
+        for (let i = 0; i <= RATE_LIMIT; i++) send(core, a, { t: 'ready' });
+        expect(a.closedWith).toEqual({ code: CLOSE.tooFast, reason: 'too-fast' });
+
+        const b = await join(core, host);
+
+        expect(b.state()?.color).toBe(0);
+        expect(b.closedWith).toBeNull();
+    });
+
+    it('ignores a message from a connection it has already closed', async () => {
+        const { host, core } = await room();
+        const a = await join(core, host);
+        const b = await join(core, host);
+        core.message(a, 'not json');
+        b.take();
+
+        send(core, a, { t: 'ready' });
+
+        expect(b.take()).toEqual([]);
+        expect(a.state()?.ready).toBe(false);
+    });
+
+    const HOSTILE: [string, string | ArrayBuffer][] = [
+        ['a binary frame', new ArrayBuffer(8)],
+        ['text that is not JSON', '{'],
+        ['an unknown message', '{"t":"keepalive"}'],
+        ['a number too large to be finite', '{"t":"move","groups":[[1,1e400,0,0]]}'],
+    ];
+
+    it.each(HOSTILE)('closes only the sender of %s', async (_name, frame) => {
+        const { host, core } = await room();
+        const a = await join(core, host);
+        const b = await join(core, host);
+
+        core.message(a, frame);
+
+        expect(a.closedWith).toEqual({ code: CLOSE.invalid, reason: 'invalid' });
+        b.take();
+        send(core, b, { t: 'grab', n: 1, groups: [1], raised: [] });
+        expect(b.take()).toEqual([{ t: 'ack', n: 1, skipped: [] }]);
+    });
+});
+
+describe('expiry', () => {
+    const DAY = 24 * 60 * 60 * 1000;
+
+    it('re-arms the alarm when there was a commit since it was set', async () => {
+        const { host, core } = await room();
+        const created = host.time;
+        const a = await join(core, host);
+        host.advance(10 * DAY);
+        send(core, a, { t: 'commit', n: 1, groups: [[1, 5, 6, 0]], merges: [], raised: [] });
+        host.advance(20 * DAY);
+
+        await core.alarm();
+
+        expect(host.alarmAt).toBe(created + 10 * DAY + ROOM_LIFETIME_MS);
+        expect(host.read('puzzle')).toBeDefined();
+    });
+
+    it('deletes everything and closes the sockets 30 days after the last commit', async () => {
+        const { host, core } = await room();
+        const a = await join(core, host);
+        host.advance(ROOM_LIFETIME_MS);
+
+        await core.alarm();
+
+        expect(a.closedWith).toEqual({ code: CLOSE.gone, reason: 'gone' });
+        expect(host.storage.size).toBe(0);
+        expect(host.alarmAt).toBeNull();
+        expect(host.logs.slice(-1)).toEqual([{ event: 'expire', room: INVITE.room }]);
+        expect(await core.connect(INVITE, () => host.open())).toBe(CLOSE.gone);
+    });
+
+    it('treats a room past its lifetime as gone even if the alarm never ran', async () => {
+        const { host, core } = await room();
+        host.advance(ROOM_LIFETIME_MS);
+
+        expect(await core.connect(INVITE, () => host.open())).toBe(CLOSE.gone);
+        expect(host.storage.size).toBe(0);
     });
 });
