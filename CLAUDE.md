@@ -11,7 +11,8 @@ same way. To see the comments a file lost: `git show comment-strip -- <path>`.
 To read the whole file as it was before: `git show pre-comment-strip:<path>`.
 
 **Config and workflow files** (`.github/**`, `.oxlintrc.jsonc`,
-`wrangler.jsonc`, `tsconfig*.json`, `.env`, `.gitignore`, `vite.config.ts`)
+`wrangler.jsonc`, `wrangler.rooms.jsonc`, `tsconfig*.json`, `.env`,
+`.gitignore`, `vite.config.ts`)
 keep comments, held to this bar:
 
 - A comment carries only what an agent cannot recover from the file itself:
@@ -71,8 +72,9 @@ only for `**/*.test.ts`, because the decimal fixtures there — `3.14159265`,
 `2.71828182` — are deliberately awkward quantization inputs, not
 approximations of pi. A stray `3.14159` anywhere under `src/`, `diagnostics.ts`
 included, is still flagged. That scoping is why `overrides` has **two** entries
-rather than one with a merged `files` list: `no-console` is off for tests *and*
-`diagnostics.ts`, `approx-constant` for tests only. Collapsing them silently
+rather than one with a merged `files` list: `no-console` is off for tests,
+`diagnostics.ts` *and* the room server's `room-log.ts`, `approx-constant` for
+tests only. Collapsing them silently
 widens `approx-constant` onto a source file — which is exactly what happened
 once here.
 
@@ -277,6 +279,29 @@ a threshold is just a number the next feature raises by ten. If you find
 yourself wanting to relax that assertion rather than clear it, the thing you
 are adding belongs in `bootstrap.ts` or in a module it wires.
 
+## The room server
+
+`src/rooms/` holds the multiplayer room server (issue #847). Its top level
+is rule code that runs in the Worker and is meant to run in the client too,
+so it imports nothing outside `src/rooms/` and touches no browser global.
+`src/rooms/server/` runs only in the Worker and `src/rooms/testing/` only in
+tests. `src/rooms/rooms-island.test.ts` enforces all three.
+
+A room's Durable Object can be evicted from memory between any two
+messages. Whatever it needs afterwards is in storage or in a socket's
+attachment; a field on `RoomCore` is a cache that may be gone by the next
+message.
+
+A room has an id and a key. The id may appear anywhere. The key lets a
+client in, so it must never reach a log line, an error message or
+analytics. It travels in the socket URL as the query parameter `key`:
+Cloudflare masks a parameter with `key` in its name, and any run of 32
+or more hex digits, in the URLs it records, so neither that name nor the
+key's length is free to change. The server logs only through `writeLog`
+in `src/rooms/server/room-log.ts`: one line per request, connection end
+or expiry, never one per socket message, because Cloudflare's daily log
+allowance is per account and the image proxy shares it.
+
 ## Check for orphaned test workers after an interrupted run
 
 After any interrupted or timed-out test run, check for orphaned vitest workers:
@@ -295,3 +320,10 @@ spun for three days and exhausted the Mac mini's memory. To stop a hung run,
 stop the whole background task or process group, not a pattern match.
 The watchdog in `src/test-helpers/vitest-setup.ts` kills such workers within
 a second or two, but check anyway: it can't help if it never started.
+
+`src/rooms/server/rooms-worker.test.ts` starts a local `workerd` through
+wrangler. After an interrupted run, look for a leftover one as well:
+
+```
+ps -Ao pid,ppid,etime,command | awk '$2==1 && /workerd/'
+```
