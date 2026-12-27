@@ -34,6 +34,7 @@ declare module 'node:process' {
         readonly pid: number;
         readonly ppid: number;
         readonly execPath: string;
+        readonly env: Readonly<Record<string, string | undefined>>;
         kill(pid: number, signal?: string | number): true;
         on(event: 'unhandledRejection', listener: (reason: unknown) => void): void;
         off(event: 'unhandledRejection', listener: (reason: unknown) => void): void;
