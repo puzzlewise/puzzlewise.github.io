@@ -514,8 +514,25 @@ describe('leaving', () => {
 
         expect(host.logs.slice(-3)).toEqual([
             { event: 'close', room: INVITE.room, color: 0, reason: 'left', code: 1001 },
-            { event: 'close', room: INVITE.room, color: 1, reason: 'invalid' },
+            { event: 'close', room: INVITE.room, color: 1, reason: 'invalid', detail: 'unparsed' },
             { event: 'close', room: INVITE.room, color: 2, reason: 'failed', detail: 'the connection was lost' },
+        ]);
+    });
+
+    it('logs which fault closed a connection as invalid', async () => {
+        const { host, core } = await room();
+        const a = await join(core, host);
+        const b = await join(core, host);
+        const c = await connect(core, host);
+
+        core.message(a, 'not json');
+        core.message(b, new ArrayBuffer(1));
+        send(core, c, { t: 'grab', n: 1, groups: [1], raised: [] });
+
+        expect(host.logs.slice(-3).map((line) => [line.reason, line.detail])).toEqual([
+            ['invalid', 'unparsed'],
+            ['invalid', 'binary'],
+            ['invalid', 'not-ready'],
         ]);
     });
 });
