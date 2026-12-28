@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createTestHarness } from 'wrangler';
 import { digestMateGraph } from '../mate-graph.js';
 import {
@@ -317,6 +317,23 @@ describe('the room Worker on workerd', () => {
 
             const { client } = await joinRoom(base, room);
             client.close();
+        } finally {
+            await storage.exec('UPDATE spent SET creates = 0');
+        }
+    });
+
+    it('says in the log that a create was refused at the create allowance', async () => {
+        const storage = await server.getWorker().getDurableObjectStorage('BUDGET', { name: 'global' });
+        await storage.exec('UPDATE spent SET creates = ?', DAILY_CREATES);
+        server.clearLogs();
+
+        try {
+            await createRoom(base, createRequest());
+
+            await vi.waitFor(() => {
+                const lines = server.getLogs().map((log) => log.message);
+                expect(lines).toContainEqual(expect.stringContaining('create-allowance'));
+            });
         } finally {
             await storage.exec('UPDATE spent SET creates = 0');
         }

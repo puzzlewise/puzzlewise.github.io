@@ -56,13 +56,20 @@ describe('the daily budget', () => {
 
         expect(b.core.spend('create', null)).toBe('ok');
         const writes = b.writes();
-        expect(b.core.spend('create', null)).toBe('closed-today');
+        expect(b.core.spend('create', null)).toBe('creates-closed-today');
         expect(b.writes()).toBe(writes);
         expect(b.core.spend('connect', null)).toBe('ok');
         expect(b.used()).toBe(DAILY_CREATES + 1);
 
         b.advance(DAY_MS);
         expect(b.core.spend('create', null)).toBe('ok');
+    });
+
+    it('answers a create with the whole budget closed when both limits are spent', () => {
+        const b = budget();
+        b.seed(DAILY_BUDGET, DAILY_CREATES);
+
+        expect(b.core.spend('create', null)).toBe('closed-today');
     });
 
     it('does not count a connect against the creation allowance', () => {
