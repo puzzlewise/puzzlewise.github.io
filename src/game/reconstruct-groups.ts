@@ -1,5 +1,5 @@
 import type { GameState, Piece, PieceGroup, Point } from '../model/types.js';
-import { normalizeDegrees, replaceGroups } from '../model/helpers.js';
+import { localToWorld, normalizeDegrees, replaceGroups } from '../model/helpers.js';
 
 export function computeMergedOffsets(
     pieces: Piece[],
@@ -70,10 +70,19 @@ export function applyProgress(state: GameState, progress: ProgressInput): boolea
 
     const groups: PieceGroup[] = [];
     for (const g of state.groups) {
-        const absorbedCount = [...g.pieces.keys()].filter((pid) => absorbedIds.has(pid)).length;
-        const partlyAbsorbed = absorbedCount > 0 && absorbedCount < g.pieces.size;
-        if (partlyAbsorbed) return false;
-        if (absorbedCount === 0) groups.push(g);
+        const loose = [...g.pieces].filter(([pid]) => !absorbedIds.has(pid));
+        if (g.pieces.size === 1) {
+            if (loose.length === 1) groups.push(g);
+            continue;
+        }
+        for (const [pid, offset] of loose) {
+            groups.push({
+                id: idCursor++,
+                pieces: new Map([[pid, { x: 0, y: 0 }]]),
+                position: localToWorld(offset, g),
+                rotation: g.rotation,
+            });
+        }
     }
 
     const isFree = state.rotationMode === 'free';

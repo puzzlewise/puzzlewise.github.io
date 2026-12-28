@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { generateProceduralPuzzle } from '../puzzle/procedural-generator.js';
 import { computeMergedOffsets, applyProgress } from './reconstruct-groups.js';
 import { createNewGame } from './init.js';
-import { replaceGroups } from '../model/helpers.js';
+import { getWorldPosition, replaceGroups } from '../model/helpers.js';
 import { sealPieceGeometry } from '../model/seal-geometry.js';
 import type { GameState, PieceGroup } from '../model/types.js';
 
@@ -253,15 +253,52 @@ describe('applyProgress: starting auto-groups (Plan 3)', () => {
         expect(groupContaining0.pieces.has(1)).toBe(true);
     });
 
-    it('refuses progress that covers only part of a starting auto-group, leaving the groups untouched', () => {
+    it('restores progress that joins one piece of a starting auto-group and leaves the rest of that group single', () => {
         const state = fresh(123);
         replaceWithAutoGroupPartition(state, [0, 1]);
-        const groupsBefore = [...state.groups];
 
         const ok = applyProgress(state, { m: [[1, 2]] });
 
-        expect(ok).toBe(false);
-        expect(state.groups).toHaveLength(groupsBefore.length);
-        state.groups.forEach((g, i) => { expect(g).toBe(groupsBefore[i]); });
+        expect(ok).toBe(true);
+        expect(pieceIdsGroupedWith(state, 1)).toEqual([1, 2]);
+        expect(pieceIdsGroupedWith(state, 0)).toEqual([0]);
+        expectEveryPieceInOneGroup(state);
+    });
+
+    it('splits a starting auto-group the progress does not list, because a link lists every joined group', () => {
+        const state = fresh(123);
+        replaceWithAutoGroupPartition(state, [0, 1]);
+
+        const ok = applyProgress(state, { m: [[2, 3]] });
+
+        expect(ok).toBe(true);
+        expect(pieceIdsGroupedWith(state, 0)).toEqual([0]);
+        expect(pieceIdsGroupedWith(state, 1)).toEqual([1]);
+        expectEveryPieceInOneGroup(state);
+    });
+
+    it('leaves each piece split off a starting auto-group where it lay in that group', () => {
+        const state = fresh(123);
+        replaceWithAutoGroupPartition(state, [0, 1]);
+        const starting = state.pieceToGroup.get(0)!;
+        starting.position = { x: 100, y: 50 };
+        const lay = [0, 1].map((pid) => getWorldPosition({ x: 0, y: 0 }, pid, starting));
+
+        const ok = applyProgress(state, { m: [[2, 3]] });
+
+        expect(ok).toBe(true);
+        expect(state.pieceToGroup.get(0)!.position).toEqual(lay[0]);
+        expect(state.pieceToGroup.get(1)!.position).toEqual(lay[1]);
+        expect(lay[1]).not.toEqual(lay[0]);
     });
 });
+
+function pieceIdsGroupedWith(state: GameState, pieceId: number): number[] {
+    return [...state.pieceToGroup.get(pieceId)!.pieces.keys()].sort((a, b) => a - b);
+}
+
+function expectEveryPieceInOneGroup(state: GameState): void {
+    const grouped = state.groups.flatMap((g) => [...g.pieces.keys()]).sort((a, b) => a - b);
+    expect(grouped).toEqual(state.pieces.map((p) => p.id).sort((a, b) => a - b));
+    expect(new Set(state.groups.map((g) => g.id)).size).toBe(state.groups.length);
+}
