@@ -147,6 +147,17 @@ describe('applyProgress', () => {
         expect(soloFor(5).rotation).toBe(315);
     });
 
+    it('opens a loose piece upright when sr does not list it, whatever rotation the new game gave it', () => {
+        const state = fresh(123, 'quarter-turn');
+        for (const g of state.groups) g.rotation = 90;
+
+        const ok = applyProgress(state, { m: [[0, 1]], mr: [2], sr: [2, 3] });
+
+        expect(ok).toBe(true);
+        expect(state.pieceToGroup.get(2)!.rotation).toBe(270);
+        expect(state.pieceToGroup.get(5)!.rotation).toBe(0);
+    });
+
     it('quarter-turn mode is unchanged: mr: [2] decodes to 180°', () => {
         const state = fresh(123, 'quarter-turn');
         const ok = applyProgress(state, { m: [[0, 1]], mr: [2] });
@@ -290,6 +301,18 @@ describe('applyProgress: starting auto-groups (Plan 3)', () => {
         expect(state.pieceToGroup.get(0)!.position).toEqual(lay[0]);
         expect(state.pieceToGroup.get(1)!.position).toEqual(lay[1]);
         expect(lay[1]).not.toEqual(lay[0]);
+    });
+
+    it('opens a piece split off a starting auto-group upright unless sr lists it', () => {
+        const state = fresh(123, 'quarter-turn');
+        replaceWithAutoGroupPartition(state, [0, 1]);
+        state.pieceToGroup.get(0)!.rotation = 180;
+
+        const ok = applyProgress(state, { m: [[2, 3]], sr: [1, 3] });
+
+        expect(ok).toBe(true);
+        expect(state.pieceToGroup.get(0)!.rotation).toBe(0);
+        expect(state.pieceToGroup.get(1)!.rotation).toBe(270);
     });
 });
 

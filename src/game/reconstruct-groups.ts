@@ -72,7 +72,10 @@ export function applyProgress(state: GameState, progress: ProgressInput): boolea
     for (const g of state.groups) {
         const loose = [...g.pieces].filter(([pid]) => !absorbedIds.has(pid));
         if (g.pieces.size === 1) {
-            if (loose.length === 1) groups.push(g);
+            if (loose.length === 1) {
+                g.rotation = 0;
+                groups.push(g);
+            }
             continue;
         }
         for (const [pid, offset] of loose) {
@@ -80,7 +83,7 @@ export function applyProgress(state: GameState, progress: ProgressInput): boolea
                 id: idCursor++,
                 pieces: new Map([[pid, { x: 0, y: 0 }]]),
                 position: localToWorld(offset, g),
-                rotation: g.rotation,
+                rotation: 0,
             });
         }
     }
