@@ -21,6 +21,7 @@ import {
 } from '../protocol.js';
 import { applyCommit, applyGrab, applyMove } from '../room-rules.js';
 import { parseTable, tableToWire, transformOf, type RoomTable } from '../room-table.js';
+import { errorText } from './room-log.js';
 
 export interface SocketState {
     color: number;
@@ -52,7 +53,7 @@ export interface RoomHost {
 }
 
 export interface RoomLogLine {
-    event: 'create' | 'connect' | 'refuse' | 'close' | 'expire';
+    event: 'create' | 'connect' | 'refuse' | 'close' | 'expire' | 'fault';
     room?: string;
     color?: number;
     reason?: string;
@@ -114,6 +115,7 @@ export class RoomCore {
     private loaded: Loaded | null = null;
     private readonly seen = new Map<number, number>();
     private readonly rates = new Map<number, Rate>();
+    private faultLogged = false;
 
     constructor(host: RoomHost) {
         this.host = host;
@@ -177,6 +179,50 @@ export class RoomCore {
     }
 
     message(socket: RoomSocket, data: string | ArrayBuffer): void {
+        this.reporting('message', () => this.receive(socket, data));
+    }
+
+    closed(socket: RoomSocket, code: number): void {
+        this.reporting('closed', () => {
+            const room = this.load();
+            if (room) this.end(room, socket, null, { code });
+        });
+    }
+
+    failed(socket: RoomSocket, detail: string): void {
+        this.reporting('failed', () => {
+            const room = this.load();
+            if (room) this.end(room, socket, null, { reason: 'failed', detail });
+        });
+    }
+
+    async alarm(): Promise<void> {
+        try {
+            await this.expireOrRearm();
+        } catch (thrown) {
+            this.fault('alarm', thrown);
+            throw thrown;
+        }
+    }
+
+    private reporting(handler: string, action: () => void): void {
+        try {
+            action();
+        } catch (thrown) {
+            this.fault(handler, thrown);
+            throw thrown;
+        }
+    }
+
+    private fault(handler: string, thrown: unknown): void {
+        if (this.faultLogged) return;
+        this.faultLogged = true;
+        const line: RoomLogLine = { event: 'fault', detail: handler, error: errorText(thrown) };
+        if (this.loaded) line.room = this.loaded.puzzle.room;
+        this.host.log(line);
+    }
+
+    private receive(socket: RoomSocket, data: string | ArrayBuffer): void {
         const state = socket.state();
         if (!state || state.left) return;
         const room = this.load();
@@ -222,17 +268,7 @@ export class RoomCore {
         }
     }
 
-    closed(socket: RoomSocket, code: number): void {
-        const room = this.load();
-        if (room) this.end(room, socket, null, { code });
-    }
-
-    failed(socket: RoomSocket, detail: string): void {
-        const room = this.load();
-        if (room) this.end(room, socket, null, { reason: 'failed', detail });
-    }
-
-    async alarm(): Promise<void> {
+    private async expireOrRearm(): Promise<void> {
         const stored = this.host.read('table') as StoredTable | undefined;
         if (!stored) return;
         const puzzle = this.host.read('puzzle') as StoredPuzzle | undefined;

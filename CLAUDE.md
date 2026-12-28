@@ -299,8 +299,9 @@ Cloudflare masks a parameter with `key` in its name, and any run of 32
 or more hex digits, in the URLs it records, so neither that name nor the
 key's length is free to change. The server logs only through `writeLog`
 in `src/rooms/server/room-log.ts`: one line per request, connection end
-or expiry, never one per socket message, because Cloudflare's daily log
-allowance is per account and the image proxy shares it.
+or expiry, and one for the first exception a handler throws while the
+object is in memory. Never one per socket message, because Cloudflare's
+daily log allowance is per account and the image proxy shares it.
 
 ## Check for orphaned test workers after an interrupted run
 
