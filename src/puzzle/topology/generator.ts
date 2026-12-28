@@ -102,34 +102,9 @@ export function generateTopologyPuzzle(
         );
     }
 
-    const minPieceArea = config?.minPieceArea;
-    let autoGroups: AutoGroup[] = [];
-    if (minPieceArea !== undefined) {
-        const areas = new Map<number, number>();
-        const neighbours = new Map<number, Set<number>>();
-        for (const def of pieceDefs) {
-            areas.set(def.id, computeOuterLoopArea(def.edges));
-            const ns = new Set<number>();
-            for (const e of def.edges) {
-                if (e.matePieceId >= 0) ns.add(e.matePieceId);
-            }
-            neighbours.set(def.id, ns);
-        }
-        autoGroups = autoGroupSmallPieces(
-            {
-                pieceIds: pieceDefs.map(d => d.id),
-                areasPx2: areas,
-                neighbours,
-            },
-            minPieceArea,
-        );
-    }
-
     const composed = composePuzzle(pieceDefs);
 
-    const { pieces, autoGroups: finalAutoGroups } = applyBorderless
-        ? stripBorderRing(composed, autoGroups)
-        : { pieces: composed, autoGroups };
+    const pieces = applyBorderless ? stripBorderRing(composed) : composed;
 
     if (applyBorderless) {
         diagnostics.log(
@@ -139,9 +114,11 @@ export function generateTopologyPuzzle(
         );
     }
 
+    const autoGroups = groupSmallPieces(pieces, config?.minPieceArea);
+
     const tabDebugReport = config?.tabDebug?.finish(graph);
 
-    return { pieces, autoGroups: finalAutoGroups, tabDebugReport, pieceCountMismatch };
+    return { pieces, autoGroups, tabDebugReport, pieceCountMismatch };
 }
 
 export function computeOuterLoopArea(edges: EdgeDefinition[]): number {
@@ -174,6 +151,29 @@ export function computeOuterLoopArea(edges: EdgeDefinition[]): number {
         area += a.x * b.y - b.x * a.y;
     }
     return Math.abs(area) / 2;
+}
+
+function groupSmallPieces(
+    pieces: GeneratedPiece[],
+    minPieceArea: number | undefined,
+): AutoGroup[] {
+    if (minPieceArea === undefined) return [];
+
+    const areas = new Map<number, number>();
+    const neighbours = new Map<number, Set<number>>();
+    for (const piece of pieces) {
+        areas.set(piece.id, computeOuterLoopArea(piece.edges));
+        const ns = new Set<number>();
+        for (const e of piece.edges) {
+            if (e.matePieceId >= 0) ns.add(e.matePieceId);
+        }
+        neighbours.set(piece.id, ns);
+    }
+
+    return autoGroupSmallPieces(
+        { pieceIds: pieces.map((piece) => piece.id), areasPx2: areas, neighbours },
+        minPieceArea,
+    );
 }
 
 function logFaceDetails(

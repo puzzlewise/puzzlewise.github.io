@@ -312,7 +312,64 @@ describe('generateTopologyPuzzle borderless', () => {
         });
         expect(pieces.length).toBe(4);
     });
+
+    it('groups a small piece with a neighbor that survives the strip when its largest neighbor is stripped', () => {
+        const grid = borderlessGrid('fake-small-piece-beside-large-border', [300, 20, 100, 300], [200, 100, 200]);
+        registerBaseCutGenerator(grid);
+
+        const { pieces, autoGroups } = generateTopologyPuzzle(2, 1, FRAME, rng, {
+            baseCutGeneratorId: grid.id, tabGeneratorId: 'none', minPieceArea: 3000,
+            borderless: true,
+        });
+
+        expect(pieces).toHaveLength(2);
+        expect(autoGroups.map((group) => group.pieceIds)).toEqual([pieceIdsOf(pieces)]);
+    });
+
+    it('joins small pieces through a neighbor that survives the strip, not through stripped pieces', () => {
+        const grid = borderlessGrid('fake-small-pieces-joined-by-border', [60, 40, 100, 40, 60], [200, 100, 80]);
+        registerBaseCutGenerator(grid);
+
+        const { pieces, autoGroups } = generateTopologyPuzzle(3, 1, FRAME, rng, {
+            baseCutGeneratorId: grid.id, tabGeneratorId: 'none', minPieceArea: 5000,
+            borderless: true,
+        });
+
+        expect(pieces).toHaveLength(3);
+        expect(autoGroups.map((group) => group.pieceIds)).toEqual([pieceIdsOf(pieces)]);
+    });
 });
+
+function borderlessGrid(id: string, widths: number[], heights: number[]): BaseCutGenerator {
+    const xs = runningSum(widths);
+    const ys = runningSum(heights);
+    const right = xs.at(-1)!;
+    const bottom = ys.at(-1)!;
+
+    return {
+        id,
+        supportsBorderless: true,
+        generate: () => ({
+            curves: [
+                Curve.line({ x: 0, y: 0 }, { x: right, y: 0 }),
+                Curve.line({ x: right, y: 0 }, { x: right, y: bottom }),
+                Curve.line({ x: right, y: bottom }, { x: 0, y: bottom }),
+                Curve.line({ x: 0, y: bottom }, { x: 0, y: 0 }),
+                ...xs.slice(0, -1).map((x) => Curve.line({ x, y: 0 }, { x, y: bottom })),
+                ...ys.slice(0, -1).map((y) => Curve.line({ x: 0, y }, { x: right, y })),
+            ],
+        }),
+    };
+}
+
+function runningSum(sizes: number[]): number[] {
+    let total = 0;
+    return sizes.map((size) => (total += size));
+}
+
+function pieceIdsOf(pieces: { id: number }[]): number[] {
+    return pieces.map((piece) => piece.id).sort((a, b) => a - b);
+}
 
 describe('generateTopologyPuzzle with triangular base cut', () => {
     function triangularConfig(jitter: number): TopologyGeneratorConfig {
