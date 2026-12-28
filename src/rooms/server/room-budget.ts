@@ -6,7 +6,7 @@ export const ADDRESS_WINDOW_MS = 600_000;
 const DAY_MS = 86_400_000;
 
 export type SpendKind = 'create' | 'connect';
-export type SpendResult = 'ok' | 'closed-today' | 'too-many';
+export type SpendResult = 'ok' | 'closed-today' | 'creates-closed-today' | 'too-many';
 
 export interface BudgetRow {
     day: number;
@@ -42,7 +42,7 @@ export class RoomBudgetCore {
         const used = row?.day === day ? row.used : 0;
         const creates = row?.day === day ? row.creates : 0;
         if (used >= DAILY_BUDGET) return 'closed-today';
-        if (kind === 'create' && creates >= DAILY_CREATES) return 'closed-today';
+        if (kind === 'create' && creates >= DAILY_CREATES) return 'creates-closed-today';
 
         this.store.write(day, used + 1, kind === 'create' ? creates + 1 : creates);
         if (limited !== null) this.creates.set(limited, [...(this.creates.get(limited) ?? []), now]);

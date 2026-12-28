@@ -45,6 +45,11 @@ interface Env {
     ROOM_JURISDICTION: string;
 }
 
+interface RefusalCause {
+    thrown?: unknown;
+    detail?: string;
+}
+
 const ERROR_STATUS: Readonly<Record<RoomError, number>> = {
     origin: 403,
     invalid: 400,
@@ -66,10 +71,11 @@ function spend(env: Env, kind: SpendKind, request: Request): Promise<SpendResult
     return objectOf(env, env.BUDGET, 'global').spend(kind, request.headers.get('CF-Connecting-IP'));
 }
 
-function logRefusal(reason: string, room: string | null, thrown?: unknown): void {
+function logRefusal(reason: string, room: string | null, cause: RefusalCause = {}): void {
     const line: RoomLogLine = { event: 'refuse', reason };
     if (room !== null) line.room = room;
-    if (thrown !== undefined) line.error = errorText(thrown);
+    if (cause.detail !== undefined) line.detail = cause.detail;
+    if (cause.thrown !== undefined) line.error = errorText(cause.thrown);
     writeLog(line);
 }
 
@@ -128,8 +134,8 @@ async function readLimited(request: Request): Promise<string | null> {
 }
 
 async function createRoom(request: Request, env: Env, origin: string | null): Promise<Response> {
-    const refuse = (error: RoomError, thrown?: unknown): Response => {
-        logRefusal(error, null, thrown);
+    const refuse = (error: RoomError, cause?: RefusalCause): Response => {
+        logRefusal(error, null, cause);
 
         return errorResponse(error, origin);
     };
@@ -141,6 +147,7 @@ async function createRoom(request: Request, env: Env, origin: string | null): Pr
 
     try {
         const spent = await spend(env, 'create', request);
+        if (spent === 'creates-closed-today') return refuse('closed-today', { detail: 'create-allowance' });
         if (spent !== 'ok') return refuse(spent);
 
         const invite: RoomInvite = { room: randomHex(8), key: randomHex(16) };
@@ -148,7 +155,7 @@ async function createRoom(request: Request, env: Env, origin: string | null): Pr
 
         return created ? json(invite, 201, origin) : errorResponse('exists', origin);
     } catch (thrown) {
-        return refuse('closed-today', thrown);
+        return refuse('closed-today', { thrown });
     }
 }
 
@@ -160,7 +167,7 @@ async function openSocket(
     origin: string | null,
 ): Promise<Response> {
     const refuse = (reason: string, code: CloseCode, thrown?: unknown): Response => {
-        logRefusal(reason, room, thrown);
+        logRefusal(reason, room, { thrown });
 
         return refusalSocket(code);
     };
