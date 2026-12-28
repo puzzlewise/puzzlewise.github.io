@@ -143,7 +143,7 @@ async function createRoom(request: Request, env: Env, origin: string | null): Pr
     const text = await readLimited(request);
     if (text === null) return refuse('too-large');
     const parsed = parseCreateRequest(text);
-    if (!parsed.ok) return refuse(parsed.error);
+    if (!parsed.ok) return refuse(parsed.error, parsed.error === 'invalid' ? { detail: parsed.detail } : {});
 
     try {
         const spent = await spend(env, 'create', request);

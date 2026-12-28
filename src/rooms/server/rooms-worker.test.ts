@@ -339,6 +339,17 @@ describe('the room Worker on workerd', () => {
         }
     });
 
+    it('says in the log which part of an invalid create was wrong', async () => {
+        server.clearLogs();
+
+        await createRoom(base, { ...createRequest(), groups: [[0, 0, 0, 0, [0]]], order: [0] });
+
+        await vi.waitFor(() => {
+            const lines = server.getLogs().map((log) => log.message);
+            expect(lines).toContainEqual(expect.stringMatching(/invalid.*table/));
+        });
+    });
+
     it('deletes a finished room once everyone has left', async () => {
         const room = await newRoom(createRequest(gridMates(2, 1)));
         const a = (await joinRoom(base, room)).client;
