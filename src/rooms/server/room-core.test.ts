@@ -848,3 +848,51 @@ describe('an unfinished room', () => {
         expect(host.read('puzzle')).toBeDefined();
     });
 });
+
+describe('a handler that throws', () => {
+    const HANDLERS: [string, (core: RoomCore, socket: FakeSocket) => void][] = [
+        ['message', (core, socket) => core.message(socket, '{"t":"ready"}')],
+        ['closed', (core, socket) => core.closed(socket, 1000)],
+        ['failed', (core, socket) => core.failed(socket, 'lost')],
+    ];
+
+    function breakSocket(socket: FakeSocket, message: string): void {
+        socket.state = () => {
+            throw new Error(message);
+        };
+    }
+
+    it.each(HANDLERS)('logs a fault with the room and the masked error from %s, and still throws', async (detail, call) => {
+        const { host, core } = await room();
+        const a = await join(core, host);
+        breakSocket(a, `no state for ${INVITE.key}`);
+        host.logs = [];
+
+        expect(() => call(core, a)).toThrow('no state for');
+        expect(host.logs).toEqual([{ event: 'fault', room: INVITE.room, detail, error: 'no state for REDACTED' }]);
+    });
+
+    it('logs a fault from the alarm and still throws, so the alarm is retried', async () => {
+        const { host, core } = await room();
+        host.advance(ROOM_LIFETIME_MS);
+        host.deleteAll = () => Promise.reject(new Error('busy'));
+        host.logs = [];
+
+        await expect(core.alarm()).rejects.toThrow('busy');
+        expect(host.logs.slice(-1)).toEqual([{ event: 'fault', room: INVITE.room, detail: 'alarm', error: 'busy' }]);
+    });
+
+    it('logs only the first fault for as long as the object stays in memory', async () => {
+        const { host, core } = await room();
+        const a = await join(core, host);
+        breakSocket(a, 'no state');
+        host.logs = [];
+
+        expect(() => core.closed(a, 1000)).toThrow('no state');
+        expect(() => core.closed(a, 1000)).toThrow('no state');
+        expect(host.logs).toHaveLength(1);
+
+        expect(() => new RoomCore(host).closed(a, 1000)).toThrow('no state');
+        expect(host.logs).toHaveLength(2);
+    });
+});
