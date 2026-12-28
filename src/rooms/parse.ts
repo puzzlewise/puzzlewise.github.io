@@ -111,20 +111,28 @@ export function parseClientMessage(text: string): ClientMessage | null {
 
 export type CreateParse =
     | { ok: true; request: CreateRequest }
-    | { ok: false; error: 'invalid' | 'update' | 'too-large' };
+    | { ok: false; error: 'update' | 'too-large' }
+    | { ok: false; error: 'invalid'; detail: InvalidCreatePart };
+
+export type InvalidCreatePart = 'body' | 'definition' | 'mates' | 'table';
 
 export function parseCreateRequest(text: string): CreateParse {
     const body = parseJsonObject(text);
-    if (!body || typeof body.v !== 'number') return { ok: false, error: 'invalid' };
+    if (!body || typeof body.v !== 'number') return invalid('body');
     if (body.v !== PROTOCOL_VERSION) return { ok: false, error: 'update' };
 
     const definition = body.definition;
-    if (typeof definition !== 'string' || definition === '') return { ok: false, error: 'invalid' };
+    if (typeof definition !== 'string' || definition === '') return invalid('definition');
     if (definition.length > MAX_DEFINITION_CHARS) return { ok: false, error: 'too-large' };
 
     const mates = parseMateGraph(body.mates);
-    const table = mates && parseTable(body.groups, body.order, indexMates(mates));
-    if (!mates || !table) return { ok: false, error: 'invalid' };
+    if (!mates) return invalid('mates');
+    const table = parseTable(body.groups, body.order, indexMates(mates));
+    if (!table) return invalid('table');
 
     return { ok: true, request: { v: PROTOCOL_VERSION, definition, mates, ...tableToWire(table) } };
+}
+
+function invalid(detail: InvalidCreatePart): CreateParse {
+    return { ok: false, error: 'invalid', detail };
 }

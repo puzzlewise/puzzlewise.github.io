@@ -65,21 +65,21 @@ describe('parseCreateRequest', () => {
         });
     });
 
-    const REFUSED: [string, unknown, string][] = [
-        ['another protocol version', { ...createRequest(), v: 2 }, 'update'],
-        ['a missing version', { ...createRequest(), v: undefined }, 'invalid'],
-        ['a definition that is too long', { ...createRequest(), definition: 'x'.repeat(MAX_DEFINITION_CHARS + 1) }, 'too-large'],
-        ['an empty definition', { ...createRequest(), definition: '' }, 'invalid'],
-        ['a definition that is not text', { ...createRequest(), definition: 5 }, 'invalid'],
-        ['an invalid mate graph', { ...createRequest(), mates: [[0, [1]], [1, []]] }, 'invalid'],
-        ['groups that do not cover the pieces', { ...createRequest(), groups: [[0, 0, 0, 0, [0]]], order: [0] }, 'invalid'],
+    const REFUSED: [string, unknown, object][] = [
+        ['another protocol version', { ...createRequest(), v: 2 }, { error: 'update' }],
+        ['a missing version', { ...createRequest(), v: undefined }, { error: 'invalid', detail: 'body' }],
+        ['a definition that is too long', { ...createRequest(), definition: 'x'.repeat(MAX_DEFINITION_CHARS + 1) }, { error: 'too-large' }],
+        ['an empty definition', { ...createRequest(), definition: '' }, { error: 'invalid', detail: 'definition' }],
+        ['a definition that is not text', { ...createRequest(), definition: 5 }, { error: 'invalid', detail: 'definition' }],
+        ['an invalid mate graph', { ...createRequest(), mates: [[0, [1]], [1, []]] }, { error: 'invalid', detail: 'mates' }],
+        ['groups that do not cover the pieces', { ...createRequest(), groups: [[0, 0, 0, 0, [0]]], order: [0] }, { error: 'invalid', detail: 'table' }],
     ];
 
-    it.each(REFUSED)('refuses %s', (_name, request, error) => {
-        expect(parseCreateRequest(JSON.stringify(request))).toEqual({ ok: false, error });
+    it.each(REFUSED)('refuses %s', (_name, request, refusal) => {
+        expect(parseCreateRequest(JSON.stringify(request))).toStrictEqual({ ok: false, ...refusal });
     });
 
     it('refuses text that is not JSON', () => {
-        expect(parseCreateRequest('nope')).toEqual({ ok: false, error: 'invalid' });
+        expect(parseCreateRequest('nope')).toStrictEqual({ ok: false, error: 'invalid', detail: 'body' });
     });
 });
