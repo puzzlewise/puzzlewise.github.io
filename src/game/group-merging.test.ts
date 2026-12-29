@@ -334,7 +334,7 @@ describe('processDrop', () => {
         const result = processDrop(0, state, TEST_MERGE_TOLERANCE_PX, TEST_MERGE_ROTATION_TOLERANCE_DEG);
 
         expect(result).not.toBeNull();
-        expect(result!.mergeCount).toBe(1);
+        expect(result!.merges).toHaveLength(1);
         expect(state.groups).toHaveLength(1);
         expect(state.groups[0].pieces.size).toBe(2);
     });
@@ -412,7 +412,7 @@ describe('processDrop', () => {
         const result = processDrop(1, state, TEST_MERGE_TOLERANCE_PX, TEST_MERGE_ROTATION_TOLERANCE_DEG);
 
         expect(result).not.toBeNull();
-        expect(result!.mergeCount).toBe(2);
+        expect(result!.merges).toHaveLength(2);
         expect(state.groups).toHaveLength(1);
         expect(state.groups[0].pieces.size).toBe(3);
     });
@@ -491,7 +491,7 @@ describe('processDrop', () => {
         const result = processDrop(0, state, TEST_MERGE_TOLERANCE_PX, TEST_MERGE_ROTATION_TOLERANCE_DEG);
 
         expect(result).not.toBeNull();
-        expect(result!.mergeCount).toBe(1);
+        expect(result!.merges).toHaveLength(1);
         expect(state.groups).toHaveLength(1);
         expect(state.groups[0].pieces.size).toBe(3);
     });
