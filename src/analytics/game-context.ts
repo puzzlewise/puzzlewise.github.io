@@ -35,6 +35,7 @@ const FIELD_TYPES: { [K in keyof NewGameData]-?: TagOf<NewGameData[K]> } = {
     imagePagesKnown: 'number',
     imagePhotoId: 'string',
     includesProgress: 'boolean',
+    progressRefused: 'string',
     recipientHadSavedState: 'boolean',
     sharedColor: 'string',
     generationMode: 'string',

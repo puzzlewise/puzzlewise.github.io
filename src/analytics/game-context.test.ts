@@ -74,6 +74,13 @@ describe('game context store', () => {
         expect(loadGameContext(7)).toEqual(sharedData);
     });
 
+    it('round-trips why a link\'s progress was refused', () => {
+        const refused: NewGameData = { ...sharedData, progressRefused: 'cut-differs' };
+        saveGameContext(7, refused, startedAt);
+
+        expect(loadGameContext(7)).toEqual(refused);
+    });
+
     it('round-trips the boot-fallback flag', () => {
         const fallback: NewGameData = { ...freshData, bootFallback: true };
         saveGameContext(42, fallback, startedAt);

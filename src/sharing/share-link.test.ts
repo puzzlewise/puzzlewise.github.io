@@ -22,6 +22,8 @@ import { CASES } from '../test-helpers/generated-fill-cases.js';
 import { SINE_AMPLITUDE_MAX, SINE_FREQUENCY_MAX } from '../game/composable-config.js';
 import { PUZZLE_SIZE_OPTIONS } from '../game/puzzle-sizes.js';
 import { buildShape } from '../test-helpers/build-shape.js';
+import { createNewGame } from '../game/init.js';
+import { applyProgress } from '../game/reconstruct-groups.js';
 
 describe('share-link codec — minimal round-trip', () => {
     it('round-trips a minimal starting payload (no attribution, no progress)', () => {
@@ -806,6 +808,12 @@ describe('share-link codec — rejection paths', () => {
         }))).toBeNull();
     });
 
+    it('rejects pr.d that is not a string', () => {
+        expect(decodePayload(encodeRaw({
+            ...baseValid, pr: { m: [[0, 1]], d: 5 },
+        }))).toBeNull();
+    });
+
     const baseComposable = {
         v: 1, i: 'x', is: [1, 1], g: [2, 2], c: 'composable', s: 0, r: 'none',
     };
@@ -1001,6 +1009,22 @@ describe('gameStateToPayload', () => {
         expect(payload.pr?.m).toEqual([[0, 1]]);
         expect(payload.pr?.mr).toBeUndefined();
         expect(payload.pr?.sr).toBeUndefined();
+    });
+
+    it('writes the digest of how the pieces fit together into the progress', () => {
+        const state = createNewGame(
+            'blank',
+            { width: 300, height: 200 },
+            { width: 800, height: 600 },
+            { cols: 3, rows: 2 },
+            { cutStyle: 'classic', seed: 7, rotationMode: 'none' },
+        );
+        applyProgress(state, { m: [[0, 1]] });
+
+        const payload = gameStateToPayload(state, { includeProgress: true });
+
+        expect(payload.pr).toEqual({ m: [[0, 1]], d: '2c9aafd63ada1283' });
+        expect(decodePayload(encodePayload(payload))?.pr).toEqual(payload.pr);
     });
 
     it('sorts merged groups deterministically by smallest piece ID', () => {

@@ -1,5 +1,6 @@
 import type { GameState, Piece, PieceGroup, Point } from '../model/types.js';
 import { localToWorld, normalizeDegrees, replaceGroups } from '../model/helpers.js';
+import { digestMateGraph, mateGraphOf } from '../rooms/mate-graph.js';
 
 export function computeMergedOffsets(
     pieces: Piece[],
@@ -53,15 +54,24 @@ export interface ProgressInput {
     m: number[][];
     mr?: number[];
     sr?: number[];
+    d?: string;
 }
 
-export function applyProgress(state: GameState, progress: ProgressInput): boolean {
+export function mateDigest(pieces: readonly Piece[]): string {
+    return digestMateGraph(mateGraphOf(pieces));
+}
+
+export type ProgressOutcome = 'applied' | 'cut-differs' | 'invalid-groups';
+
+export function applyProgress(state: GameState, progress: ProgressInput): ProgressOutcome {
+    if (progress.d !== undefined && progress.d !== mateDigest(state.pieces)) return 'cut-differs';
+
     const reconstructed: Array<Map<number, Point>> = [];
     const absorbedIds = new Set<number>();
     for (const ids of progress.m) {
-        if (ids.length < 2) return false;
+        if (ids.length < 2) return 'invalid-groups';
         const offsets = computeMergedOffsets(state.pieces, ids);
-        if (!offsets) return false;
+        if (!offsets) return 'invalid-groups';
         for (const id of ids) absorbedIds.add(id);
         reconstructed.push(offsets);
     }
@@ -114,5 +124,5 @@ export function applyProgress(state: GameState, progress: ProgressInput): boolea
         }
     }
 
-    return true;
+    return 'applied';
 }

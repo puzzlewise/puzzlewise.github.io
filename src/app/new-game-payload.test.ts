@@ -168,6 +168,16 @@ describe('buildSharedGameData', () => {
         expect(data.sharedColor).toBe('adopted');
     });
 
+    it('carries why the link\'s progress was refused', () => {
+        const data = buildSharedGameData(sharedOpts({ includesProgress: true, progressRefused: 'cut-differs' }));
+
+        expect(data.progressRefused).toBe('cut-differs');
+    });
+
+    it('leaves the refusal out when there was none', () => {
+        expect('progressRefused' in buildSharedGameData(sharedOpts({ includesProgress: true }))).toBe(false);
+    });
+
     it('derives orientation from the post-transpose grid, squares reading landscape', () => {
         expect(buildSharedGameData(sharedOpts({
             state: makeGameState({ gridSize: { cols: 4, rows: 9 } }),

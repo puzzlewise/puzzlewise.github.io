@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { generateProceduralPuzzle } from '../puzzle/procedural-generator.js';
-import { computeMergedOffsets, applyProgress } from './reconstruct-groups.js';
+import { computeMergedOffsets, applyProgress, mateDigest } from './reconstruct-groups.js';
 import { createNewGame } from './init.js';
 import { getWorldPosition, replaceGroups } from '../model/helpers.js';
 import { sealPieceGeometry } from '../model/seal-geometry.js';
@@ -78,8 +78,8 @@ describe('applyProgress', () => {
         const state = fresh(123);
         const originalGroupCount = state.groups.length;
 
-        const ok = applyProgress(state, { m: [[0, 1]] });
-        expect(ok).toBe(true);
+        const outcome = applyProgress(state, { m: [[0, 1]] });
+        expect(outcome).toBe('applied');
 
         expect(state.groups.length).toBe(originalGroupCount - 1);
         const merged = state.groups.find((g) => g.pieces.size === 2);
@@ -89,8 +89,8 @@ describe('applyProgress', () => {
 
     it('restores merged-group rotation when rotation mode is on', () => {
         const state = fresh(123, 'quarter-turn');
-        const ok = applyProgress(state, { m: [[0, 1]], mr: [2] });
-        expect(ok).toBe(true);
+        const outcome = applyProgress(state, { m: [[0, 1]], mr: [2] });
+        expect(outcome).toBe('applied');
         const merged = state.groups.find((g) => g.pieces.size === 2);
         expect(merged!.rotation).toBe(180);
     });
@@ -99,8 +99,8 @@ describe('applyProgress', () => {
         const state = fresh(123, 'quarter-turn');
         for (const g of state.groups) g.rotation = 0;
 
-        const ok = applyProgress(state, { m: [], sr: [2, 1, 5, 3] });
-        expect(ok).toBe(true);
+        const outcome = applyProgress(state, { m: [], sr: [2, 1, 5, 3] });
+        expect(outcome).toBe('applied');
         const soloFor = (pid: number) =>
             state.groups.find((g) => g.pieces.size === 1 && g.pieces.has(pid))!;
         expect(soloFor(2).rotation).toBe(90);
@@ -109,8 +109,8 @@ describe('applyProgress', () => {
 
     it('restores merged-group rotation in free mode (wire value is degrees, not quarter-turns)', () => {
         const state = fresh(123, 'free');
-        const ok = applyProgress(state, { m: [[0, 1]], mr: [135] });
-        expect(ok).toBe(true);
+        const outcome = applyProgress(state, { m: [[0, 1]], mr: [135] });
+        expect(outcome).toBe('applied');
         const merged = state.groups.find((g) => g.pieces.size === 2);
         expect(merged!.rotation).toBe(135);
     });
@@ -119,8 +119,8 @@ describe('applyProgress', () => {
         const state = fresh(123, 'free');
         for (const g of state.groups) g.rotation = 0;
 
-        const ok = applyProgress(state, { m: [], sr: [2, 47, 5, 312] });
-        expect(ok).toBe(true);
+        const outcome = applyProgress(state, { m: [], sr: [2, 47, 5, 312] });
+        expect(outcome).toBe('applied');
         const soloFor = (pid: number) =>
             state.groups.find((g) => g.pieces.size === 1 && g.pieces.has(pid))!;
         expect(soloFor(2).rotation).toBe(47);
@@ -129,8 +129,8 @@ describe('applyProgress', () => {
 
     it('normalizes out-of-range free-mode mr values into [0, 360)', () => {
         const state = fresh(123, 'free');
-        const ok = applyProgress(state, { m: [[0, 1]], mr: [-90] });
-        expect(ok).toBe(true);
+        const outcome = applyProgress(state, { m: [[0, 1]], mr: [-90] });
+        expect(outcome).toBe('applied');
         const merged = state.groups.find((g) => g.pieces.size === 2);
         expect(merged!.rotation).toBe(270);
     });
@@ -139,8 +139,8 @@ describe('applyProgress', () => {
         const state = fresh(123, 'free');
         for (const g of state.groups) g.rotation = 0;
 
-        const ok = applyProgress(state, { m: [], sr: [2, 720, 5, -45] });
-        expect(ok).toBe(true);
+        const outcome = applyProgress(state, { m: [], sr: [2, 720, 5, -45] });
+        expect(outcome).toBe('applied');
         const soloFor = (pid: number) =>
             state.groups.find((g) => g.pieces.size === 1 && g.pieces.has(pid))!;
         expect(soloFor(2).rotation).toBe(0);
@@ -151,31 +151,31 @@ describe('applyProgress', () => {
         const state = fresh(123, 'quarter-turn');
         for (const g of state.groups) g.rotation = 90;
 
-        const ok = applyProgress(state, { m: [[0, 1]], mr: [2], sr: [2, 3] });
+        const outcome = applyProgress(state, { m: [[0, 1]], mr: [2], sr: [2, 3] });
 
-        expect(ok).toBe(true);
+        expect(outcome).toBe('applied');
         expect(state.pieceToGroup.get(2)!.rotation).toBe(270);
         expect(state.pieceToGroup.get(5)!.rotation).toBe(0);
     });
 
     it('quarter-turn mode is unchanged: mr: [2] decodes to 180°', () => {
         const state = fresh(123, 'quarter-turn');
-        const ok = applyProgress(state, { m: [[0, 1]], mr: [2] });
-        expect(ok).toBe(true);
+        const outcome = applyProgress(state, { m: [[0, 1]], mr: [2] });
+        expect(outcome).toBe('applied');
         const merged = state.groups.find((g) => g.pieces.size === 2);
         expect(merged!.rotation).toBe(180);
     });
 
-    it('returns false if any group references a missing piece id', () => {
+    it('refuses a group that references a missing piece id', () => {
         const state = fresh(123);
-        const ok = applyProgress(state, { m: [[0, 999]] });
-        expect(ok).toBe(false);
+        const outcome = applyProgress(state, { m: [[0, 999]] });
+        expect(outcome).toBe('invalid-groups');
     });
 
-    it('returns false if any group references disconnected pieces', () => {
+    it('refuses a group of pieces that are not connected', () => {
         const state = fresh(123);
-        const ok = applyProgress(state, { m: [[0, 2]] });
-        expect(ok).toBe(false);
+        const outcome = applyProgress(state, { m: [[0, 2]] });
+        expect(outcome).toBe('invalid-groups');
     });
 
     it('leaves the groups untouched when a later merge entry is invalid, so a rejected link starts from scratch', () => {
@@ -184,13 +184,36 @@ describe('applyProgress', () => {
         const placementsBefore = state.groups.map((g) => ({ position: { ...g.position }, rotation: g.rotation }));
         const pieceToGroupBefore = new Map(state.pieceToGroup);
 
-        const ok = applyProgress(state, { m: [[0, 1], [0, 999]], sr: [2, 1] });
+        const outcome = applyProgress(state, { m: [[0, 1], [0, 999]], sr: [2, 1] });
 
-        expect(ok).toBe(false);
+        expect(outcome).toBe('invalid-groups');
         expect(state.groups).toHaveLength(groupsBefore.length);
         state.groups.forEach((g, i) => { expect(g).toBe(groupsBefore[i]); });
         expect(state.groups.map((g) => ({ position: g.position, rotation: g.rotation }))).toEqual(placementsBefore);
         expect(state.pieceToGroup).toEqual(pieceToGroupBefore);
+    });
+
+    it('applies progress whose digest matches the puzzle', () => {
+        const state = fresh(123);
+
+        expect(applyProgress(state, { m: [[0, 1]], d: mateDigest(state.pieces) })).toBe('applied');
+        expect(state.groups.filter((g) => g.pieces.size === 2)).toHaveLength(1);
+    });
+
+    it('refuses progress made on a puzzle whose pieces fit together differently, and leaves the groups untouched', () => {
+        const state = fresh(123);
+        const groupsBefore = [...state.groups];
+        const cutDifferently = createNewGame(
+            'blank',
+            { width: 400, height: 300 },
+            { width: 800, height: 600 },
+            { cols: 3, rows: 4 },
+            { cutStyle: 'classic', seed: 123, rotationMode: 'none' },
+        );
+
+        expect(applyProgress(state, { m: [[0, 1]], d: mateDigest(cutDifferently.pieces) })).toBe('cut-differs');
+        expect(state.groups).toHaveLength(groupsBefore.length);
+        state.groups.forEach((g, i) => { expect(g).toBe(groupsBefore[i]); });
     });
 });
 
@@ -226,8 +249,8 @@ describe('applyProgress: starting auto-groups (Plan 3)', () => {
         replaceWithAutoGroupPartition(state, [0, 1]);
         const totalPieces = state.pieces.length;
 
-        const ok = applyProgress(state, { m: [[0, 1], [2, 3]] });
-        expect(ok).toBe(true);
+        const outcome = applyProgress(state, { m: [[0, 1], [2, 3]] });
+        expect(outcome).toBe('applied');
 
         const multiGroups = state.groups.filter((g) => g.pieces.size >= 2);
         expect(multiGroups.length).toBe(2);
@@ -255,8 +278,8 @@ describe('applyProgress: starting auto-groups (Plan 3)', () => {
         replaceWithAutoGroupPartition(state, [0, 1]);
         const startingAutoGroupId = state.pieceToGroup.get(0)!.id;
 
-        const ok = applyProgress(state, { m: [[0, 1]] });
-        expect(ok).toBe(true);
+        const outcome = applyProgress(state, { m: [[0, 1]] });
+        expect(outcome).toBe('applied');
 
         const groupContaining0 = state.pieceToGroup.get(0)!;
         expect(groupContaining0.id).not.toBe(startingAutoGroupId);
@@ -268,9 +291,9 @@ describe('applyProgress: starting auto-groups (Plan 3)', () => {
         const state = fresh(123);
         replaceWithAutoGroupPartition(state, [0, 1]);
 
-        const ok = applyProgress(state, { m: [[1, 2]] });
+        const outcome = applyProgress(state, { m: [[1, 2]] });
 
-        expect(ok).toBe(true);
+        expect(outcome).toBe('applied');
         expect(pieceIdsGroupedWith(state, 1)).toEqual([1, 2]);
         expect(pieceIdsGroupedWith(state, 0)).toEqual([0]);
         expectEveryPieceInOneGroup(state);
@@ -280,9 +303,9 @@ describe('applyProgress: starting auto-groups (Plan 3)', () => {
         const state = fresh(123);
         replaceWithAutoGroupPartition(state, [0, 1]);
 
-        const ok = applyProgress(state, { m: [[2, 3]] });
+        const outcome = applyProgress(state, { m: [[2, 3]] });
 
-        expect(ok).toBe(true);
+        expect(outcome).toBe('applied');
         expect(pieceIdsGroupedWith(state, 0)).toEqual([0]);
         expect(pieceIdsGroupedWith(state, 1)).toEqual([1]);
         expectEveryPieceInOneGroup(state);
@@ -295,9 +318,9 @@ describe('applyProgress: starting auto-groups (Plan 3)', () => {
         starting.position = { x: 100, y: 50 };
         const lay = [0, 1].map((pid) => getWorldPosition({ x: 0, y: 0 }, pid, starting));
 
-        const ok = applyProgress(state, { m: [[2, 3]] });
+        const outcome = applyProgress(state, { m: [[2, 3]] });
 
-        expect(ok).toBe(true);
+        expect(outcome).toBe('applied');
         expect(state.pieceToGroup.get(0)!.position).toEqual(lay[0]);
         expect(state.pieceToGroup.get(1)!.position).toEqual(lay[1]);
         expect(lay[1]).not.toEqual(lay[0]);
@@ -308,9 +331,9 @@ describe('applyProgress: starting auto-groups (Plan 3)', () => {
         replaceWithAutoGroupPartition(state, [0, 1]);
         state.pieceToGroup.get(0)!.rotation = 180;
 
-        const ok = applyProgress(state, { m: [[2, 3]], sr: [1, 3] });
+        const outcome = applyProgress(state, { m: [[2, 3]], sr: [1, 3] });
 
-        expect(ok).toBe(true);
+        expect(outcome).toBe('applied');
         expect(state.pieceToGroup.get(0)!.rotation).toBe(0);
         expect(state.pieceToGroup.get(1)!.rotation).toBe(270);
     });

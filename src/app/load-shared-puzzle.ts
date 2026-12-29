@@ -74,9 +74,11 @@ export async function loadSharedPuzzle(
             if (credit !== undefined) state.attribution.credit = credit;
         }
 
+        let progressRefused: NewGameData['progressRefused'];
         if (payload.pr) {
-            const ok = applyProgress(state, payload.pr);
-            if (!ok) {
+            const outcome = applyProgress(state, payload.pr);
+            if (outcome !== 'applied') {
+                progressRefused = outcome;
                 showToast("Couldn't load progress — starting from scratch");
             }
         }
@@ -100,6 +102,7 @@ export async function loadSharedPuzzle(
         const data = buildSharedGameData({
             state,
             includesProgress: payload.pr !== undefined,
+            progressRefused,
             recipientHadSavedState: savedState !== undefined,
             sharedColor,
             generation,

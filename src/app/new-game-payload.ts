@@ -71,11 +71,12 @@ export function buildFreshGameData(opts: {
 export function buildSharedGameData(opts: {
     state: GameState;
     includesProgress: boolean;
+    progressRefused?: NewGameData['progressRefused'];
     recipientHadSavedState: boolean;
     sharedColor: NonNullable<NewGameData['sharedColor']>;
     generation: GenerationOutcome;
 }): NewGameData {
-    const { state, includesProgress, recipientHadSavedState, sharedColor, generation } = opts;
+    const { state, includesProgress, progressRefused, recipientHadSavedState, sharedColor, generation } = opts;
 
     const data: NewGameData = {
         source: 'shared',
@@ -93,6 +94,9 @@ export function buildSharedGameData(opts: {
         generationMode: generation.mode,
         generationMs: generation.durationMs,
     };
+    if (progressRefused !== undefined) {
+        data.progressRefused = progressRefused;
+    }
     if (generation.fallbackKind !== undefined) {
         data.generationFallbackKind = generation.fallbackKind;
     }

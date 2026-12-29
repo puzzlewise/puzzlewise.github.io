@@ -1,5 +1,9 @@
-import { describe, it, expect } from 'vitest';
-import type { SharePayload } from '../sharing/index.js';
+import { beforeAll, describe, it, expect } from 'vitest';
+import { createNewGame, type InitOptions } from '../game/init.js';
+import { applyProgress } from '../game/reconstruct-groups.js';
+import type { GameState } from '../model/types.js';
+import { preloadTracedTabGenerator } from '../puzzle/topology/traced-tab-loader.js';
+import { decodePayload, encodePayload, gameStateToPayload, type SharePayload } from '../sharing/index.js';
 import { shareInitOptions } from './share-payload-to-init.js';
 
 function payload(overrides: Partial<SharePayload> = {}): SharePayload {
@@ -69,5 +73,46 @@ describe('shareInitOptions', () => {
 
         const trianglesOptions = shareInitOptions(payload({ c: 'triangles', tf: { tv: 3 } }));
         expect(trianglesOptions.trianglesConfig).toEqual({ traceSetVersion: 3 });
+    });
+});
+
+describe('a link shared with progress', () => {
+    beforeAll(() => preloadTracedTabGenerator());
+
+    const STYLES: [string, InitOptions][] = [
+        ['classic', { cutStyle: 'classic' }],
+        ['fractal without a border', { cutStyle: 'fractal', fractalConfig: { borderless: true } }],
+        ['wavy without a border', { cutStyle: 'wavy', wavyConfig: { borderless: true } }],
+        ['triangles', { cutStyle: 'triangles' }],
+        ['composable', { cutStyle: 'composable' }],
+    ];
+
+    function newGame(options: InitOptions): GameState {
+        const imageSize = { width: 600, height: 400 };
+        const viewport = { width: 800, height: 600 };
+        return createNewGame('blank', imageSize, viewport, { cols: 6, rows: 4 }, options);
+    }
+
+    function joined(state: GameState): number[][] {
+        return state.groups
+            .filter((g) => g.pieces.size >= 2)
+            .map((g) => [...g.pieces.keys()].sort((a, b) => a - b))
+            .sort((a, b) => a[0] - b[0]);
+    }
+
+    it.each(STYLES)('opens with the sender\'s joined pieces for %s', (_name, options) => {
+        const sender = newGame({ ...options, seed: 20261229, rotationMode: 'quarter-turn' });
+        const first = sender.pieces[0];
+        const mate = first.edges.find((edge) => edge.matePieceId >= 0);
+        const pair = [first.id, mate!.matePieceId].sort((a, b) => a - b);
+        applyProgress(sender, { m: [pair] });
+
+        const link = decodePayload(encodePayload(gameStateToPayload(sender, { includeProgress: true })));
+        const receiver = newGame(shareInitOptions(link!));
+
+        expect(link!.pr!.d).toMatch(/^[0-9a-f]{16}$/);
+        expect(applyProgress(receiver, link!.pr!)).toBe('applied');
+        expect(joined(receiver)).toContainEqual(expect.arrayContaining(pair));
+        expect(joined(receiver)).toEqual(joined(sender));
     });
 });
