@@ -9,6 +9,7 @@ import { clampGridDim } from '../puzzle/topology/grid-dim.js';
 import { legacyDisableTabsToTabGenerator, SINE_AMPLITUDE_MAX, SINE_FREQUENCY_MAX } from '../game/composable-config.js';
 import { CURRENT_TRACE_SET_VERSION, normalizeTraceSetVersion } from '../puzzle/composable/traces/trace-set-version.js';
 import { PUZZLE_SIZE_OPTIONS } from '../game/puzzle-sizes.js';
+import { mateDigest } from '../game/reconstruct-groups.js';
 import { isSafeHttpUrl, isSafeImageUrl } from './safe-url.js';
 import { creditsEqual, fallbackCredit, normalizeCredit, type CreditSegment } from '../images/credit.js';
 
@@ -38,6 +39,7 @@ export interface SharePayload {
         m: number[][];
         mr?: number[];
         sr?: number[];
+        d?: string;
     };
 }
 
@@ -327,6 +329,7 @@ function isValidProgress(x: unknown): boolean {
             }
         }
     }
+    if (pr.d !== undefined && typeof pr.d !== 'string') return false;
     return true;
 }
 
@@ -488,7 +491,7 @@ function extractProgress(state: GameState): SharePayload['pr'] | null {
     if (merged.length === 0) return null;
 
     const m = merged.map((g) => [...g.pieces.keys()].sort((a, b) => a - b));
-    const pr: NonNullable<SharePayload['pr']> = { m };
+    const pr: NonNullable<SharePayload['pr']> = { m, d: mateDigest(state.pieces) };
 
     if (state.rotationMode === 'quarter-turn') {
         pr.mr = merged.map((g) => Math.round(g.rotation / 90));

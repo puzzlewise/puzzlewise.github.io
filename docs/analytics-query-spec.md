@@ -189,6 +189,19 @@ draws, backup pool, offline stash): the Unsplash photo id, for counting
 repeats. Absent for shared, bundled and blank puzzles. Carried onto
 `puzzle-completed` with the other fields here.
 
+### `NewGameData.progressRefused`
+
+Why a share link's progress was not applied: 'cut-differs' (the
+recipient's generated puzzle fits together differently from the
+sharer's — a generator that changed between their two builds, a
+browser that cuts the same link differently, or an edited link) or
+'invalid-groups' (the link joins pieces this puzzle cannot join).
+Absent when the progress was applied, when the link carried none, and
+on events from older clients (PWA caches), which refuse without
+saying so. Rate it against `includesProgress = true`. Links made by
+older clients carry nothing to compare, so they never give
+'cut-differs'.
+
 ### `NewGameData.sharedColor`
 
 Share-link background color outcome: 'adopted' (recipient had no

@@ -199,6 +199,27 @@ describe('loadSharedPuzzle', () => {
         expect(install).toHaveBeenCalledTimes(1);
     });
 
+    it.each([
+        ['made on a differently cut puzzle', { m: [[0, 1]], d: '0000000000000000' }, 'cut-differs'],
+        ['joining pieces that cannot be joined', { m: [[1]] }, 'invalid-groups'],
+    ])('reports why progress %s was refused', async (_name, pr, reason) => {
+        await loadSharedPuzzle(payload({ pr }), undefined, deps);
+
+        const expected = expect.objectContaining({ includesProgress: true, progressRefused: reason });
+        expect(showToast).toHaveBeenCalledWith("Couldn't load progress — starting from scratch");
+        expect(onGameAnalytics).toHaveBeenCalledWith(expected, expect.anything());
+        expect(umamiTrack).toHaveBeenCalledWith('new-game-started', expected);
+    });
+
+    it('reports no refusal when the link\'s progress was applied', async () => {
+        await loadSharedPuzzle(payload({ pr: { m: [[0, 1]] } }), undefined, deps);
+
+        const started = umamiTrack.mock.calls.find(([name]) => name === 'new-game-started');
+        expect(showToast).not.toHaveBeenCalled();
+        expect(started![1]).toMatchObject({ includesProgress: true });
+        expect(started![1]).not.toHaveProperty('progressRefused');
+    });
+
     it('reports new-game-started with source shared and recipientHadSavedState', async () => {
         vi.mocked(createNewGameAsync).mockResolvedValue(makeAsyncGenerationResult());
 

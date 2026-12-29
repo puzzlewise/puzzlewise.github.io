@@ -31,6 +31,7 @@ export interface NewGameData {
     imagePagesKnown?: number;
     imagePhotoId?: string;
     includesProgress?: boolean;
+    progressRefused?: 'cut-differs' | 'invalid-groups';
     recipientHadSavedState?: boolean;
     sharedColor?: 'adopted' | 'kept-own' | 'invalid' | 'none';
     generationMode: 'worker' | 'sync-fallback';
