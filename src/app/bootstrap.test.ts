@@ -246,7 +246,7 @@ function makeUnfinishedState(): GameState {
 
 function completeThroughSession(state: GameState): void {
     const { applyMerge, onCompleted } = vi.mocked(createGameSession).mock.calls[0][0];
-    const result = { group: state.groups[0], mergeCount: 1, merges: [] } satisfies MergeResult;
+    const result = { group: state.groups[0], merges: [] } satisfies MergeResult;
     if (applyMerge(state, result, [0])) onCompleted(state);
 }
 
@@ -350,7 +350,7 @@ describe('bootstrap', () => {
         tableEdits.setListener((edit) => seen.push(edit));
 
         tableEdits.commit([0], () => {
-            applyMerge(state, { group: survivor, mergeCount: 1, merges: [] }, [0]);
+            applyMerge(state, { group: survivor, merges: [] }, [0]);
             return [];
         });
 
@@ -378,7 +378,7 @@ describe('bootstrap', () => {
         const { applyMerge } = vi.mocked(createGameSession).mock.calls[0][0];
         const completed = makeCompletedState();
 
-        const result = { group: completed.groups[0], mergeCount: 1, merges: [] } satisfies MergeResult;
+        const result = { group: completed.groups[0], merges: [] } satisfies MergeResult;
         expect(applyMerge(completed, result, [0])).toBe(true);
 
         expect(zoomToFitCompletedPuzzle).not.toHaveBeenCalled();
@@ -925,7 +925,7 @@ describe('bootstrap', () => {
             });
             removeGroup(state, absorbed.id);
 
-            applyMerge(state, { group: survivor, mergeCount: 1, merges: [] }, [absorbed.id]);
+            applyMerge(state, { group: survivor, merges: [] }, [absorbed.id]);
 
             expect(survivor.pieces.size).toBe(2);
             expect([...selectionManager.selectedGroupIds]).toEqual([survivor.id]);
@@ -1014,7 +1014,7 @@ describe('bootstrap', () => {
         function completeAndReadPayload(state: GameState): PuzzleCompletedData {
             vi.mocked(track).mockClear();
             const { applyMerge } = vi.mocked(createGameSession).mock.calls[0][0];
-            applyMerge(state, { group: state.groups[0], mergeCount: 1, merges: [] } satisfies MergeResult, [0]);
+            applyMerge(state, { group: state.groups[0], merges: [] } satisfies MergeResult, [0]);
             const calls = vi.mocked(track).mock.calls as unknown as Array<[string, PuzzleCompletedData]>;
             const completedCall = calls.find(([name]) => name === 'puzzle-completed');
             expect(completedCall, 'no puzzle-completed event fired').toBeDefined();

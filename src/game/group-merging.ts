@@ -21,7 +21,6 @@ const MAX_CASCADE_DEPTH = 50;
 
 export interface MergeResult {
     group: PieceGroup;
-    mergeCount: number;
     merges: GroupMerge[];
 }
 
@@ -118,7 +117,6 @@ export function processDrop(
 
     return {
         group: getGroup(state, currentGroupId),
-        mergeCount: merges.length,
         merges,
     };
 }

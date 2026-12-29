@@ -327,7 +327,7 @@ describe('createGameSession', () => {
             expect(applyMerge).toHaveBeenCalledTimes(1);
             const [mergedState, result, droppedIds] = applyMerge.mock.calls[0];
             expect(mergedState).toBe(state);
-            expect(result.mergeCount).toBe(1);
+            expect(result.merges).toHaveLength(1);
             expect(droppedIds).toEqual([11]);
             expect(save).toHaveBeenCalledWith(state);
             expect(save.mock.invocationCallOrder[0])
