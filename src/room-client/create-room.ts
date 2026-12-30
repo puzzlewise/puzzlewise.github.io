@@ -15,7 +15,8 @@ export async function createRoom(
     const response = await fetch(new URL('/rooms', base), {
         method: 'POST',
         body: JSON.stringify(createRequestOf(state, order)),
-    });
+    }).catch(() => null);
+    if (!response) throw new Error('The room server could not be reached');
     const invite = response.status === 201 ? await readInvite(response) : null;
     if (!invite) throw new Error(`The room server did not create a room (${response.status})`);
 

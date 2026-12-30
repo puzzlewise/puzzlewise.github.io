@@ -50,6 +50,15 @@ describe('createRoom', () => {
         expect(fetchMock).not.toHaveBeenCalled();
     });
 
+    it("keeps the browser's own error out of a network failure", async () => {
+        fetchMock.mockRejectedValue(new TypeError('Failed to fetch https://rooms.example/rooms'));
+
+        const error = await createRoom(state, [], BASE).catch((thrown: unknown) => thrown);
+
+        expect((error as Error).message).toBe('The room server could not be reached');
+        expect((error as Error).cause).toBeUndefined();
+    });
+
     it.each([
         ['a refusal', () => Response.json({ room: ROOM, key: KEY }, { status: 503 }), 503],
         ['a body that is not JSON', () => new Response(`${KEY} oops`, { status: 201 }), 201],
