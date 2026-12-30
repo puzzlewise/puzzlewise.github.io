@@ -12,6 +12,7 @@ import { CONTEXT_RESTORE_TIMEOUT_MS } from './context-loss.js';
 import { ShaderBuildError } from './gl-context.js';
 import { ATLAS_LAYER_SIZE, ATLAS_LEVELS, AtlasTooLargeError, ShelfPacker } from './halo-atlas-plan.js';
 import { CLIP_TEXTURE_UNIT, KIND_DEBUG_STROKE, KIND_FILL, KIND_HALO, KIND_MATELESS, MAIN_ATTRIBUTES, MAIN_VERTEX_FLOATS, SILHOUETTE_FS, TRANSFORM_TEXTURE_UNIT } from './shaders.js';
+import { TRANSFORM_HELD_COLOR, TRANSFORM_STRIDE } from './scene.js';
 import { SETTLE_GRACE_MS, VIEWPORT_TRANSITION_MS } from '../types.js';
 import { WebGlRenderer, type WebGlRendererOptions } from './webgl-renderer.js';
 import { insideEvenOdd, outlineGroups, type PieceMesh } from './piece-mesh.js';
@@ -304,6 +305,78 @@ describe('WebGlRenderer', () => {
         for (const texture of floatTextures.values()) {
             expect(texture).toEqual({ levels: 1, min: NEAREST, mag: NEAREST, mipmapped: false });
         }
+    });
+
+    describe('groups another player holds', () => {
+        const NO_EDGES: RendererAppearance = {
+            outline: 'none',
+            outlineColor: [0, 0, 0, 1],
+            constantWidth: false,
+            innerOutline: false,
+            selectionGlowColor: [1, 1, 1, 1],
+            backgroundColor: [0, 0, 0, 1],
+            pieceOpacity: 1,
+            debugPieces: false,
+            matelessEdges: false,
+        };
+
+        function drawnGame() {
+            const context = setup();
+            const game = twoPieceGame();
+            context.renderer.setAppearance(NO_EDGES);
+            context.renderer.renderState(game);
+            context.host.runFrame();
+            const indexCount = () => context.fake.calls.findLast((c) => c.name === 'drawElements')!.args[1] as number;
+            const heldColor = (slot: number) => {
+                const upload = context.fake.calls.findLast((c) => c.name === 'texSubImage2D' && c.args[8] instanceof Float32Array
+                    && c.args[8].length === game.pieces.length * TRANSFORM_STRIDE)!;
+                const at = slot * TRANSFORM_STRIDE + TRANSFORM_HELD_COLOR;
+                return [...(upload.args[8] as Float32Array).subarray(at, at + 3)];
+            };
+            return { ...context, game, indexCount, heldColor };
+        }
+
+        test('are drawn with strokes in the holder color although piece edges are off, until the hold ends', () => {
+            const { host, renderer, indexCount, heldColor } = drawnGame();
+            const plain = indexCount();
+
+            renderer.setGroupHeld(1, '#ff0000');
+            host.runFrame();
+            expect(indexCount()).toBeGreaterThan(plain);
+            expect(heldColor(1)).toEqual([1, 0, 0]);
+            expect(heldColor(0)[0]).toBeLessThan(0);
+
+            renderer.setGroupHeld(1, null);
+            host.runFrame();
+            expect(indexCount()).toBe(plain);
+            expect(heldColor(1)[0]).toBeLessThan(0);
+        });
+
+        test('add no draw call and no vertex upload', () => {
+            const { host, fake, renderer, drawFrames } = drawnGame();
+            const vertexUploads = () => fake.calls.filter((c) => c.name === 'bufferData' && c.args[1] instanceof Float32Array).length;
+            const draws = drawFrames().length;
+            const uploads = vertexUploads();
+
+            renderer.setGroupHeld(1, '#ff0000');
+            host.runFrame();
+
+            expect(drawFrames().length).toBe(draws + 1);
+            expect(vertexUploads()).toBe(uploads);
+        });
+
+        test('schedule nothing when the hold is unchanged or the group unknown', () => {
+            const { host, renderer } = drawnGame();
+            renderer.setGroupHeld(1, '#ff0000');
+            host.runFrame();
+
+            renderer.setGroupHeld(1, '#ff0000');
+            renderer.setGroupHeld(0, null);
+            renderer.setGroupHeld(99, '#ff0000');
+            renderer.setGroupHeld(99, null);
+
+            expect(host.pendingFrames()).toBe(0);
+        });
     });
 
     describe('corner records', () => {

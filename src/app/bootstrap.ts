@@ -90,6 +90,8 @@ export function bootstrap(
         renderer.setViewportTransform(state.scale, state.offset.x, state.offset.y);
     }
 
+    const canGrab = (groupId: number): boolean => !roomEntry.heldByOthers(groupId);
+
     const viewportFitDeps: ViewportFitDeps = {
         container: root,
         renderer,
@@ -99,6 +101,7 @@ export function bootstrap(
             const state = session.current();
             if (state) renderer.renderState(state);
         },
+        canGrab,
     };
 
     function onViewportChanged(): void {
@@ -126,7 +129,9 @@ export function bootstrap(
         currentGameAnalytics: () => currentGameAnalytics,
         isResumedGame: () => currentGameResumed,
         gameStartedAt: () => currentGameStartedAt,
-        raiseGroup: (id) => tableEdits.raise(id),
+        raiseGroup: (id) => {
+            if (canGrab(id)) tableEdits.raise(id);
+        },
         inRoom: () => roomEntry.inRoom(),
     });
 
@@ -143,6 +148,7 @@ export function bootstrap(
         applyMerge,
         onCompleted: onPuzzleCompleted,
         tableEdits,
+        canGrab,
     });
 
     function createOnInstalled(
@@ -182,6 +188,7 @@ export function bootstrap(
         onViewportChanged,
         applyTransform: applyViewportTransform,
         tableEdits,
+        canGrab,
     });
 
     let soloIntent = new AbortController();
@@ -199,13 +206,25 @@ export function bootstrap(
             fitView: (state) => zoomToFitTable(state, viewportFitDeps),
             onRemoteChange(state, { merged }) {
                 if (merged) {
-                    followAbsorbedGroups(state, (id) => state.pieceToGroup.get(id)?.id, {
+                    const survivorOf = (id: number): number | undefined => {
+                        const survivor = state.pieceToGroup.get(id)?.id;
+                        return survivor !== undefined && canGrab(survivor) ? survivor : undefined;
+                    };
+                    followAbsorbedGroups(state, survivorOf, {
                         selectionManager,
                         rotationFocus,
                     });
                 }
                 renderer.renderState(state);
                 if (merged && checkAndMarkWin(state)) onPuzzleCompleted(state);
+            },
+            onHeldByOthers(groupIds) {
+                session.deselectIdleGroups(groupIds);
+                rotationUi.unfocusIdleGroups(groupIds);
+            },
+            onRefused(groupIds) {
+                session.dropGroups(groupIds);
+                rotationUi.dropGroups(groupIds);
             },
         },
         cancelSoloStarts() {
@@ -339,6 +358,7 @@ export function bootstrap(
         installBackgroundColorControl: (toolbar) => installBackgroundColor({ container: toolbar }),
         solve,
         tableEdits,
+        canGrab,
     });
 
     const resolveRootColor = createProbeResolver(document.documentElement);

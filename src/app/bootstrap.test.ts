@@ -1483,6 +1483,95 @@ describe('bootstrap', () => {
             expect(onFocus.mock.calls[0]).toEqual([0]);
         });
 
+        describe('when another player holds a piece', () => {
+            const grabbedByOther = (id: number): void => send({ t: 'grab', by: 0, groups: [id], raised: [id] });
+            const sentCount = (): number => sockets.at(-1)!.sent.length;
+            const canGrabIn = () => [
+                vi.mocked(createGameSession).mock.calls[0][0].canGrab!,
+                vi.mocked(createRotationUi).mock.calls[0][0].canGrab!,
+                vi.mocked(installToolbar).mock.calls[0][0].canGrab!,
+            ];
+
+            async function roomWithHeldPiece(id: number): Promise<GameState> {
+                const state = await openRoom();
+                grabbedByOther(id);
+                await vi.waitFor(() => expect(canGrabIn()[0](id)).toBe(false));
+                return state;
+            }
+
+            it('lets the player grab, turn and gather only the others, until it is released', async () => {
+                const state = await roomWithHeldPiece(1);
+                const held = { ...state.groupsById.get(1)!.position };
+
+                expect(canGrabIn().map((canGrab) => [canGrab(0), canGrab(1)])).toEqual([[true, false], [true, false], [true, false]]);
+                root.querySelector<HTMLButtonElement>('.gather-pieces-button')!.click();
+                expect(state.groupsById.get(1)!.position).toEqual(held);
+                const { groups } = JSON.parse(sockets.at(-1)!.sent.at(-1)!) as { groups: [number][] };
+                expect(groups.map(([id]) => id)).toEqual([0]);
+
+                send({ t: 'left', color: 0 });
+                expect(canGrabIn().map((canGrab) => canGrab(1))).toEqual([true, true, true]);
+            });
+
+            it('deselects it, takes the rotation focus off it and outlines it', async () => {
+                const outline = vi.spyOn(WebGlRenderer.prototype, 'setGroupHeld');
+                onTestFinished(() => outline.mockRestore());
+                await openRoom();
+                const { selectionManager, rotationFocus } = vi.mocked(createGameSession).mock.calls[0][0];
+                selectionManager.toolActive = true;
+                selectionManager.selectMany([0, 1]);
+                rotationFocus.setFocus(1);
+
+                grabbedByOther(1);
+
+                expect([...selectionManager.selectedGroupIds]).toEqual([0]);
+                expect(rotationFocus.focusedGroupId).toBeNull();
+                expect(outline).toHaveBeenLastCalledWith(1, expect.any(String));
+            });
+
+            it.each([[0, 0], [1, 1]])('raises group 1 from under a merged group only when it is free (held: %i)', async (held, blocked) => {
+                const state = await roomWithHeldPiece(held);
+                const { applyMerge } = vi.mocked(createGameSession).mock.calls[0][0];
+                const raise = vi.spyOn(WebGlRenderer.prototype, 'bringGroupToFront');
+                onTestFinished(() => raise.mockRestore());
+                const [large, small] = [state.groupsById.get(0)!, state.groupsById.get(1)!];
+                const [[, offset]] = small.pieces;
+                large.pieces.set(1, { ...offset });
+                Object.assign(small, { position: { ...large.position }, rotation: large.rotation });
+
+                applyMerge(state, { group: large, merges: [] }, [0]);
+
+                expect(raise.mock.calls).toEqual(blocked ? [] : [[1]]);
+            });
+
+            it('does not move the selection on to it when it absorbs a selected group', async () => {
+                await roomWithHeldPiece(0);
+                const { selectionManager } = vi.mocked(createGameSession).mock.calls[0][0];
+                selectionManager.toolActive = true;
+                selectionManager.select(1);
+
+                remoteMerge();
+
+                expect(selectionManager.hasSelection).toBe(false);
+            });
+
+            it('lets go of a group the room refuses, without another word to the room', async () => {
+                await openRoom();
+                const { selectionManager, rotationFocus, tableEdits } = vi.mocked(createGameSession).mock.calls[0][0];
+                selectionManager.toolActive = true;
+                selectionManager.select(1);
+                rotationFocus.setFocus(1);
+                tableEdits.hold([1], { raise: false });
+                const sent = sentCount();
+
+                send({ t: 'ack', n: 1, skipped: [[1, 11, 12, 0]] });
+
+                expect(selectionManager.hasSelection).toBe(false);
+                expect(rotationFocus.focusedGroupId).toBeNull();
+                expect(sentCount()).toBe(sent);
+            });
+        });
+
         it('does not solve', async () => {
             const state = await openRoom();
 

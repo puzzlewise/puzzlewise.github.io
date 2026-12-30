@@ -1,5 +1,6 @@
 import { rotatePoint } from '../../model/helpers.js';
 import type { GameState, PieceGroup, Point } from '../../model/types.js';
+import type { UnitRgba } from '../appearance.js';
 import type { PieceMesh } from './piece-mesh.js';
 
 export interface SceneChanges {
@@ -15,8 +16,11 @@ export const TRANSFORM_SIN = 1;
 export const TRANSFORM_TX = 2;
 export const TRANSFORM_TY = 3;
 export const TRANSFORM_GROUP_SLOT = 4;
+export const TRANSFORM_HELD_COLOR = 5;
 
 export const HOME_ALIGN_EPSILON = 1e-3;
+
+const NOT_HELD = [-1, -1, -1];
 
 interface GroupSnapshot {
     x: number;
@@ -58,6 +62,7 @@ export class Scene {
     private readonly groups = new Map<number, GroupSnapshot>();
     private readonly pieceGroup = new Map<number, number>();
     private readonly flags = new Map<number, { selected: boolean; dragging: boolean }>();
+    private readonly heldColors = new Map<number, readonly number[]>();
     private readonly overrides = new Map<number, RotationOverride>();
     private order: number[] = [];
     private transforms: Float32Array;
@@ -122,6 +127,7 @@ export class Scene {
                 if (state.groupsById.has(id)) continue;
                 this.groups.delete(id);
                 this.flags.delete(id);
+                this.heldColors.delete(id);
                 this.overrides.delete(id);
                 changed.push(id);
                 orderChanged = true;
@@ -195,6 +201,21 @@ export class Scene {
         return { selected: flags?.selected ?? false, dragging: flags?.dragging ?? false };
     }
 
+    setHeld(groupId: number, color: UnitRgba | null): boolean {
+        if (!this.groups.has(groupId)) return false;
+        const before = this.heldColors.get(groupId);
+        const next = color?.slice(0, 3);
+        if (String(before) === String(next)) return false;
+        if (next) this.heldColors.set(groupId, next);
+        else this.heldColors.delete(groupId);
+        this.transformsStale = true;
+        return true;
+    }
+
+    isHeld(groupId: number): boolean {
+        return this.heldColors.has(groupId);
+    }
+
     orderedGroupIds(): readonly number[] {
         return this.order;
     }
@@ -249,6 +270,7 @@ export class Scene {
     private rebuildTransforms(): void {
         this.order.forEach((groupId, groupSlot) => {
             const group = this.groups.get(groupId)!;
+            const heldColor = this.heldColors.get(groupId) ?? NOT_HELD;
             const override = this.overrides.get(groupId);
             const rotation = override ? override.deg : group.rotation;
             const rad = (rotation * Math.PI) / 180;
@@ -281,6 +303,7 @@ export class Scene {
                 this.transforms[base + TRANSFORM_TX] = tx;
                 this.transforms[base + TRANSFORM_TY] = ty;
                 this.transforms[base + TRANSFORM_GROUP_SLOT] = groupSlot;
+                this.transforms.set(heldColor, base + TRANSFORM_HELD_COLOR);
             }
         });
         this.transformsStale = false;

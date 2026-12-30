@@ -9,6 +9,7 @@ export interface SnapProximityRotationOptions {
     getState: () => GameState;
     getTolerances: () => SnapTolerances;
     scheduleFrame?: (cb: () => void) => void;
+    canSnapTo?: (groupId: number) => boolean;
 }
 
 export class SnapProximityRotationController {
@@ -17,17 +18,19 @@ export class SnapProximityRotationController {
     private readonly getState: () => GameState;
     private readonly getTolerances: SnapProximityRotationOptions['getTolerances'];
     private readonly scheduleFrame: (cb: () => void) => void;
+    private readonly canSnapTo: SnapProximityRotationOptions['canSnapTo'];
 
     constructor(options: SnapProximityRotationOptions) {
         this.getState = options.getState;
         this.getTolerances = options.getTolerances;
+        this.canSnapTo = options.canSnapTo;
         this.scheduleFrame = options.scheduleFrame
             ?? ((cb) => { requestAnimationFrame(() => cb()); });
     }
 
     start(groupId: number): void {
         this.ctx = buildProximityContext(
-            this.getState(), groupId, this.getTolerances(),
+            this.getState(), groupId, this.getTolerances(), undefined, this.canSnapTo,
         );
         this.gated = false;
     }

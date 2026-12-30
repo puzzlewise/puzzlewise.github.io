@@ -30,6 +30,8 @@ export interface Renderer {
 
     setGroupSelected(groupId: number, selected: boolean): void;
 
+    setGroupHeld(groupId: number, color: string | null): void;
+
     setAppearance(appearance: RendererAppearance): void;
 
     pieceIdAtPoint(clientPoint: Point): number | null;

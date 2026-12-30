@@ -17,6 +17,7 @@ import type { ScreenRect } from './marquee-controller.js';
 import { loadOffsetDragPreference, loadMarqueeContainPreference } from '../ui/index.js';
 import { SnapProximityRotationController } from './snap-proximity-rotation-controller.js';
 import { createFrameCoalescer } from './frame-coalescer.js';
+import { readGroupTransforms } from '../game/table-edit.js';
 import type { SnapTolerances } from '../game/snap-proximity-context.js';
 import { createTableEdits, type TableEdits } from './table-edits.js';
 
@@ -34,16 +35,24 @@ export interface InteractionSetupOptions {
     rotationFocus?: RotationFocus;
     getSnapTolerances?: () => SnapTolerances;
     tableEdits?: TableEdits;
+    canGrab?: (groupId: number) => boolean;
+}
+
+export interface Interaction {
+    (): void;
+    dropGroups(groupIds: readonly number[]): void;
+    deselectIdleGroups(groupIds: readonly number[]): void;
 }
 
 const OFFSET_DRAG_SCREEN_PX = 50;
 
-export function setupInteraction(options: InteractionSetupOptions): () => void {
+export function setupInteraction(options: InteractionSetupOptions): Interaction {
     const {
         container, renderer, viewportTransform, getState, onStateChanged,
         onDrop, onViewportChanged, screenDeltaToWorld, panViewport, selectionManager,
         rotationFocus, getSnapTolerances,
         tableEdits = createTableEdits({ getState, renderer }),
+        canGrab = () => true,
     } = options;
 
     const deltaToWorld = screenDeltaToWorld ?? ((d: Point) => d);
@@ -60,8 +69,10 @@ export function setupInteraction(options: InteractionSetupOptions): () => void {
     const viewportController = new ViewportController(viewportTransform, onViewportChanged);
 
     const snapRotation = getSnapTolerances
-        ? new SnapProximityRotationController({ getState, getTolerances: getSnapTolerances })
+        ? new SnapProximityRotationController({ getState, getTolerances: getSnapTolerances, canSnapTo: canGrab })
         : null;
+
+    let dragStarts = new Map<number, Point>();
 
     const moveSelection = (groupId: number, delta: Point): void => {
         const ids = expandToSelection(groupId);
@@ -96,6 +107,7 @@ export function setupInteraction(options: InteractionSetupOptions): () => void {
             moveGroup: moveSelection,
             bringToFront(groupId) {
                 const ids = expandToSelection(groupId);
+                dragStarts = new Map(readGroupTransforms(getState(), ids).map(({ id, x, y }) => [id, { x, y }]));
                 tableEdits.hold(ids, { raise: true });
                 for (const id of ids) renderer.setGroupDragging(id, true);
             },
@@ -114,6 +126,7 @@ export function setupInteraction(options: InteractionSetupOptions): () => void {
                 const state = getState();
                 const rects: Array<{ id: number; rect: ScreenRect }> = [];
                 for (const group of state.groups) {
+                    if (!canGrab(group.id)) continue;
                     const rect = groupScreenRect(
                         group,
                         state.piecesById,
@@ -156,6 +169,7 @@ export function setupInteraction(options: InteractionSetupOptions): () => void {
 
         onPieceTap: (pieceId, _evt) => {
             const group = getGroupForPiece(getState(), pieceId);
+            if (!canGrab(group.id)) return;
             rotationFocus?.setFocus(group.id);
             if (!selectionManager?.toolActive) return;
             selectionManager.toggle(group.id);
@@ -166,6 +180,11 @@ export function setupInteraction(options: InteractionSetupOptions): () => void {
         onPieceDrag: {
             start: (pieceId, evt) => {
                 rotationFocus?.clearFocus();
+                const { id: pressedId } = getGroupForPiece(getState(), pieceId);
+                if (!canGrab(pressedId)) return;
+                for (const id of expandToSelection(pressedId)) {
+                    if (!canGrab(id)) selectionManager?.deselect(id);
+                }
                 dragController.handlePointerDown(pieceId, evt);
                 const drag = dragController.getActiveDrag();
                 if (!drag) return;
@@ -254,9 +273,43 @@ export function setupInteraction(options: InteractionSetupOptions): () => void {
         },
     });
 
-    return () => {
+    function draggedGroups(): readonly number[] {
+        const drag = dragController.getActiveDrag();
+        return drag ? expandToSelection(drag.groupId) : [];
+    }
+
+    function dropGroups(groupIds: readonly number[]): void {
+        const drag = dragController.getActiveDrag();
+        const dragged = draggedGroups();
+        for (const id of groupIds) {
+            if (dragged.includes(id)) renderer.setGroupDragging(id, false);
+            selectionManager?.deselect(id);
+        }
+        if (!drag || !groupIds.includes(drag.groupId)) return;
+
+        const next = dragged.find((id) => !groupIds.includes(id) && dragStarts.has(id));
+        if (next === undefined) {
+            dragController.abandon();
+            autoPan?.stop();
+            snapRotation?.stop();
+            return;
+        }
+        dragController.handOver(next, dragStarts.get(next)!);
+        autoPan?.start(next);
+    }
+
+    function deselectIdleGroups(groupIds: readonly number[]): void {
+        const dragged = draggedGroups();
+        for (const id of groupIds) {
+            if (!dragged.includes(id)) selectionManager?.deselect(id);
+        }
+    }
+
+    function tearDown(): void {
         autoPan?.stop();
         dragRender.cancel();
         router.destroy();
-    };
+    }
+
+    return Object.assign(tearDown, { dropGroups, deselectIdleGroups });
 }

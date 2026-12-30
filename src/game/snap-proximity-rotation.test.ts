@@ -10,7 +10,7 @@ import {
     makeWideRowScenario,
 } from '../test-helpers/fixtures.js';
 import { measureEdgeAlignment } from './merge-detection.js';
-import { buildProximityContext, type ProximityContext } from './snap-proximity-context.js';
+import { buildProximityContext, selectStickyWinner, type ProximityContext } from './snap-proximity-context.js';
 import { computeSnapProximityRotation, ROTATION_COMPLETE_AT_FRACTION as F } from './snap-proximity-rotation.js';
 import { getBorderEdges, getGroup, getPiece } from '../model/helpers.js';
 import { rotateGroup } from './rotate-group.js';
@@ -256,6 +256,52 @@ describe('piece-anchored assist pivot (issue #530)', () => {
             expect(result.pivotLocal.y).toBeCloseTo(50);
         },
     );
+});
+
+describe('mates that may not be snapped to', () => {
+    it('are passed over for the next best, from the moment the predicate turns them down', () => {
+        const { state } = makeTwoMatedEndsRow(1);
+        const barred = new Set<number>();
+        const ctx = buildProximityContext(state, 11, TOL, undefined, (id) => !barred.has(id))!;
+        const group = getGroup(state, 11);
+        const winner = () => selectStickyWinner(state, group, ctx)?.candidate;
+
+        const closest = winner()!;
+        expect(closest.piece.id).toBe(1);
+        barred.add(closest.mateGroup.id);
+        const next = winner()!;
+        expect(next.piece.id).toBe(5);
+        barred.add(next.mateGroup.id);
+        expect(winner()).toBeUndefined();
+    });
+});
+
+describe('a dragged group that changed after the drag began', () => {
+    function draggedRow() {
+        const { state } = makeTwoMatedEndsRow(1);
+        const ctx = buildProximityContext(state, 11, TOL)!;
+        const group = getGroup(state, 11);
+        const winner = () => selectStickyWinner(state, group, ctx)?.candidate.piece.id;
+        return { state, group, winner };
+    }
+
+    it('passes over a piece it has lost', () => {
+        const { group, winner } = draggedRow();
+        expect(winner()).toBe(1);
+
+        group.pieces.delete(1);
+
+        expect(winner()).toBe(5);
+    });
+
+    it('passes over a mate it has taken in', () => {
+        const { state, group, winner } = draggedRow();
+
+        group.pieces.set(0, { x: -100, y: 0 });
+        state.pieceToGroup.set(0, group);
+
+        expect(winner()).toBe(5);
+    });
 });
 
 describe('sticky winner latch', () => {

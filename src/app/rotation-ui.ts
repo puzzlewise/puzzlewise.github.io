@@ -14,6 +14,8 @@ import type { TableEdits } from '../interaction/table-edits.js';
 
 export interface RotationUi {
     syncVisibility: (state: GameState | undefined) => void;
+    dropGroups: (groupIds: readonly number[]) => void;
+    unfocusIdleGroups: (groupIds: readonly number[]) => void;
 }
 
 export function createRotationUi(deps: {
@@ -30,6 +32,7 @@ export function createRotationUi(deps: {
     ) => boolean;
     onCompleted: (state: GameState) => void;
     tableEdits: TableEdits;
+    canGrab?: (groupId: number) => boolean;
 }): RotationUi {
     const {
         container,
@@ -41,6 +44,7 @@ export function createRotationUi(deps: {
         applyMerge,
         onCompleted,
         tableEdits,
+        canGrab = () => true,
     } = deps;
 
     function getFocusedGroupScreenBounds(
@@ -67,7 +71,7 @@ export function createRotationUi(deps: {
             const state = getState();
             if (!state) return;
             const group = state.groupsById.get(groupId);
-            if (!group) return;
+            if (!group || !canGrab(groupId)) return;
 
             const deltaDeg = direction === 'cw' ? 90 : -90;
             tableEdits.commit([groupId], () => {
@@ -84,6 +88,7 @@ export function createRotationUi(deps: {
     const snapPosition = new SnapProximityPositionController({
         getState,
         getTolerances: activeSnapTolerances,
+        canSnapTo: canGrab,
     });
 
     let manualPivot: { groupId: number; pivotLocal: Point } | null = null;
@@ -102,9 +107,9 @@ export function createRotationUi(deps: {
             const state = getState();
             if (!state) return null;
             const group = state.groupsById.get(groupId);
-            if (!group) return null;
+            if (!group || !canGrab(groupId)) return null;
             const picked = pickManualRotationPivot(
-                state, group, activeSnapTolerances(state).tolerancePx,
+                state, group, activeSnapTolerances(state).tolerancePx, canGrab,
             );
             if (picked) snapPosition.start(groupId, picked.pieceId);
             let pivotLocal = picked?.pivotLocal ?? null;
@@ -144,7 +149,7 @@ export function createRotationUi(deps: {
 
             let completed = false;
             tableEdits.commit([groupId], () => {
-                const result = processDrop(groupId, state, tolerancePx, rotationToleranceDeg);
+                const result = processDrop(groupId, state, tolerancePx, rotationToleranceDeg, canGrab);
                 if (!result) return [];
                 completed = applyMerge(state, result, [result.group.id]);
                 return result.merges;
@@ -179,5 +184,19 @@ export function createRotationUi(deps: {
         }
     }
 
-    return { syncVisibility };
+    function dropGroups(groupIds: readonly number[]): void {
+        if (manualPivot && groupIds.includes(manualPivot.groupId)) uncommittedHold = false;
+        clearFocusOn(groupIds);
+    }
+
+    function unfocusIdleGroups(groupIds: readonly number[]): void {
+        if (!manualPivot) clearFocusOn(groupIds);
+    }
+
+    function clearFocusOn(groupIds: readonly number[]): void {
+        const focused = rotationFocus.focusedGroupId;
+        if (focused !== null && groupIds.includes(focused)) rotationFocus.clearFocus();
+    }
+
+    return { syncVisibility, dropGroups, unfocusIdleGroups };
 }

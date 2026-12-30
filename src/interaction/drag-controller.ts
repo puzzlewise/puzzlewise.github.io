@@ -93,6 +93,14 @@ export class DragController {
         this.drag = null;
     }
 
+    handOver(groupId: number, startPosition: Point): void {
+        if (this.drag) this.drag = { ...this.drag, groupId, startPosition };
+    }
+
+    abandon(): void {
+        this.drag = null;
+    }
+
     cancel(): void {
         if (!this.drag) return;
 

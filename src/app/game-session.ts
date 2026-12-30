@@ -3,7 +3,7 @@ import type { MergeResult } from '../game/group-merging.js';
 import { processDrop } from '../game/index.js';
 import { reorderGroupsAfterDrop } from '../game/z-order.js';
 import { setupInteraction } from '../interaction/index.js';
-import type { RotationFocus, ViewportTransform } from '../interaction/index.js';
+import type { Interaction, RotationFocus, ViewportTransform } from '../interaction/index.js';
 import type { SelectionManager } from '../interaction/selection-manager.js';
 import type { Renderer } from '../renderer/index.js';
 import { diagnostics } from '../diagnostics.js';
@@ -15,6 +15,8 @@ export interface GameSession {
     hasPlayableGame(): boolean;
     install(state: GameState): void;
     uninstall(): void;
+    dropGroups(groupIds: readonly number[]): void;
+    deselectIdleGroups(groupIds: readonly number[]): void;
     restoreSelection(saved: readonly number[]): void;
 }
 
@@ -36,6 +38,7 @@ export function createGameSession(deps: {
     onViewportChanged: () => void;
     applyTransform: () => void;
     tableEdits: TableEdits;
+    canGrab?: (groupId: number) => boolean;
 }): GameSession {
     const {
         container,
@@ -51,10 +54,11 @@ export function createGameSession(deps: {
         onViewportChanged,
         applyTransform,
         tableEdits,
+        canGrab = () => true,
     } = deps;
 
     let installed: GameState | undefined;
-    let teardown: (() => void) | null = null;
+    let interaction: Interaction | null = null;
 
     return {
         current(): GameState | undefined {
@@ -62,13 +66,13 @@ export function createGameSession(deps: {
         },
 
         hasPlayableGame(): boolean {
-            return teardown !== null;
+            return interaction !== null;
         },
 
         uninstall(): void {
-            if (teardown) {
-                teardown();
-                teardown = null;
+            if (interaction) {
+                interaction();
+                interaction = null;
             }
             installed = undefined;
         },
@@ -78,9 +82,9 @@ export function createGameSession(deps: {
             rotationFocus.clearFocus();
             cancelPendingSave();
 
-            if (teardown) {
-                teardown();
-                teardown = null;
+            if (interaction) {
+                interaction();
+                interaction = null;
             }
 
             installed = state;
@@ -89,7 +93,7 @@ export function createGameSession(deps: {
 
             const liveState = (): GameState => installed ?? state;
 
-            teardown = setupInteraction({
+            interaction = setupInteraction({
                 container,
                 renderer,
                 viewportTransform,
@@ -108,13 +112,15 @@ export function createGameSession(deps: {
                     let merged = false;
                     let completed = false;
                     tableEdits.commit(droppedGroupIds, () => {
-                        const result = processDrop(groupId, current, tolerancePx, rotationToleranceDeg);
+                        const result = processDrop(groupId, current, tolerancePx, rotationToleranceDeg, canGrab);
                         if (result) {
                             merged = true;
                             completed = applyMerge(current, result, droppedGroupIds);
                             return result.merges;
                         }
-                        reorderGroupsAfterDrop(droppedGroupIds, current, (id) => tableEdits.raise(id));
+                        reorderGroupsAfterDrop(droppedGroupIds, current, (id) => {
+                            if (canGrab(id)) tableEdits.raise(id);
+                        });
                         return [];
                     });
                     if (completed) onCompleted(current);
@@ -130,7 +136,16 @@ export function createGameSession(deps: {
                 selectionManager,
                 rotationFocus,
                 tableEdits,
+                canGrab,
             });
+        },
+
+        dropGroups(groupIds: readonly number[]): void {
+            interaction?.dropGroups(groupIds);
+        },
+
+        deselectIdleGroups(groupIds: readonly number[]): void {
+            interaction?.deselectIdleGroups(groupIds);
         },
 
         restoreSelection(savedSelection: readonly number[]): void {

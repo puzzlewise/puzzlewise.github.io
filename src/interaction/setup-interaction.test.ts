@@ -70,6 +70,7 @@ function createFakeRenderer(pieceAt: (point: { x: number; y: number }) => number
         animateGroupRotation: vi.fn(() => Promise.resolve()),
         setGroupDragging: vi.fn(),
         setGroupSelected: vi.fn(),
+        setGroupHeld: vi.fn(),
         setAppearance: vi.fn(),
         pieceIdAtPoint: vi.fn(pieceAt),
         photoSettled: vi.fn(() => new Promise<'loaded' | 'failed'>(() => {})),
@@ -712,6 +713,27 @@ describe('snap proximity rotation', () => {
         expect(state.groupsById.get(8)!.rotation).toBeCloseTo(10);
     });
 
+    it('does not rotate the dragged group toward a mate the player cannot grab', () => {
+        const container = createFakeContainer();
+        const state = makeFreeRotationState();
+
+        setupInteraction({
+            container: container as unknown as HTMLElement,
+            renderer: createFakeRenderer(() => 1),
+            viewportTransform: new ViewportTransform(),
+            getState: () => state,
+            onStateChanged: vi.fn(),
+            onDrop: vi.fn(),
+            onViewportChanged: vi.fn(),
+            getSnapTolerances,
+            canGrab: (id) => id !== 7,
+        });
+
+        dragPieceOne(container, toXMidpoint);
+
+        expect(state.groupsById.get(8)!.rotation).toBeCloseTo(18);
+    });
+
     it('does not rotate when rotation mode is not free', () => {
         const container = createFakeContainer();
         const state = makeFreeRotationState('quarter-turn');
@@ -1179,5 +1201,233 @@ describe('setupInteraction — drag render batching', () => {
         runFrame();
 
         expect(onStateChanged).toHaveBeenCalledOnce();
+    });
+});
+
+describe('setupInteraction — groups the player cannot grab', () => {
+    let frames: FrameRequestCallback[];
+
+    beforeEach(() => {
+        vi.mocked(loadOffsetDragPreference).mockReturnValue(false);
+        frames = [];
+        globalThis.requestAnimationFrame = vi.fn((cb: FrameRequestCallback) => frames.push(cb));
+    });
+
+    function setup({ selected = [], held = [] }: { selected?: number[]; held?: number[] } = {}) {
+        const container = createFakeContainer();
+        const renderer = createFakeRenderer(() => 3);
+        const state = makeGameState({
+            pieces: [3, 4, 5].map((id) => makeRectPiece({ id })),
+            groups: [
+                makeGroup(7, [3], { x: 10, y: 20 }),
+                makeGroup(8, [4], { x: 200, y: 100 }),
+                makeGroup(9, [5], { x: 300, y: 100 }),
+            ],
+        });
+        const selectionManager = new SelectionManager();
+        if (selected.length > 0) {
+            selectionManager.toolActive = true;
+            selectionManager.selectMany(selected);
+        }
+        const rotationFocus = new RotationFocus();
+        const heldByOthers = new Set(held);
+        const edits: TableEdit[] = [];
+        const tableEdits = createTableEdits({ getState: () => state, renderer });
+        tableEdits.setListener((edit) => edits.push(edit));
+        const onDrop = vi.fn();
+        const interaction = setupInteraction({
+            container: container as unknown as HTMLElement,
+            renderer,
+            viewportTransform: new ViewportTransform(),
+            getState: () => state,
+            onStateChanged: vi.fn(),
+            onDrop,
+            onViewportChanged: vi.fn(),
+            panViewport: vi.fn(),
+            selectionManager,
+            rotationFocus,
+            tableEdits,
+            canGrab: (id) => !heldByOthers.has(id),
+        });
+        const target = container as unknown as EventTarget;
+        const press = () => container.fire('pointerdown', fakePointerEvent({ target, clientX: 300, clientY: 300 }));
+        const moveTo = (clientX: number) => container.fire('pointermove', fakePointerEvent({ clientX, clientY: 300 }));
+        const release = (clientX: number) => container.fire('pointerup', fakePointerEvent({ clientX, clientY: 300 }));
+        const startDrag = () => {
+            press();
+            moveTo(320);
+        };
+        const xOf = (id: number) => state.groupsById.get(id)!.position.x;
+        const idsIn = (edit: TableEdit) => (edit.kind === 'hold' ? edit.groupIds : edit.groups.map(({ id }) => id));
+        return {
+            container, renderer, selectionManager, rotationFocus, edits, onDrop, interaction,
+            heldByOthers, press, moveTo, release, startDrag, xOf, idsIn,
+        };
+    }
+
+    it('starts no drag on one', () => {
+        const { renderer, edits, onDrop, startDrag, moveTo, release, xOf } = setup({ held: [7] });
+
+        startDrag();
+        moveTo(340);
+        release(340);
+
+        expect(edits).toEqual([]);
+        expect(xOf(7)).toBe(10);
+        expect(renderer.setGroupDragging).not.toHaveBeenCalled();
+        expect(onDrop).not.toHaveBeenCalled();
+    });
+
+    it('neither selects nor focuses one on a tap', () => {
+        const { selectionManager, rotationFocus, press, release } = setup({ held: [7], selected: [8] });
+
+        press();
+        release(300);
+
+        expect([...selectionManager.selectedGroupIds]).toEqual([8]);
+        expect(rotationFocus.focusedGroupId).toBeNull();
+    });
+
+    it('leaves one behind, deselected, when the selection is dragged', () => {
+        const { selectionManager, edits, startDrag, moveTo, xOf, idsIn } = setup({ selected: [7, 8, 9], held: [8] });
+
+        startDrag();
+        moveTo(330);
+
+        expect(edits.map(idsIn)).toEqual([[7, 9], [7, 9]]);
+        expect(xOf(8)).toBe(200);
+        expect([...selectionManager.selectedGroupIds]).toEqual([7, 9]);
+    });
+
+    it('leaves one out of a marquee', () => {
+        const { container, renderer, selectionManager } = setup({ held: [8] });
+        vi.mocked(renderer.pieceIdAtPoint).mockReturnValue(null);
+        const target = container as unknown as EventTarget;
+        const from = { target, shiftKey: true, clientX: -500, clientY: -500 };
+        container.fire('pointerdown', fakePointerEvent(from));
+        container.fire('pointermove', fakePointerEvent({ ...from, clientX: -480 }));
+        container.fire('pointermove', fakePointerEvent({ ...from, clientX: 2000, clientY: 2000 }));
+        container.fire('pointerup', fakePointerEvent({ ...from, clientX: 2000, clientY: 2000 }));
+
+        expect([...selectionManager.selectedGroupIds]).toEqual([7, 9]);
+    });
+
+    it('ends the drag without another edit when its only group is lost', () => {
+        const { renderer, edits, onDrop, interaction, startDrag, moveTo, release, xOf } = setup();
+        startDrag();
+        moveTo(5);
+        const before = xOf(7);
+        edits.length = 0;
+
+        interaction.dropGroups([7]);
+        frames.splice(0).forEach((frame) => frame(16));
+        frames.splice(0).forEach((frame) => frame(32));
+        moveTo(360);
+        release(360);
+
+        expect(edits).toEqual([]);
+        expect(xOf(7)).toBe(before);
+        expect(renderer.setGroupDragging).toHaveBeenLastCalledWith(7, false);
+        expect(onDrop).not.toHaveBeenCalled();
+    });
+
+    it('commits nothing when a drag that lost its only group is canceled', () => {
+        const { container, edits, interaction, startDrag } = setup();
+        startDrag();
+        edits.length = 0;
+
+        interaction.dropGroups([7]);
+        container.fire('pointercancel', fakePointerEvent());
+
+        expect(edits).toEqual([]);
+    });
+
+    it.each([
+        ['another selected group', 8, 7, [7, 9]],
+        ['the group under the pointer', 7, 8, [8, 9]],
+    ])('goes on with the rest of the selection when it loses %s', (_name, lost, dropped, rest) => {
+        const s = setup({ selected: [7, 8, 9] });
+        s.startDrag();
+        s.moveTo(330);
+        const lostAt = s.xOf(lost);
+        const restAt = rest.map(s.xOf);
+        s.edits.length = 0;
+
+        s.interaction.dropGroups([lost]);
+        s.moveTo(350);
+        s.release(350);
+
+        expect(s.edits.map(s.idsIn)).toEqual([rest]);
+        expect(s.xOf(lost)).toBe(lostAt);
+        expect(rest.map(s.xOf)).toEqual(restAt.map((x) => x + 20));
+        expect(s.renderer.setGroupDragging).toHaveBeenCalledWith(lost, false);
+        expect([...s.selectionManager.selectedGroupIds]).toEqual(rest);
+        expect(s.onDrop).toHaveBeenCalledExactlyOnceWith(dropped);
+    });
+
+    it('auto-pans the rest, not the lost group, when it loses the group under the pointer at the edge', () => {
+        const s = setup({ selected: [7, 8, 9] });
+        const runFrames = (times: number[]) => times.forEach((time) => frames.splice(0).forEach((frame) => frame(time)));
+        s.startDrag();
+        s.moveTo(5);
+        runFrames([16, 32]);
+
+        s.interaction.dropGroups([7]);
+        const lostAt = s.xOf(7);
+        const restAt = [s.xOf(8), s.xOf(9)];
+        runFrames([48, 64, 80]);
+
+        expect(s.xOf(7)).toBe(lostAt);
+        expect(s.xOf(8)).not.toBe(restAt[0]);
+        expect(s.xOf(9)).not.toBe(restAt[1]);
+    });
+
+    it('does not hand the drag to a group that joined the selection after it began', () => {
+        const s = setup({ selected: [7, 8] });
+        s.startDrag();
+        s.selectionManager.deselect(8);
+        s.selectionManager.select(9);
+
+        s.interaction.dropGroups([7]);
+        s.moveTo(350);
+
+        expect(() => s.container.fire('pointercancel', fakePointerEvent())).not.toThrow();
+        expect(s.xOf(9)).toBe(300);
+    });
+
+    it('puts the rest back where it started when the drag is canceled after the group under the pointer was lost', () => {
+        const { container, edits, interaction, startDrag, moveTo, xOf, idsIn } = setup({ selected: [7, 8, 9] });
+        startDrag();
+        moveTo(350);
+        interaction.dropGroups([7]);
+        moveTo(380);
+        container.fire('pointercancel', fakePointerEvent());
+
+        expect([xOf(8), xOf(9)]).toEqual([200, 300]);
+        const commits = edits.filter(({ kind }) => kind === 'commit');
+        expect(commits.map(idsIn)).toEqual([[8, 9]]);
+    });
+
+    it('deselects lost groups, and passes over unknown ones, with no drag in progress', () => {
+        const { selectionManager, edits, interaction } = setup({ selected: [7, 8] });
+
+        interaction.dropGroups([8, 99]);
+
+        expect([...selectionManager.selectedGroupIds]).toEqual([7]);
+        expect(edits).toEqual([]);
+    });
+
+    it('deselects groups another player took unless they are being dragged, because the room may still grant those', () => {
+        const { selectionManager, interaction, startDrag } = setup({ selected: [7, 8] });
+
+        startDrag();
+        interaction.deselectIdleGroups([7, 8]);
+        expect([...selectionManager.selectedGroupIds]).toEqual([7, 8]);
+
+        interaction.dropGroups([7]);
+        interaction.dropGroups([8]);
+        selectionManager.selectMany([7, 8]);
+        interaction.deselectIdleGroups([8]);
+        expect([...selectionManager.selectedGroupIds]).toEqual([7]);
     });
 });

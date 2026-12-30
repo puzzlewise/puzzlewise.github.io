@@ -9,7 +9,9 @@ import type { MergeCandidate } from './merge-detection.js';
 import { getWorldPosition, rotatePoint } from '../model/helpers.js';
 import {
     makeGameState,
+    makeCenteredGroup,
     makeLegacyClassicMateScenarios,
+    makeMatedRow,
     makePiece,
     makeRectPiece,
     makeWideRowScenario,
@@ -626,5 +628,26 @@ describe('merge application agrees with the measured snap on legacy-Classic geom
             );
         }
         expect(worstGap).toBeLessThan(1e-6);
+    });
+});
+
+describe('processDrop with groups that may not be merged with', () => {
+    function row() {
+        const pieces = makeMatedRow(3);
+        const groups = pieces.map(({ id }) => makeCenteredGroup(id, id, { x: 50 + id * 100, y: 50 }));
+        return makeGameState({ pieces, groups });
+    }
+    const drop = (state: ReturnType<typeof row>, id: number, barred: number) =>
+        processDrop(id, state, TEST_MERGE_TOLERANCE_PX, TEST_MERGE_ROTATION_TOLERANCE_DEG, (other) => other !== barred);
+
+    it('merges with the other mates only', () => {
+        const state = row();
+
+        expect(drop(state, 1, 2)!.merges).toEqual([{ from: 1, into: 0 }]);
+        expect(state.groups.map(({ id }) => id)).toEqual([0, 2]);
+    });
+
+    it('merges nothing when the dropped group itself is barred', () => {
+        expect(drop(row(), 1, 1)).toBeNull();
     });
 });

@@ -5,8 +5,9 @@ import type { GameState } from '../model/types.js';
 import type { RoomInvite, ServerMessage } from '../rooms/protocol.js';
 import { hideLoadingOverlay, showLoadingOverlay, showToast } from '../ui/index.js';
 import { openRoomConnection, type ConnectionDeps, type RoomEnd } from './connection.js';
+import { PLAYER_COLORS } from './player-colors.js';
 import { applyRoomTable, buildRoomGame } from './room-game.js';
-import { startRoomSync, type RoomSync } from './room-sync.js';
+import { holdsOfOthers, startRoomSync, type RoomSync } from './room-sync.js';
 
 export { createRoom } from './create-room.js';
 export { parseInvite } from './invite.js';
@@ -41,6 +42,7 @@ export async function openRoom(
     let snapshot: Snapshot | null = null;
     let installed = false;
     let sync: RoomSync | null = null;
+    let outlined: readonly number[] = [];
     let settleArrival = (): void => {};
     const arrival = new Promise<void>((resolve) => { settleArrival = resolve; });
 
@@ -120,17 +122,29 @@ export async function openRoom(
                 renderer.setGroupOrder(next);
             },
             onChanged: (change) => deps.onRemoteChange(state, change),
-            onHolds: () => {},
+            onHolds: showHolds,
             onPlayers: () => {},
-            onRefused: () => renderer.renderState(state),
+            onRefused(groupIds) {
+                deps.onRefused(groupIds);
+                renderer.renderState(state);
+            },
             onBroken: () => fail(CONNECTION_LOST),
             timers: transport.timers,
         });
         sync = started;
+        const heldAtStart = holdsOfOthers(holds, you);
+        if (heldAtStart.size > 0) showHolds(heldAtStart);
         hideLoadingOverlay();
         for (const message of waiting.splice(0)) started.receive(message);
 
         return started;
+    }
+
+    function showHolds(holds: ReadonlyMap<number, number>): void {
+        for (const id of outlined) if (!holds.has(id)) renderer.setGroupHeld(id, null);
+        for (const [id, color] of holds) renderer.setGroupHeld(id, PLAYER_COLORS[color]);
+        outlined = [...holds.keys()];
+        deps.onHeldByOthers(outlined);
     }
 
     function fail(toast: string): void {

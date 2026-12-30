@@ -21,6 +21,7 @@ export interface ProximityContext {
     tolerancePx: number;
     rotationToleranceDeg: number;
     readonly latchedCandidateIndex: number | null;
+    canSnapTo?: (groupId: number) => boolean;
 }
 
 export function selectStickyWinner(
@@ -31,8 +32,9 @@ export function selectStickyWinner(
     const measureQualifying = (
         candidate: GroupBorderEdge,
     ): EdgeAlignmentMeasurement | null => {
+        if (!group.pieces.has(candidate.piece.id)) return null;
         const mateGroup = getGroupForPiece(state, candidate.matePiece.id);
-        if (mateGroup === group) return null;
+        if (mateGroup === group || ctx.canSnapTo?.(mateGroup.id) === false) return null;
         const m = measureEdgeAlignment(
             candidate.piece, candidate.edge, group,
             candidate.matePiece, candidate.mateEdge, mateGroup,
@@ -69,6 +71,7 @@ export function buildProximityContext(
     movedGroupId: number,
     tolerances: SnapTolerances,
     anchorPieceId?: number,
+    canSnapTo?: (groupId: number) => boolean,
 ): ProximityContext | null {
     const { tolerancePx, rotationToleranceDeg } = tolerances;
     if (state.rotationMode !== 'free') return null;
@@ -90,5 +93,6 @@ export function buildProximityContext(
         tolerancePx,
         rotationToleranceDeg,
         latchedCandidateIndex: null,
+        canSnapTo,
     };
 }

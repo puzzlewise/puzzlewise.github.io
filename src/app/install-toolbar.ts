@@ -25,6 +25,7 @@ export interface InstallToolbarDeps {
     installBackgroundColorControl: (toolbar: HTMLElement) => BackgroundColorControl;
     solve: () => void;
     tableEdits: TableEdits;
+    canGrab?: (groupId: number) => boolean;
 }
 
 export function installToolbar(deps: InstallToolbarDeps): BackgroundColorControl {
@@ -38,6 +39,7 @@ export function installToolbar(deps: InstallToolbarDeps): BackgroundColorControl
         installBackgroundColorControl,
         solve,
         tableEdits,
+        canGrab = () => true,
     } = deps;
 
     createSelectToolButton({ container, selectionManager });
@@ -63,7 +65,9 @@ export function installToolbar(deps: InstallToolbarDeps): BackgroundColorControl
         onGatherPieces: () => {
             const state = session.current();
             if (!state) return;
-            tableEdits.commit(state.groups.map((g) => g.id), () => {
+            const gathered = state.groups.map((g) => g.id).filter(canGrab);
+            if (gathered.length === 0 && state.groups.length > 0) return;
+            tableEdits.commit(gathered, () => {
                 fitView(state, selectionManager.selectedGroupIds);
                 return [];
             });

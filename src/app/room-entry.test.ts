@@ -43,6 +43,8 @@ describe('createRoomEntry', () => {
             flushSoloSave: vi.fn(record('flush')),
             fitView: vi.fn(),
             onRemoteChange: vi.fn(),
+            onHeldByOthers: vi.fn(),
+            onRefused: vi.fn(),
         };
         cancelSoloStarts = vi.fn(record('cancel'));
         ensureOwnPuzzle = vi.fn(record('own'));
@@ -186,5 +188,32 @@ describe('createRoomEntry', () => {
 
         expect(ensureOwnPuzzle).toHaveBeenCalledOnce();
         expect(entry.inRoom()).toBe(false);
+    });
+
+    it('knows what other players hold only while it is in the room', async () => {
+        openRoom.mockImplementation(async (_invite, _base, deps) => {
+            deps.session.install(makeGameState());
+            return { heldByOthers: (id) => id === 4, close: () => {} };
+        });
+        expect(entry.heldByOthers(4)).toBe(false);
+
+        await entry.tryOpen(HASH);
+        expect(entry.heldByOthers(4)).toBe(true);
+        expect(entry.heldByOthers(5)).toBe(false);
+
+        entry.leave();
+        expect(entry.heldByOthers(4)).toBe(false);
+    });
+
+    it('forgets what other players held when the room closes', async () => {
+        openRoom.mockImplementation(async (_invite, _base, deps) => {
+            deps.session.install(makeGameState());
+            return { heldByOthers: () => true, close: () => {} };
+        });
+        await entry.tryOpen(HASH);
+
+        openRoom.mock.calls[0][2].onRoomClosed();
+
+        expect(entry.heldByOthers(4)).toBe(false);
     });
 });

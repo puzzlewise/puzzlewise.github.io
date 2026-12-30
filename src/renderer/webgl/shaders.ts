@@ -1,6 +1,6 @@
 import { CLIP_HEADER_TEXELS, CLIP_MAX_POINTS, CLIP_SEGMENT_EPSILON, CLIP_TEXTURE_WIDTH } from './corner-clip.js';
 import { CLIP_DEPTH_EXTENTS, CLIP_LIMIT_EXTENTS } from './inner-tails.js';
-import { TRANSFORM_COS, TRANSFORM_SIN, TRANSFORM_STRIDE, TRANSFORM_TX, TRANSFORM_TY } from './scene.js';
+import { TRANSFORM_COS, TRANSFORM_HELD_COLOR, TRANSFORM_SIN, TRANSFORM_STRIDE, TRANSFORM_TX, TRANSFORM_TY } from './scene.js';
 
 export const KIND_FILL = 0;
 export const KIND_STROKE = 1;
@@ -8,6 +8,8 @@ export const KIND_HALO = 2;
 export const KIND_FRINGE = 3;
 export const KIND_MATELESS = 4;
 export const KIND_DEBUG_STROKE = 5;
+
+export const HELD_WIDTH_FACTOR = 2.5;
 
 const MATELESS_HALF_WIDTH = 1;
 const DEBUG_STROKE_HALF_WIDTH = 0.5;
@@ -81,10 +83,20 @@ vec2 rotation(vec4 t) { return vec2(t.${component(TRANSFORM_COS)}, t.${component
 vec2 translation(vec4 t) { return vec2(t.${component(TRANSFORM_TX)}, t.${component(TRANSFORM_TY)}); }
 `;
 
+const heldColorAt = `
+vec3 heldColorAt(int slot) {
+    int texel = slot * ${TRANSFORM_TEXELS_PER_SLOT} + ${Math.floor(TRANSFORM_HELD_COLOR / 4)};
+    return texelFetch(${u.transforms}, ivec2(texel % ${TRANSFORM_TEXTURE_WIDTH}, texel / ${TRANSFORM_TEXTURE_WIDTH}), 0).${'xyzw'.slice(TRANSFORM_HELD_COLOR % 4)};
+}
+`;
+
 const strokeExtent = `
+float outlineHalfWidth() {
+    return ${u.constantWidth} ? ${u.halfWidth} / ${u.scale} : ${u.halfWidth};
+}
+
 float strokeExtent() {
-    float halfWidth = ${u.constantWidth} ? ${u.halfWidth} / ${u.scale} : ${u.halfWidth};
-    return halfWidth + 0.5 / (${u.scale} * ${u.pixelRatio});
+    return outlineHalfWidth() + 0.5 / (${u.scale} * ${u.pixelRatio});
 }
 `;
 
@@ -112,13 +124,18 @@ out vec2 v_clip;
 out float v_distance;
 out float v_kind;
 out float v_layer;
-${transformAt(u.transforms)}${strokeExtent}
+out vec4 v_held;
+${transformAt(u.transforms)}${heldColorAt}${strokeExtent}
 void main() {
     int kind = int(${a.kind.name} + 0.5);
     float worldPerPixel = 1.0 / (${u.scale} * ${u.pixelRatio});
     float extent = 0.0;
+    int slot = int(${a.slot.name} + 0.5);
+    vec3 heldColor = heldColorAt(slot);
+    bool held = heldColor.r >= 0.0;
     if (kind == ${KIND_STROKE}) {
         extent = strokeExtent();
+        if (held) extent += (${glslFloat(HELD_WIDTH_FACTOR)} - 1.0) * outlineHalfWidth();
     } else if (kind == ${KIND_FRINGE}) {
         extent = worldPerPixel;
     } else if (kind == ${KIND_MATELESS}) {
@@ -129,7 +146,7 @@ void main() {
     vec2 offset = ${a.normal.name} * (${a.side.name} * extent);
     vec2 local = ${a.position.name} + offset;
 
-    vec4 t = transformAt(int(${a.slot.name} + 0.5));
+    vec4 t = transformAt(slot);
     vec2 cs = rotation(t);
     vec2 world = vec2(cs.x * local.x - cs.y * local.y, cs.y * local.x + cs.x * local.y) + translation(t);
 
@@ -145,6 +162,7 @@ void main() {
     v_distance = ${a.side.name} * extent / worldPerPixel;
     v_kind = float(kind);
     v_layer = ${a.normal.name}.x;
+    v_held = held ? vec4(heldColor, 1.0) : vec4(0.0);
 }
 `;
 
@@ -173,6 +191,7 @@ in vec2 v_clip;
 in float v_distance;
 in float v_kind;
 in float v_layer;
+in vec4 v_held;
 
 out vec4 fragColor;
 
@@ -248,21 +267,24 @@ vec4 outline() {
 
 void main() {
     int kind = int(v_kind + 0.5);
+    bool held = v_held.a > 0.5;
+    bool innerOnly = ${u.innerOnly} && !held;
     if (kind == ${KIND_FILL}) {
         fragColor = pieceColor(v_imagePosition);
     } else if (kind == ${KIND_STROKE}) {
-        if (${u.innerOnly} && v_distance > 0.0) discard;
+        if (innerOnly && v_distance > 0.0) discard;
         if (v_clip.x > -0.5 || v_clip.y > -0.5) {
             float extent = strokeExtent();
             if (v_clip.x > -0.5 && outsideCorner(int(v_clip.x + 0.5), v_imagePosition, extent)) discard;
             if (v_clip.y > -0.5 && outsideCorner(int(v_clip.y + 0.5), v_imagePosition, extent)) discard;
         }
         float halfWidth = (${u.constantWidth} ? ${u.halfWidth} : ${u.halfWidth} * ${u.scale}) * ${u.pixelRatio};
-        float far = ${u.innerOnly} ? v_distance + 0.5 : min(v_distance + 0.5, halfWidth);
+        if (held) halfWidth *= ${glslFloat(HELD_WIDTH_FACTOR)};
+        float far = innerOnly ? v_distance + 0.5 : min(v_distance + 0.5, halfWidth);
         float coverage = clamp(far - max(v_distance - 0.5, -halfWidth), 0.0, 1.0);
-        fragColor = outline() * coverage;
+        fragColor = (held ? v_held : outline()) * coverage;
     } else if (kind == ${KIND_FRINGE}) {
-        vec4 color = ${u.innerOnly} ? outline() : pieceColor(v_imagePosition);
+        vec4 color = innerOnly ? outline() : pieceColor(v_imagePosition);
         if (v_distance < 0.0) discard;
         fragColor = color * clamp(0.5 - v_distance, 0.0, 1.0);
     } else if (kind == ${KIND_HALO}) {

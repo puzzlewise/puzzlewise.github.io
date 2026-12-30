@@ -15,6 +15,7 @@ export interface DrawOrder {
     orderedGroupIds(): readonly number[];
     groupLayout(groupId: number): readonly { id: number }[];
     isOuterEdge(edgeId: number): boolean;
+    isHeld(groupId: number): boolean;
 }
 
 export function drawPasses(
@@ -124,10 +125,11 @@ export function assembleIndices(
 
     for (const groupId of order.orderedGroupIds()) {
         const layout = order.groupLayout(groupId);
+        const held = passes.fringe && order.isHeld(groupId);
         if (halos) result.push(...halos(groupId));
         if (needsEdges) outerEdgesOf(order, store, groupId, outerEdges);
         else outerEdges.length = 0;
-        if (passes.strokesUnder) {
+        if (passes.strokesUnder || held) {
             for (const edgeId of outerEdges) pushStroke(edgeId);
         }
         for (const { id } of layout) {
@@ -142,7 +144,7 @@ export function assembleIndices(
         }
         if (passes.debugStrokes) pushCopies(KIND_DEBUG_STROKE, layout);
         if (passes.mateless) pushCopies(KIND_MATELESS, layout);
-        if (passes.strokesOver) {
+        if (passes.strokesOver && !held) {
             for (const edgeId of outerEdges) pushInnerStroke(edgeId);
         }
     }

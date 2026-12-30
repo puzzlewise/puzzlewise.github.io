@@ -629,4 +629,60 @@ describe('createGameSession', () => {
         expect(selectionManager.toolActive).toBe(false);
         expect(selectionManager.hasSelection).toBe(false);
     });
+
+    describe('groups the player cannot grab', () => {
+        it('are neither merged with nor offered for grabbing', () => {
+            const canGrab = (id: number) => id !== 10;
+            const session = make({ canGrab });
+            const { piece0, piece1 } = makeMatedPiecePair();
+            const state = makeGameState({
+                pieces: [piece0, piece1],
+                groups: [makeCenteredGroup(10, 0, { x: 50, y: 50 }), makeCenteredGroup(11, 1, { x: 150, y: 50 })],
+            });
+            session.install(state);
+
+            lastInteractionOptions().onDrop(11);
+
+            expect(lastInteractionOptions().canGrab).toBe(canGrab);
+            expect(applyMerge).not.toHaveBeenCalled();
+            expect(state.groups).toHaveLength(2);
+            expect(edits).toEqual([expect.objectContaining({ kind: 'commit', merges: [], released: [11] })]);
+        });
+
+        it('are not raised from under a dropped group', () => {
+            const pieces = [
+                makeRectPiece({ id: 0, width: 100, height: 100, col: 0 }),
+                makeRectPiece({ id: 1, width: 100, height: 100, col: 1 }),
+                makeRectPiece({ id: 2, width: 20, height: 20, col: 0 }),
+                makeRectPiece({ id: 3, width: 20, height: 20, col: 0 }),
+            ];
+            const small = (id: number, pieceId: number, x: number): PieceGroup =>
+                ({ id, pieces: new Map([[pieceId, { x: 0, y: 0 }]]), position: { x, y: 40 }, rotation: 0 });
+            const large: PieceGroup = {
+                id: 7, pieces: new Map([[0, { x: 0, y: 0 }], [1, { x: 100, y: 0 }]]), position: { x: 0, y: 0 }, rotation: 0,
+            };
+            const session = make({ canGrab: (id) => id !== 8 });
+            session.install(makeGameState({ pieces, groups: [large, small(8, 2, 50), small(9, 3, 120)] }));
+            renderer.bringGroupToFront.mockClear();
+
+            lastInteractionOptions().onDrop(7);
+
+            expect(renderer.bringGroupToFront.mock.calls).toEqual([[9]]);
+            expect(edits).toEqual([expect.objectContaining({ kind: 'commit', raised: [9] })]);
+        });
+
+        it('are passed on to the interaction when lost or taken, and to nothing without a game', () => {
+            const session = make();
+            session.dropGroups([7]);
+            session.deselectIdleGroups([7]);
+
+            session.install(makeState());
+            selectionManager.toolActive = true;
+            selectionManager.selectMany([7, 8]);
+            session.dropGroups([7]);
+            expect([...selectionManager.selectedGroupIds]).toEqual([8]);
+            session.deselectIdleGroups([8]);
+            expect([...selectionManager.selectedGroupIds]).toEqual([]);
+        });
+    });
 });

@@ -211,6 +211,43 @@ describe('assembleIndices', () => {
         ));
     });
 
+    test.each([
+        ['none and shadow', { ...OUTLINE, strokesUnder: false }],
+        ['outline', OUTLINE],
+        ['inner outline', INNER],
+        ['constant-width inner outline', { ...INNER, clippedTips: true }],
+    ])('a held group gets whole strokes under its fills and none over them with piece edges: %s', (_name, passes) => {
+        const { scene, store } = setup([group(10, [[0, 0], [1, 100]])], true, acutePieces());
+        scene.setHeld(10, [1, 0, 0, 1]);
+        const s = (id: number) => wholeStroke(store, id);
+        const f = (id: number) => store.fringeIndices(id);
+
+        expect(Array.from(assembleIndices(scene, store, passes))).toEqual(concat(
+            s(0), s(2), s(3), s(5), s(6),
+            store.fillIndices(0), store.fillIndices(1),
+            f(0), f(2), f(3), f(5), f(6),
+        ));
+    });
+
+    test('a held group leaves the other groups as they are', () => {
+        const { scene, store } = setup([group(10, [[0, 0]]), group(11, [[1, 200]])]);
+        const passes = { ...OUTLINE, strokesUnder: false };
+        const plain = Array.from(assembleIndices(scene, store, passes));
+        scene.setHeld(10, [1, 0, 0, 1]);
+
+        expect(Array.from(assembleIndices(scene, store, passes))).toEqual([
+            ...concat(...[0, 1, 2, 3].map((id) => wholeStroke(store, id))),
+            ...plain,
+        ]);
+    });
+
+    test('a held group draws no stroke before the strokes are built', () => {
+        const { scene, store } = setup([group(10, [[0, 0]])], false);
+        scene.setHeld(10, [1, 0, 0, 1]);
+
+        expect(Array.from(assembleIndices(scene, store, FILLS_ONLY))).toEqual(concat(store.fillIndices(0)));
+    });
+
     test('fills only when no stroke pass is enabled', () => {
         const { scene, store } = setup([group(10, [[0, 0]]), group(11, [[1, 200]])], false);
         expect(Array.from(assembleIndices(scene, store, FILLS_ONLY)))
