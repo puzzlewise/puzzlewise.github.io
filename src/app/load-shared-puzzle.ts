@@ -23,6 +23,7 @@ export interface LoadSharedPuzzleDeps {
     onGameAnalytics: (data: NewGameData, state: GameState) => void;
     replacedGameAnalytics: (savedState: GameState | undefined) => ReplacedGameData | undefined;
     hasPlayableGame: () => boolean;
+    superseded?: AbortSignal;
 }
 
 export async function loadSharedPuzzle(
@@ -31,8 +32,11 @@ export async function loadSharedPuzzle(
     deps: LoadSharedPuzzleDeps,
     source: 'shared' | 'repro' = 'shared',
 ): Promise<void> {
+    const { superseded } = deps;
+    if (superseded?.aborted) return;
     const startedAt = performance.now();
     const controller = new AbortController();
+    superseded?.addEventListener('abort', () => controller.abort(), { once: true });
     showLoadingOverlay(
         undefined,
         deps.hasPlayableGame() ? { onCancel: () => controller.abort() } : {},
@@ -63,6 +67,8 @@ export async function loadSharedPuzzle(
             },
             controller.signal,
         );
+
+        if (superseded?.aborted) return;
 
         if (payload.a) {
             state.attribution = {
@@ -117,6 +123,7 @@ export async function loadSharedPuzzle(
             diagnostics.warn('[piece-count] repro params', mismatchData);
         }
     } catch (err) {
+        if (superseded?.aborted) return;
         if (err instanceof GenerationCanceledError) {
             track('generation-canceled', {
                 source,
@@ -130,6 +137,6 @@ export async function loadSharedPuzzle(
         }
         throw err;
     } finally {
-        hideLoadingOverlay();
+        if (!superseded?.aborted) hideLoadingOverlay();
     }
 }

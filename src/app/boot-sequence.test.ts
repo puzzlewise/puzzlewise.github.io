@@ -105,6 +105,34 @@ describe('runBootSequence', () => {
         expect(d.tryLoadShared).not.toHaveBeenCalled();
         expect(start).not.toHaveBeenCalled();
         expect(install).not.toHaveBeenCalled();
+        expect(hideLoadingOverlay).not.toHaveBeenCalled();
+    });
+
+    it('stops, leaving the overlay alone, when an invite took over during a share link check', async () => {
+        saveNewPuzzle(makeSavedGameState(), [0]);
+        const intent = new AbortController();
+        await runBootSequence(deps({
+            superseded: intent.signal,
+            tryLoadShared: vi.fn(async () => {
+                intent.abort();
+                return false;
+            }),
+        }));
+        expect(install).not.toHaveBeenCalled();
+        expect(start).not.toHaveBeenCalled();
+        expect(hideLoadingOverlay).not.toHaveBeenCalled();
+    });
+
+    it('starts nothing once the corrupt-save dialog closes if an invite took over behind it', async () => {
+        localStorage.setItem(STORAGE_KEY, 'garbage');
+        const intent = new AbortController();
+        const d = deps({ superseded: intent.signal });
+        const boot = runBootSequence(d);
+        await flushUntil(() => d.container.querySelector('.corrupt-save-btn') !== null);
+        intent.abort();
+        dismissCorruptSaveDialog(d.container);
+        await boot;
+        expect(start).not.toHaveBeenCalled();
     });
 
     it('goes on to the saved game when no room opened', async () => {

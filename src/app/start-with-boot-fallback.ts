@@ -13,6 +13,7 @@ export async function startWithBootFallback(opts: {
     cutStyle: string;
     startFallback: () => Promise<void>;
     hasPlayableGame: () => boolean;
+    superseded?: AbortSignal;
 }): Promise<void> {
     const started = await runWithErrorReport({
         run: async () => {
@@ -26,7 +27,7 @@ export async function startWithBootFallback(opts: {
         phase: 'boot',
         fallback: false,
     });
-    if (started) return;
+    if (started || opts.superseded?.aborted) return;
 
     if (opts.hasPlayableGame()) return;
 
@@ -43,6 +44,7 @@ export async function startWithBootFallback(opts: {
         fallback: false,
     });
 
+    if (opts.superseded?.aborted) return;
     if (recovered || opts.hasPlayableGame()) {
         showToast(FALLBACK_STARTED_TOAST);
         return;

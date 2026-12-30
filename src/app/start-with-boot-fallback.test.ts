@@ -143,4 +143,23 @@ describe('startWithBootFallback', () => {
         expect(showToast).toHaveBeenCalledTimes(1);
         expect(showToast).toHaveBeenCalledWith(FALLBACK_STARTED_TOAST);
     });
+
+    it.each(['start', 'fallback'])('says nothing and starts nothing more once superseded during the %s', async (during) => {
+        const intent = new AbortController();
+        const startFallback = vi.fn(async () => intent.abort());
+
+        await startWithBootFallback({
+            cutStyle: 'wavy',
+            start: async () => {
+                if (during === 'start') intent.abort();
+                throw new Error('first');
+            },
+            startFallback,
+            hasPlayableGame: () => false,
+            superseded: intent.signal,
+        });
+
+        expect(startFallback).toHaveBeenCalledTimes(during === 'start' ? 0 : 1);
+        expect(showToast).not.toHaveBeenCalled();
+    });
 });

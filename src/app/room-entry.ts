@@ -40,7 +40,9 @@ export interface RoomCode {
 
 export interface RoomEntryDeps {
     loadRoomCode: () => Promise<RoomCode>;
-    roomDeps: OpenRoomDeps;
+    roomDeps: Omit<OpenRoomDeps, 'onRoomClosed'>;
+    cancelSoloStarts(): void;
+    ensureOwnPuzzle(): void;
 }
 
 export interface RoomEntry {
@@ -52,18 +54,27 @@ export interface RoomEntry {
 interface Visit {
     controller: AbortController;
     installed: boolean;
-    replacedRoom: boolean;
 }
 
-export function createRoomEntry({ loadRoomCode, roomDeps }: RoomEntryDeps): RoomEntry {
+export function createRoomEntry(
+    { loadRoomCode, roomDeps, cancelSoloStarts, ensureOwnPuzzle }: RoomEntryDeps,
+): RoomEntry {
     let visit: Visit | null = null;
+    let loading = 0;
+    let departures = 0;
 
     async function tryOpen(inviteHash: string): Promise<boolean> {
-        let code: RoomCode;
+        const departuresBefore = departures;
+        let code: RoomCode | null = null;
+        loading += 1;
         try {
             code = await loadRoomCode();
         } catch (error) {
             diagnostics.warn('[rooms] could not load the room code', error);
+        }
+        loading -= 1;
+        if (departures !== departuresBefore) return true;
+        if (!code) {
             showToast("Couldn't join the room");
             return false;
         }
@@ -82,10 +93,10 @@ export function createRoomEntry({ loadRoomCode, roomDeps }: RoomEntryDeps): Room
     }
 
     async function enter(openRoom: OpenRoom, invite: RoomInvite, base: URL): Promise<boolean> {
-        const replacedRoom = leave();
-        const own: Visit = { controller: new AbortController(), installed: false, replacedRoom };
+        endVisit();
+        cancelSoloStarts();
+        const own: Visit = { controller: new AbortController(), installed: false };
         visit = own;
-        let closed = false;
 
         const handle = await openRoom(invite, base, {
             ...roomDeps,
@@ -97,26 +108,30 @@ export function createRoomEntry({ loadRoomCode, roomDeps }: RoomEntryDeps): Room
                 uninstall: () => roomDeps.session.uninstall(),
             },
             onRoomClosed() {
-                closed = true;
                 visit = null;
-                roomDeps.onRoomClosed();
+                ensureOwnPuzzle();
             },
         }, own.controller.signal);
 
-        if (handle) return true;
-        if (visit !== own) return closed;
+        if (handle || visit !== own) return true;
         visit = null;
-        if (replacedRoom) roomDeps.onRoomClosed();
-        return replacedRoom;
+        ensureOwnPuzzle();
+        return true;
     }
 
     function leave(): boolean {
+        departures += 1;
+        const left = endVisit();
+        return left || loading > 0;
+    }
+
+    function endVisit(): boolean {
         const left = visit;
         if (!left) return false;
         visit = null;
         left.controller.abort();
         if (left.installed) roomDeps.session.uninstall();
-        return left.installed || left.replacedRoom;
+        return true;
     }
 
     return { tryOpen, inRoom: () => visit?.installed ?? false, leave };

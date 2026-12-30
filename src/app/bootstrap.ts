@@ -184,6 +184,8 @@ export function bootstrap(
         tableEdits,
     });
 
+    let soloIntent = new AbortController();
+
     const loadRoomCode = () => import('../room-client/open-room.js');
 
     const roomEntry = createRoomEntry({
@@ -205,24 +207,21 @@ export function bootstrap(
                 renderer.renderState(state);
                 if (merged && checkAndMarkWin(state)) onPuzzleCompleted(state);
             },
-            onRoomClosed: bootOwnPuzzle,
         },
+        cancelSoloStarts() {
+            soloIntent.abort();
+            soloIntent = new AbortController();
+        },
+        ensureOwnPuzzle,
     });
 
-    const soloSession: typeof session = {
-        ...session,
-        install(state) {
-            if (roomEntry.inRoom()) roomEntry.leave();
-            session.install(state);
-        },
-    };
-
-    async function startOutsideRoom(start: () => Promise<void>): Promise<void> {
+    async function startOutsideRoom(start: (superseded: AbortSignal) => Promise<void>): Promise<void> {
         const leftRoom = roomEntry.leave();
+        const superseded = soloIntent.signal;
         try {
-            await start();
+            await start(superseded);
         } finally {
-            if (leftRoom && !session.hasPlayableGame()) bootOwnPuzzle();
+            if (leftRoom && !superseded.aborted) ensureOwnPuzzle();
         }
     }
 
@@ -277,7 +276,7 @@ export function bootstrap(
 
     const startNewGameDeps: StartNewGameDeps = {
         container: root,
-        session: soloSession,
+        session,
         resetViewport: () => {
             viewportTransform.reset();
             applyViewportTransform();
@@ -315,9 +314,11 @@ export function bootstrap(
 
     installDevHooks({
         start: (gridSize, options) =>
-            startOutsideRoom(() => startNewGame(gridSize, options, startNewGameDeps, 'dev')),
+            startOutsideRoom((superseded) =>
+                startNewGame(gridSize, options, { ...startNewGameDeps, superseded }, 'dev')),
         loadShared: (payload, savedState) =>
-            startOutsideRoom(() => loadSharedPuzzle(payload, savedState, sharedDeps, 'repro')),
+            startOutsideRoom((superseded) =>
+                loadSharedPuzzle(payload, savedState, { ...sharedDeps, superseded }, 'repro')),
         solve,
         createRoom: async () => (await loadRoomCode()).createRoom(session.current(), renderer.groupOrder()),
     });
@@ -331,7 +332,8 @@ export function bootstrap(
         onNewGame: () => openNewGameDialog({
             container: root,
             start: (gridSize, options) =>
-                startOutsideRoom(() => startNewGame(gridSize, options, startNewGameDeps)),
+                startOutsideRoom((superseded) =>
+                    startNewGame(gridSize, options, { ...startNewGameDeps, superseded })),
             currentGame: () => session.current(),
         }),
         installBackgroundColorControl: (toolbar) => installBackgroundColor({ container: toolbar }),
@@ -345,7 +347,7 @@ export function bootstrap(
 
     const sharedDeps: LoadSharedPuzzleDeps = {
         container: root,
-        session: soloSession,
+        session,
         fitView: startNewGameDeps.fitView,
         persistNewPuzzle: startNewGameDeps.persistNewPuzzle,
         backgroundColor,
@@ -356,37 +358,41 @@ export function bootstrap(
 
     const shareLinks = createShareLinkLoader({
         loadShared: (payload, savedState) =>
-            startOutsideRoom(() => loadSharedPuzzle(payload, savedState, sharedDeps)),
+            startOutsideRoom((superseded) =>
+                loadSharedPuzzle(payload, savedState, { ...sharedDeps, superseded })),
         attemptRescue: () => pwaUpdates.attemptShareLinkRescue(),
     });
 
-    const bootDeps: BootSequenceDeps = {
-        container: root,
-        session: soloSession,
-        viewportTransform,
-        applyTransform: applyViewportTransform,
-        tryOpenRoom: async () => bootInvite !== null && roomEntry.tryOpen(bootInvite),
-        tryLoadShared: () => shareLinks.tryLoad(),
-        isRescueReloadPending: () => shareLinks.isRescueReloadPending(),
-        start: (gridSize, options) => startNewGame(gridSize, options, startNewGameDeps),
-        onResumed: (state) => {
-            currentGameAnalytics = loadGameContext(state.seed);
-            puzzleImageLoad.observe(state, 'resume', currentGameAnalytics?.imagePhotoId);
-            currentGameResumed = true;
-            currentGameStartedAt = loadGameStartedAt(state.seed);
-        },
-    };
-
-    void runBootSequence(bootDeps);
-
-    function bootOwnPuzzle(): void {
-        startNewGameDeps.resetViewport();
+    function boot(sources: Pick<BootSequenceDeps, 'tryOpenRoom' | 'tryLoadShared'>): void {
+        const superseded = soloIntent.signal;
         void runBootSequence({
-            ...bootDeps,
-            tryOpenRoom: undefined,
-            tryLoadShared: async () => false,
+            ...sources,
+            container: root,
+            session,
+            viewportTransform,
+            applyTransform: applyViewportTransform,
+            superseded,
+            isRescueReloadPending: () => shareLinks.isRescueReloadPending(),
+            start: (gridSize, options) => startNewGame(gridSize, options, { ...startNewGameDeps, superseded }),
+            onResumed: (state) => {
+                currentGameAnalytics = loadGameContext(state.seed);
+                puzzleImageLoad.observe(state, 'resume', currentGameAnalytics?.imagePhotoId);
+                currentGameResumed = true;
+                currentGameStartedAt = loadGameStartedAt(state.seed);
+            },
         });
     }
+
+    function ensureOwnPuzzle(): void {
+        if (session.hasPlayableGame()) return;
+        startNewGameDeps.resetViewport();
+        boot({ tryLoadShared: async () => false });
+    }
+
+    boot({
+        tryOpenRoom: async () => bootInvite !== null && roomEntry.tryOpen(bootInvite),
+        tryLoadShared: () => shareLinks.tryLoad(),
+    });
 
     window.addEventListener('hashchange', () => {
         const invite = takeInviteHash();

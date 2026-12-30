@@ -36,17 +36,20 @@ export interface BootSequenceDeps {
     applyTransform: () => void;
     tryOpenRoom?: () => Promise<boolean>;
     tryLoadShared: () => Promise<boolean>;
+    superseded?: AbortSignal;
     isRescueReloadPending: () => boolean;
     start: (gridSize: GridSize, options: StartNewGameOptions) => Promise<void>;
     onResumed: (state: GameState) => void;
 }
 
 export async function runBootSequence(deps: BootSequenceDeps): Promise<void> {
-    try {
-        if (await deps.tryOpenRoom?.()) return;
+    if (await deps.tryOpenRoom?.()) return;
 
+    const isSuperseded = (): boolean => deps.superseded?.aborted ?? false;
+    try {
+        if (isSuperseded()) return;
         const loadedFromShare = await deps.tryLoadShared();
-        if (loadedFromShare) return;
+        if (loadedFromShare || isSuperseded()) return;
 
         const saved = loadSavedGame();
         if (saved.status === 'ok') {
@@ -72,6 +75,7 @@ export async function runBootSequence(deps: BootSequenceDeps): Promise<void> {
                     },
                 });
             });
+            if (isSuperseded()) return;
         }
 
         const preferredSizeId = loadSizePreference();
@@ -111,8 +115,9 @@ export async function runBootSequence(deps: BootSequenceDeps): Promise<void> {
                 rotationEnabled: preferredRotationEnabled,
             }),
             hasPlayableGame: () => deps.session.hasPlayableGame(),
+            superseded: deps.superseded,
         });
     } finally {
-        if (!deps.isRescueReloadPending()) hideLoadingOverlay();
+        if (!isSuperseded() && !deps.isRescueReloadPending()) hideLoadingOverlay();
     }
 }

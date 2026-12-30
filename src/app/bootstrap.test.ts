@@ -1308,6 +1308,7 @@ describe('bootstrap', () => {
     describe('in a room', () => {
         const INVITE_HASH = '#r=0123456789abcdef.fedcba9876543210fedcba9876543210';
         const PHOTO_URL = 'https://images.unsplash.com/photo-1';
+        const realWebSocket = globalThis.WebSocket;
         let request: CreateRequest;
         let sockets: FakeSocket[];
         let writes: MockInstance<typeof localStorage.setItem>;
@@ -1337,7 +1338,7 @@ describe('bootstrap', () => {
             writes.mockRestore();
             removals.mockRestore();
             vi.unstubAllEnvs();
-            Reflect.deleteProperty(globalThis, 'WebSocket');
+            globalThis.WebSocket = realWebSocket;
             history.replaceState(null, '', '/');
         });
 
@@ -1401,12 +1402,6 @@ describe('bootstrap', () => {
             bootstrap(root);
             await vi.waitFor(() => expect(createdSession().current()).toBeDefined());
             return createdSession().current()!;
-        }
-
-        function startDeps(): StartNewGameDeps {
-            const { start } = vi.mocked(installDevHooks).mock.calls[0][0];
-            void start({ cols: 2, rows: 1 }, {});
-            return vi.mocked(startNewGame).mock.calls.at(-1)![2];
         }
 
         function settleSaves(): void {
@@ -1560,17 +1555,134 @@ describe('bootstrap', () => {
             expect(runBootSequence).toHaveBeenCalledOnce();
         });
 
-        it('closes the room when a solo game that was already on its way arrives', async () => {
-            bootstrap(root);
-            const { session } = startDeps();
-            followInvite();
-            await answerJoin();
-            const late = makeUnfinishedState();
+        describe('while a solo start is under way', () => {
+            let frames: FrameRequestCallback[];
+            let heldFrames: MockInstance<typeof window.requestAnimationFrame>;
 
-            session.install(late);
+            beforeEach(async () => {
+                const boot = await vi.importActual<typeof import('./boot-sequence.js')>('./boot-sequence.js');
+                const start = await vi.importActual<typeof import('./start-new-game.js')>('./start-new-game.js');
+                vi.mocked(runBootSequence).mockImplementation(boot.runBootSequence);
+                vi.mocked(startNewGame).mockImplementation(start.startNewGame);
+                frames = [];
+                heldFrames = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => frames.push(callback));
+            });
 
-            expect(sockets[0].closed).toBe(true);
-            expect(createdSession().current()).toBe(late);
+            afterEach(() => {
+                vi.mocked(runBootSequence).mockImplementation(async () => {});
+                vi.mocked(startNewGame).mockImplementation(async () => {});
+                heldFrames.mockRestore();
+                document.querySelector('.loading-overlay')?.remove();
+            });
+
+            async function soloStarts(count: number): Promise<void> {
+                await vi.waitFor(() => expect(startNewGame).toHaveBeenCalledTimes(count));
+            }
+
+            async function finishSoloStarts(): Promise<void> {
+                for (const frame of frames.splice(0)) frame(0);
+                await Promise.all(vi.mocked(startNewGame).mock.results.map(({ value }) => value as Promise<void>));
+                await Promise.all(vi.mocked(runBootSequence).mock.results.map(({ value }) => value as Promise<void>));
+            }
+
+            function expectInRoom(state: GameState, socket: number): void {
+                expect(createdSession().current()).toBe(state);
+                expect(sockets[socket].closed).toBe(false);
+                expect(document.querySelector('.loading-overlay')).toBeNull();
+            }
+
+            it('stays in a room joined again while the puzzle after a lost connection was being made', async () => {
+                history.replaceState(null, '', `/${INVITE_HASH}`);
+                bootstrap(root);
+                await answerJoin();
+                sockets[0].closeWith(1006);
+                await soloStarts(1);
+
+                followInvite();
+                const state = await answerJoin(2);
+                await finishSoloStarts();
+
+                expectInRoom(state, 1);
+            });
+
+            it('stays in a room joined during the first boot', async () => {
+                bootstrap(root);
+                await soloStarts(1);
+                vi.mocked(track).mockClear();
+
+                followInvite();
+                const state = await answerJoin();
+                await finishSoloStarts();
+
+                expectInRoom(state, 0);
+                expect(track).not.toHaveBeenCalled();
+            });
+
+            it('starts no solo game when a second invite takes over from the one the app booted with', async () => {
+                history.replaceState(null, '', `/${INVITE_HASH}`);
+                bootstrap(root);
+                await vi.waitFor(() => expect(sockets).toHaveLength(1));
+
+                followInvite();
+                const state = await answerJoin(2);
+                await finishSoloStarts();
+
+                expect(startNewGame).not.toHaveBeenCalled();
+                expectInRoom(state, 1);
+            });
+
+            it('keeps the joining overlay up when the solo start it replaced ends', async () => {
+                bootstrap(root);
+                await soloStarts(1);
+                followInvite();
+                await vi.waitFor(() => expect(sockets).toHaveLength(1));
+
+                await finishSoloStarts();
+
+                expect(createdSession().current()).toBeUndefined();
+                expect(document.querySelector('.loading-overlay__cancel')).not.toBeNull();
+            });
+
+            it('makes a solo puzzle after all when the invite that stopped the first one is refused', async () => {
+                bootstrap(root);
+                await soloStarts(1);
+                followInvite();
+                await vi.waitFor(() => expect(sockets).toHaveLength(1));
+
+                sockets[0].closeWith(4404);
+                await soloStarts(2);
+                await finishSoloStarts();
+
+                expect(createdSession().hasPlayableGame()).toBe(true);
+                expect(document.querySelector('.loading-overlay')).toBeNull();
+            });
+
+            it('makes a solo puzzle when the invite the app booted with is refused', async () => {
+                history.replaceState(null, '', `/${INVITE_HASH}`);
+                bootstrap(root);
+                await vi.waitFor(() => expect(sockets).toHaveLength(1));
+
+                sockets[0].closeWith(4404);
+                await soloStarts(1);
+                expect(document.querySelector('.loading-overlay')).not.toBeNull();
+                await finishSoloStarts();
+
+                expect(createdSession().hasPlayableGame()).toBe(true);
+                expect(startNewGame).toHaveBeenCalledOnce();
+            });
+
+            it('lets a solo start go on when the invite cannot be read', async () => {
+                bootstrap(root);
+                await soloStarts(1);
+                history.replaceState(null, '', '/#r=nonsense');
+                window.dispatchEvent(new Event('hashchange'));
+                await vi.waitFor(() => expect(document.querySelector('.app-toast')?.textContent).toBe('Invalid invite link'));
+
+                await finishSoloStarts();
+
+                expect(createdSession().hasPlayableGame()).toBe(true);
+                expect(startNewGame).toHaveBeenCalledOnce();
+            });
         });
 
         it('closes the current room when another invite is opened', async () => {
@@ -1587,10 +1699,10 @@ describe('bootstrap', () => {
             bootstrap(root);
             const state = makeUnfinishedState();
             createdSession().install(state);
-            vi.stubGlobal('fetch', vi.fn(async () => Response.json(
+            const fetched = vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json(
                 { room: '0123456789abcdef', key: 'fedcba9876543210fedcba9876543210' }, { status: 201 },
-            )));
-            onTestFinished(() => { Reflect.deleteProperty(globalThis, 'fetch'); });
+            ));
+            onTestFinished(() => fetched.mockRestore());
 
             const link = await vi.mocked(installDevHooks).mock.calls[0][0].createRoom();
 
