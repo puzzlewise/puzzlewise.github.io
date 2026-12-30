@@ -1573,6 +1573,163 @@ describe('bootstrap', () => {
             });
         });
 
+        describe('when a remote change overtakes a drag', () => {
+            const ALL = [0, 1, 2, 3];
+            const APART = 5000;
+            let state: GameState;
+            let edits: TableEdit[];
+            let dragging: Set<number>;
+            let errors: unknown[];
+
+            beforeEach(() => {
+                const sender = createNewGame(
+                    'blank', { width: 600, height: 400 }, { width: 800, height: 600 }, { cols: 2, rows: 2 },
+                    { cutStyle: 'classic', seed: 20261230, rotationMode: 'free' },
+                );
+                request = createRequestOf(sender, ALL);
+                request.groups = ALL.map((id) => [id, id * APART, 0, 0, [id]]);
+                Object.assign(root, {
+                    setPointerCapture() {}, releasePointerCapture() {}, hasPointerCapture: () => false,
+                });
+                edits = [];
+                errors = [];
+                dragging = new Set();
+                const recordError = (event: ErrorEvent): void => { errors.push(event.error); };
+                window.addEventListener('error', recordError);
+                const hit = vi.spyOn(WebGlRenderer.prototype, 'pieceIdAtPoint').mockReturnValue(1);
+                const shown = vi.spyOn(WebGlRenderer.prototype, 'setGroupDragging').mockImplementation((id, on) => {
+                    if (on) dragging.add(id);
+                    else dragging.delete(id);
+                });
+                onTestFinished(() => {
+                    window.removeEventListener('error', recordError);
+                    hit.mockRestore();
+                    shown.mockRestore();
+                });
+            });
+
+            async function dragPieceOne(selected: readonly number[] = []): Promise<void> {
+                bootstrap(root);
+                const { selectionManager, tableEdits } = vi.mocked(createGameSession).mock.calls[0][0];
+                const { setListener } = tableEdits;
+                tableEdits.setListener = (listener) => setListener(listener && ((edit) => {
+                    edits.push(edit);
+                    listener(edit);
+                }));
+                followInvite();
+                state = await answerJoin();
+                if (selected.length > 0) {
+                    selectionManager.toolActive = true;
+                    selectionManager.selectMany(selected);
+                }
+                pointer('pointerdown', 300);
+                pointer('pointermove', 320);
+                pointer('pointermove', 340);
+                expect(numberedMessages()).toEqual([expect.objectContaining({ t: 'grab', n: 1 })]);
+                expect(xOf(1)).toBeCloseTo(APART + worldLength(20));
+            }
+
+            function pointer(type: string, clientX: number): void {
+                root.dispatchEvent(new PointerEvent(type, { pointerId: 1, clientX, clientY: 300 }));
+            }
+
+            function mergePieceOneIntoZero(): void {
+                send({ t: 'commit', by: 0, groups: [[1, 0, 0, 0]], merges: [[1, 0]], raised: [], released: [] });
+                expect(state.groupsById.has(1)).toBe(false);
+            }
+
+            function answerWithTable(overrides: Partial<Extract<ServerMessage, { t: 'snapshot' }>> = {}): void {
+                send({
+                    t: 'snapshot', acked: 1, groups: request.groups, order: ALL,
+                    holds: [], players: [0, 1], you: 1, ...overrides,
+                });
+            }
+
+            function answerWithMergedTable(): void {
+                const [, , two, three] = request.groups;
+                answerWithTable({ groups: [[0, 0, 0, 0, [0, 1]], two, three], order: [0, 2, 3] });
+            }
+
+            function worldLength(px: number): number {
+                return px / vi.mocked(createGameSession).mock.calls[0][0].viewportTransform.getState().scale;
+            }
+
+            function xOf(id: number): number {
+                return state.groupsById.get(id)!.position.x;
+            }
+
+            function numberedMessages(): { t: string; n: number; groups: unknown[] }[] {
+                return sockets.at(-1)!.sent
+                    .map((frame) => JSON.parse(frame) as { t: string; n: number; groups: unknown[] })
+                    .filter(({ t }) => t === 'grab' || t === 'commit');
+            }
+
+            function idsIn(edit: TableEdit): number[] {
+                if (edit.kind === 'hold') return [...edit.groupIds, ...edit.raised];
+                const placed = edit.groups.map(({ id }) => id);
+                if (edit.kind === 'move') return placed;
+                return [...placed, ...edit.raised, ...edit.released, ...edit.merges.flatMap(({ from, into }) => [from, into])];
+            }
+
+            describe.each([
+                ['alone', []],
+                ['with the rest of a selection', [1, 2]],
+            ])('and the dragged group, moved %s, is merged into another', (_name, selected) => {
+                it.each(['before', 'after'])('ends the drag when the server answers %s the pointer goes up', async (when) => {
+                    await dragPieceOne(selected);
+                    const { selectionManager, rotationFocus } = vi.mocked(createGameSession).mock.calls[0][0];
+                    rotationFocus.setFocus(1);
+                    edits.length = 0;
+
+                    mergePieceOneIntoZero();
+                    pointer('pointermove', 360);
+                    if (when === 'before') answerWithMergedTable();
+                    pointer('pointermove', 380);
+                    pointer('pointerup', 380);
+                    if (when === 'after') answerWithMergedTable();
+
+                    expect(errors).toEqual([]);
+                    expect(edits.flatMap(idsIn)).not.toContain(1);
+                    expect([...selectionManager.selectedGroupIds].filter((id) => !state.groupsById.has(id))).toEqual([]);
+                    expect(rotationFocus.focusedGroupId).toBe(0);
+                    expect([...dragging].filter((id) => state.groupsById.has(id))).toEqual([]);
+                    expect(sockets.at(-1)!.closed).toBe(false);
+                });
+            });
+
+            it('goes on with the drag through a new table that says the player holds the group', async () => {
+                await dragPieceOne();
+                const before = state.groupsById.get(1);
+
+                answerWithTable({ holds: [[1, 1]] });
+                expect(state.groupsById.get(1)).not.toBe(before);
+                pointer('pointermove', 400);
+                expect(xOf(1)).toBeCloseTo(APART + worldLength(80));
+                pointer('pointerup', 400);
+
+                expect(errors).toEqual([]);
+                expect(numberedMessages().slice(1)).toEqual([
+                    expect.objectContaining({ t: 'commit', n: 2, groups: [[1, xOf(1), 0, 0]] }),
+                ]);
+                expect(xOf(1)).toBeCloseTo(APART + worldLength(80));
+                expect([...dragging]).toEqual([]);
+            });
+
+            it('stops the drag at a new table that says the player does not hold the group', async () => {
+                await dragPieceOne();
+                edits.length = 0;
+
+                answerWithTable();
+                pointer('pointermove', 400);
+                pointer('pointerup', 400);
+
+                expect(errors).toEqual([]);
+                expect(xOf(1)).toBe(APART);
+                expect(edits).toEqual([]);
+                expect([...dragging]).toEqual([]);
+            });
+        });
+
         it('does not solve', async () => {
             const state = await openRoom();
 
