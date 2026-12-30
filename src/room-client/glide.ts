@@ -65,6 +65,7 @@ export function createGlide({
             if (!leg) return;
             legs.delete(id);
             apply(...leg.target);
+            render();
         },
         drop(id) {
             legs.delete(id);
