@@ -8,7 +8,7 @@ import { createNewGame } from '../game/index.js';
 import { createTableEdits, type TableEdits } from '../interaction/table-edits.js';
 import type { GameState } from '../model/types.js';
 import { digestMateGraph } from '../rooms/mate-graph.js';
-import { CLOSE, type CreateRequest, type ServerMessage, type WireGroup } from '../rooms/protocol.js';
+import { CLOSE, PING, PING_INTERVAL_MS, type CreateRequest, type ServerMessage, type WireGroup } from '../rooms/protocol.js';
 import { createFakeRenderer, type FakeRenderer } from '../test-helpers/fake-renderer.js';
 import { FakeFrames } from '../test-helpers/fake-frames.js';
 import { FakeSocket } from '../test-helpers/fake-socket.js';
@@ -23,6 +23,7 @@ vi.mock('../ui/toast.js', () => ({ showToast: vi.fn() }));
 import { showToast } from '../ui/toast.js';
 
 const INVITE = { room: '0123456789abcdef', key: '0123456789abcdef0123456789abcdef' };
+const READY = JSON.stringify({ t: 'ready' });
 const ME = 1;
 const OTHER = 0;
 
@@ -30,6 +31,7 @@ describe('openRoom', () => {
     let request: CreateRequest;
     let socket: FakeSocket;
     let frames: FakeFrames;
+    let timers: FakeTimers;
     let current: GameState | undefined;
     let renderer: FakeRenderer;
     let tableEdits: TableEdits;
@@ -50,6 +52,7 @@ describe('openRoom', () => {
         request = createRequestOf(sender, sender.groups.map(({ id }) => id));
         socket = new FakeSocket();
         frames = new FakeFrames();
+        timers = new FakeTimers();
         current = undefined;
         calls = [];
         controller = new AbortController();
@@ -91,7 +94,7 @@ describe('openRoom', () => {
     function join() {
         return openRoom(INVITE, new URL('https://rooms.example/'), deps, controller.signal, {
             createSocket: () => socket as unknown as WebSocket,
-            timers: new FakeTimers(),
+            timers,
             now: frames.now,
             requestFrame: frames.requestFrame,
         });
@@ -122,11 +125,20 @@ describe('openRoom', () => {
         return [[id, x, y, rotation, [0, 1]]];
     }
 
-    async function openedRoom(snapshot: Parameters<typeof sendSnapshot>[0] = {}) {
-        const opening = join();
+    async function answerJoin(snapshot: Parameters<typeof sendSnapshot>[0] = {}): Promise<void> {
+        await answerDefinition();
+        sendSnapshot(snapshot);
+    }
+
+    async function answerDefinition(): Promise<void> {
         socket.open();
         sendDefinition();
-        sendSnapshot(snapshot);
+        await vi.waitFor(() => expect(socket.sent).toEqual([READY]), { interval: 1 });
+    }
+
+    async function openedRoom(snapshot: Parameters<typeof sendSnapshot>[0] = {}) {
+        const opening = join();
+        await answerJoin(snapshot);
         const handle = await opening;
         expect(handle).not.toBeNull();
         return handle!;
@@ -143,9 +155,7 @@ describe('openRoom', () => {
     it("keeps the solo save, then shows the room's table in the room's order", async () => {
         const opening = join();
         expect(overlay()).not.toBeNull();
-        socket.open();
-        sendDefinition();
-        sendSnapshot({ holds: [[1, OTHER]] });
+        await answerJoin({ holds: [[1, OTHER]] });
         const handle = await opening;
 
         expect(calls).toEqual(['flush', 'install', 'order 1,0', 'fit']);
@@ -156,24 +166,51 @@ describe('openRoom', () => {
         expect(showToast).not.toHaveBeenCalled();
     });
 
-    it('applies what other players did while the puzzle was being built', async () => {
+    it('joins only after its own cut turned out to match', async () => {
+        const opening = join();
+        socket.open();
+        expect(socket.sent).toEqual([]);
+
+        sendDefinition();
+        expect(socket.sent).toEqual([]);
+        await vi.waitFor(() => expect(socket.sent).toEqual([READY]), { interval: 1 });
+        expect(calls).toEqual([]);
+
+        sendSnapshot();
+        expect(await opening).not.toBeNull();
+        expect(socket.sent).toEqual([READY]);
+    });
+
+    it.each([
+        ['its cut differs', { digest: digestMateGraph([]) }],
+        ['it cannot read the definition', { definition: 'nonsense' }],
+    ])('never joins when %s', async (_name, overrides) => {
+        const opening = join();
+        socket.open();
+        sendDefinition(overrides);
+
+        expect(await opening).toBeNull();
+        expect(socket.sent).toEqual([]);
+        expect(socket.closed).toBe(true);
+    });
+
+    it('keeps the connection alive while the puzzle is built', async () => {
         const opening = join();
         socket.open();
         sendDefinition();
-        sendSnapshot();
-        send(placedBy(OTHER, 0, 777));
-        await opening;
 
-        expect(current!.groupsById.get(0)!.position).toEqual({ x: 777, y: 5 });
-        expect(onRemoteChange).toHaveBeenCalledOnce();
+        timers.advance(PING_INTERVAL_MS);
+        expect(socket.sent).toEqual([PING]);
+
+        controller.abort();
+        await opening;
     });
 
     it('marks a finished table as completed before showing it', async () => {
         const completedAtInstall: boolean[] = [];
         deps.session.install = (state) => { completedAtInstall.push(state.completed); };
         const opening = join();
-        sendDefinition();
-        sendSnapshot({ groups: joinedTable(), order: [0] });
+        await answerJoin({ groups: joinedTable(), order: [0] });
         await opening;
 
         expect(completedAtInstall).toEqual([true]);
@@ -193,17 +230,25 @@ describe('openRoom', () => {
     });
 
     it.each([
-        ['the cut differs', () => sendDefinition({ digest: digestMateGraph([]) }), () => sendSnapshot(), "This room's puzzle cannot be opened on this device"],
-        ['the definition is unreadable', () => sendDefinition({ definition: 'nonsense' }), () => sendSnapshot(), "Couldn't join the room"],
-        ['the table does not fit the puzzle', () => sendDefinition(), () => sendSnapshot({ groups: [request.groups[0]] }), "Couldn't join the room"],
-        ['the connection ends while the puzzle is built', () => sendDefinition(), () => {
+        ['the cut differs', async () => sendDefinition({ digest: digestMateGraph([]) }), "This room's puzzle cannot be opened on this device"],
+        ['the definition is unreadable', async () => sendDefinition({ definition: 'nonsense' }), "Couldn't join the room"],
+        ['the table does not fit the puzzle', () => answerJoin({ groups: [request.groups[0]] }), "Couldn't join the room"],
+        ['the connection ends while the puzzle is built', async () => {
+            sendDefinition();
+            socket.closeWith(CLOSE.gone);
+        }, 'This room no longer exists'],
+        ['the connection ends before the table arrives', async () => {
+            await answerDefinition();
+            socket.closeWith(CLOSE.gone);
+        }, 'This room no longer exists'],
+        ['the connection ends right after the table arrives', async () => {
+            await answerDefinition();
             sendSnapshot();
             socket.closeWith(CLOSE.gone);
         }, 'This room no longer exists'],
-    ])('refuses when %s', async (_name, first, second, toast) => {
+    ])('refuses when %s', async (_name, answer, toast) => {
         const opening = join();
-        first();
-        second();
+        await answer();
 
         await expectRefused(opening, toast);
     });
@@ -238,10 +283,10 @@ describe('openRoom', () => {
     it('gives the own puzzle back when the room cannot be shown', async () => {
         vi.spyOn(deps.session, 'install').mockImplementation(() => { throw new Error('render boom'); });
         const opening = join();
-        sendDefinition();
-        sendSnapshot();
+        await answerJoin();
 
         expect(await opening).toBeNull();
+        expect(showToast).toHaveBeenCalledExactlyOnceWith("Couldn't join the room");
         expect(calls).toEqual(['flush', 'uninstall']);
         expect(onRoomClosed).toHaveBeenCalledOnce();
         expect(overlay()).toBeNull();
