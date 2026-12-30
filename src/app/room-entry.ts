@@ -5,7 +5,6 @@ import type { RoomInvite } from '../rooms/protocol.js';
 import { diagnostics } from '../diagnostics.js';
 import { showToast } from '../ui/index.js';
 import type { GameSession } from './game-session.js';
-import { isInviteHash } from './invite-hash.js';
 
 export interface OpenRoomDeps {
     container: HTMLElement;
@@ -45,7 +44,7 @@ export interface RoomEntryDeps {
 }
 
 export interface RoomEntry {
-    tryOpen(): Promise<boolean>;
+    tryOpen(inviteHash: string): Promise<boolean>;
     inRoom(): boolean;
     leave(): boolean;
 }
@@ -59,11 +58,7 @@ interface Visit {
 export function createRoomEntry({ loadRoomCode, roomDeps }: RoomEntryDeps): RoomEntry {
     let visit: Visit | null = null;
 
-    async function tryOpen(): Promise<boolean> {
-        const { hash, pathname, search } = window.location;
-        if (!isInviteHash(hash)) return false;
-        history.replaceState(null, '', pathname + search);
-
+    async function tryOpen(inviteHash: string): Promise<boolean> {
         let code: RoomCode;
         try {
             code = await loadRoomCode();
@@ -72,7 +67,7 @@ export function createRoomEntry({ loadRoomCode, roomDeps }: RoomEntryDeps): Room
             showToast("Couldn't join the room");
             return false;
         }
-        const invite = code.parseInvite(hash);
+        const invite = code.parseInvite(inviteHash);
         if (!invite) {
             showToast('Invalid invite link');
             return false;

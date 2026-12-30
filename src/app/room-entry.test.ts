@@ -2,7 +2,7 @@
  * @vitest-environment jsdom
  */
 
-import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
+import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { makeGameState } from '../test-helpers/fixtures.js';
 import { createRoomEntry, type OpenRoom, type OpenRoomDeps, type RoomCode, type RoomEntry } from './room-entry.js';
 
@@ -44,50 +44,31 @@ describe('createRoomEntry', () => {
             onRoomClosed: vi.fn(record('closed')),
         };
         entry = createRoomEntry({ loadRoomCode, roomDeps });
-        history.replaceState(null, '', `/?a=1${HASH}`);
     });
 
-    afterEach(() => history.replaceState(null, '', '/'));
-
-    it.each(['', '#p=abc'])('leaves the hash %s alone and loads nothing', async (hash) => {
-        history.replaceState(null, '', `/${hash}`);
-
-        expect(await entry.tryOpen()).toBe(false);
-
-        expect(loadRoomCode).not.toHaveBeenCalled();
-        expect(location.hash).toBe(hash);
-    });
-
-    it('takes the invite out of the address bar before loading the room code', async () => {
-        loadRoomCode.mockImplementation(async () => {
-            expect(location.hash).toBe('');
-            expect(location.search).toBe('?a=1');
-            return code;
-        });
+    it('opens the room the invite names', async () => {
         code.parseInvite = vi.fn(() => INVITE);
 
-        expect(await entry.tryOpen()).toBe(true);
+        expect(await entry.tryOpen(HASH)).toBe(true);
 
         expect(code.parseInvite).toHaveBeenCalledWith(HASH);
         expect(openRoom).toHaveBeenCalledWith(INVITE, BASE, expect.anything(), expect.any(AbortSignal));
     });
 
     it('refuses an invite it cannot read and stays in the room it is in', async () => {
-        await entry.tryOpen();
+        await entry.tryOpen(HASH);
         code.parseInvite = () => null;
-        history.replaceState(null, '', `/${HASH}`);
 
-        expect(await entry.tryOpen()).toBe(false);
+        expect(await entry.tryOpen(HASH)).toBe(false);
 
         expect(showToast).toHaveBeenCalledExactlyOnceWith('Invalid invite link');
-        expect(location.hash).toBe('');
         expect(entry.inRoom()).toBe(true);
     });
 
     it('says so when the build has no room server address', async () => {
         code.roomsBaseUrl = () => null;
 
-        expect(await entry.tryOpen()).toBe(false);
+        expect(await entry.tryOpen(HASH)).toBe(false);
 
         expect(showToast).toHaveBeenCalledExactlyOnceWith('This version cannot open rooms');
         expect(openRoom).not.toHaveBeenCalled();
@@ -96,13 +77,13 @@ describe('createRoomEntry', () => {
     it('says so when the room code does not load', async () => {
         loadRoomCode.mockRejectedValue(new Error('offline'));
 
-        expect(await entry.tryOpen()).toBe(false);
+        expect(await entry.tryOpen(HASH)).toBe(false);
 
         expect(showToast).toHaveBeenCalledExactlyOnceWith("Couldn't join the room");
     });
 
     it("is in the room from the moment its game replaces the player's own until it closes", async () => {
-        await entry.tryOpen();
+        await entry.tryOpen(HASH);
         openRoom.mock.calls[0][2].onRoomClosed();
 
         expect(calls).toEqual(['flush:false', 'install:true', 'closed:false']);
@@ -111,7 +92,7 @@ describe('createRoomEntry', () => {
     it('is not in a room after a refused join, and leaves the own puzzle to the caller', async () => {
         openRoom.mockResolvedValue(null);
 
-        expect(await entry.tryOpen()).toBe(false);
+        expect(await entry.tryOpen(HASH)).toBe(false);
 
         expect(entry.inRoom()).toBe(false);
         expect(roomDeps.onRoomClosed).not.toHaveBeenCalled();
@@ -124,13 +105,13 @@ describe('createRoomEntry', () => {
             return null;
         });
 
-        expect(await entry.tryOpen()).toBe(true);
+        expect(await entry.tryOpen(HASH)).toBe(true);
 
         expect(roomDeps.onRoomClosed).toHaveBeenCalledOnce();
     });
 
     it('leaves the room for a solo game without announcing it', async () => {
-        await entry.tryOpen();
+        await entry.tryOpen(HASH);
         const signal = openRoom.mock.calls[0][3];
 
         expect(entry.leave()).toBe(true);
@@ -147,7 +128,7 @@ describe('createRoomEntry', () => {
         openRoom.mockImplementation((_invite, _base, _deps, signal) => new Promise((resolve) => {
             signal.addEventListener('abort', () => resolve(null));
         }));
-        const opening = entry.tryOpen();
+        const opening = entry.tryOpen(HASH);
         await vi.waitFor(() => expect(openRoom).toHaveBeenCalled());
 
         expect(entry.leave()).toBe(false);
@@ -157,7 +138,7 @@ describe('createRoomEntry', () => {
     });
 
     it('closes the current room before opening another', async () => {
-        await entry.tryOpen();
+        await entry.tryOpen(HASH);
         const first = openRoom.mock.calls[0][3];
         openRoom.mockImplementationOnce(async (_invite, _base, deps) => {
             expect(first.aborted).toBe(true);
@@ -165,20 +146,18 @@ describe('createRoomEntry', () => {
             deps.session.install(makeGameState());
             return { heldByOthers: () => false, close: () => {} };
         });
-        history.replaceState(null, '', `/${HASH}`);
 
-        expect(await entry.tryOpen()).toBe(true);
+        expect(await entry.tryOpen(HASH)).toBe(true);
 
         expect(entry.inRoom()).toBe(true);
         expect(roomDeps.onRoomClosed).not.toHaveBeenCalled();
     });
 
     it('brings the own puzzle back when the room it moved on to cannot be joined', async () => {
-        await entry.tryOpen();
+        await entry.tryOpen(HASH);
         openRoom.mockResolvedValueOnce(null);
-        history.replaceState(null, '', `/${HASH}`);
 
-        expect(await entry.tryOpen()).toBe(true);
+        expect(await entry.tryOpen(HASH)).toBe(true);
 
         expect(roomDeps.onRoomClosed).toHaveBeenCalledOnce();
         expect(entry.inRoom()).toBe(false);

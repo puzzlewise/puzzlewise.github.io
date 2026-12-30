@@ -21,7 +21,7 @@ import { loadSharedPuzzle, type LoadSharedPuzzleDeps } from './load-shared-puzzl
 import { createShareLinkLoader } from './share-link-loader.js';
 import { runBootSequence, type BootSequenceDeps } from './boot-sequence.js';
 import { createRoomEntry } from './room-entry.js';
-import { isInviteHash } from './invite-hash.js';
+import { takeInviteHash } from './invite-hash.js';
 import { createPuzzleImageLoadTracker } from './puzzle-image-load.js';
 import { reportPuzzleCreditOpened } from './puzzle-credit.js';
 import { openNewGameDialog } from './new-game-flow.js';
@@ -46,6 +46,8 @@ import { isReceiveMode, runMoveReceiver } from '../move/move-receiver.js';
 export function bootstrap(
     root: HTMLElement = document.querySelector<HTMLDivElement>('#app')!,
 ): void {
+    const bootInvite = takeInviteHash();
+
     installGlobalHandlers(root);
 
     if (isReceiveMode()) {
@@ -363,7 +365,7 @@ export function bootstrap(
         session: soloSession,
         viewportTransform,
         applyTransform: applyViewportTransform,
-        tryOpenRoom: () => roomEntry.tryOpen(),
+        tryOpenRoom: async () => bootInvite !== null && roomEntry.tryOpen(bootInvite),
         tryLoadShared: () => shareLinks.tryLoad(),
         isRescueReloadPending: () => shareLinks.isRescueReloadPending(),
         start: (gridSize, options) => startNewGame(gridSize, options, startNewGameDeps),
@@ -387,6 +389,7 @@ export function bootstrap(
     }
 
     window.addEventListener('hashchange', () => {
-        void (isInviteHash(window.location.hash) ? roomEntry.tryOpen() : shareLinks.tryLoad());
+        const invite = takeInviteHash();
+        void (invite === null ? shareLinks.tryLoad() : roomEntry.tryOpen(invite));
     });
 }
