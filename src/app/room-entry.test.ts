@@ -4,7 +4,7 @@
 
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { makeGameState } from '../test-helpers/fixtures.js';
-import { createRoomEntry, type OpenRoom, type OpenRoomDeps, type RoomCode, type RoomEntry } from './room-entry.js';
+import { createRoomEntry, type OpenRoom, type OpenRoomDeps, type RoomCode, type RoomEntry, type RoomEntryDeps } from './room-entry.js';
 
 vi.mock('../ui/toast.js', () => ({ showToast: vi.fn() }));
 
@@ -19,7 +19,9 @@ describe('createRoomEntry', () => {
     let code: RoomCode;
     let loadRoomCode: Mock<() => Promise<RoomCode>>;
     let calls: string[];
-    let roomDeps: OpenRoomDeps;
+    let roomDeps: RoomEntryDeps['roomDeps'];
+    let cancelSoloStarts: Mock<() => void>;
+    let ensureOwnPuzzle: Mock<() => void>;
     let entry: RoomEntry;
 
     beforeEach(() => {
@@ -41,9 +43,10 @@ describe('createRoomEntry', () => {
             flushSoloSave: vi.fn(record('flush')),
             fitView: vi.fn(),
             onRemoteChange: vi.fn(),
-            onRoomClosed: vi.fn(record('closed')),
         };
-        entry = createRoomEntry({ loadRoomCode, roomDeps });
+        cancelSoloStarts = vi.fn(record('cancel'));
+        ensureOwnPuzzle = vi.fn(record('own'));
+        entry = createRoomEntry({ loadRoomCode, roomDeps, cancelSoloStarts, ensureOwnPuzzle });
     });
 
     it('opens the room the invite names', async () => {
@@ -86,16 +89,26 @@ describe('createRoomEntry', () => {
         await entry.tryOpen(HASH);
         openRoom.mock.calls[0][2].onRoomClosed();
 
-        expect(calls).toEqual(['flush:false', 'install:true', 'closed:false']);
+        expect(calls).toEqual(['cancel:false', 'flush:false', 'install:true', 'own:false']);
     });
 
-    it('is not in a room after a refused join, and leaves the own puzzle to the caller', async () => {
+    it('asks for the own puzzle after a refused join', async () => {
         openRoom.mockResolvedValue(null);
 
-        expect(await entry.tryOpen(HASH)).toBe(false);
+        expect(await entry.tryOpen(HASH)).toBe(true);
 
-        expect(entry.inRoom()).toBe(false);
-        expect(roomDeps.onRoomClosed).not.toHaveBeenCalled();
+        expect(calls).toEqual(['cancel:false', 'own:false']);
+    });
+
+    it('cancels solo starts only for an invite it can act on', async () => {
+        code.parseInvite = () => null;
+        await entry.tryOpen(HASH);
+        expect(cancelSoloStarts).not.toHaveBeenCalled();
+
+        code.parseInvite = () => INVITE;
+        await entry.tryOpen(HASH);
+        expect(cancelSoloStarts).toHaveBeenCalledOnce();
+        expect(cancelSoloStarts.mock.invocationCallOrder[0]).toBeLessThan(openRoom.mock.invocationCallOrder[0]);
     });
 
     it('counts a room that closed while opening as handled, since the own puzzle is already coming back', async () => {
@@ -107,7 +120,7 @@ describe('createRoomEntry', () => {
 
         expect(await entry.tryOpen(HASH)).toBe(true);
 
-        expect(roomDeps.onRoomClosed).toHaveBeenCalledOnce();
+        expect(ensureOwnPuzzle).toHaveBeenCalledOnce();
     });
 
     it('leaves the room for a solo game without announcing it', async () => {
@@ -119,7 +132,7 @@ describe('createRoomEntry', () => {
         expect(signal.aborted).toBe(true);
         expect(roomDeps.session.uninstall).toHaveBeenCalledOnce();
         expect(entry.inRoom()).toBe(false);
-        expect(roomDeps.onRoomClosed).not.toHaveBeenCalled();
+        expect(ensureOwnPuzzle).not.toHaveBeenCalled();
         expect(showToast).not.toHaveBeenCalled();
         expect(entry.leave()).toBe(false);
     });
@@ -131,10 +144,22 @@ describe('createRoomEntry', () => {
         const opening = entry.tryOpen(HASH);
         await vi.waitFor(() => expect(openRoom).toHaveBeenCalled());
 
-        expect(entry.leave()).toBe(false);
+        expect(entry.leave()).toBe(true);
 
-        expect(await opening).toBe(false);
+        expect(await opening).toBe(true);
+        expect(ensureOwnPuzzle).not.toHaveBeenCalled();
         expect(roomDeps.session.uninstall).not.toHaveBeenCalled();
+    });
+
+    it('drops an invite whose room code is still loading when a solo start comes after it', async () => {
+        const opening = entry.tryOpen(HASH);
+
+        expect(entry.leave()).toBe(true);
+
+        expect(await opening).toBe(true);
+        expect(openRoom).not.toHaveBeenCalled();
+        expect(cancelSoloStarts).not.toHaveBeenCalled();
+        expect(entry.leave()).toBe(false);
     });
 
     it('closes the current room before opening another', async () => {
@@ -150,7 +175,7 @@ describe('createRoomEntry', () => {
         expect(await entry.tryOpen(HASH)).toBe(true);
 
         expect(entry.inRoom()).toBe(true);
-        expect(roomDeps.onRoomClosed).not.toHaveBeenCalled();
+        expect(ensureOwnPuzzle).not.toHaveBeenCalled();
     });
 
     it('brings the own puzzle back when the room it moved on to cannot be joined', async () => {
@@ -159,7 +184,7 @@ describe('createRoomEntry', () => {
 
         expect(await entry.tryOpen(HASH)).toBe(true);
 
-        expect(roomDeps.onRoomClosed).toHaveBeenCalledOnce();
+        expect(ensureOwnPuzzle).toHaveBeenCalledOnce();
         expect(entry.inRoom()).toBe(false);
     });
 });

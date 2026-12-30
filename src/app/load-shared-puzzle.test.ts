@@ -409,6 +409,34 @@ describe('loadSharedPuzzle', () => {
         expect(vi.mocked(showLoadingOverlay).mock.calls[0][1]?.onCancel).toBeUndefined();
     });
 
+    it.each([
+        ['while it generates', true],
+        ['just after it generated', false],
+    ])('stops without a trace when superseded %s', async (_name, rejects) => {
+        const intent = new AbortController();
+        vi.mocked(createNewGameAsync).mockImplementation(async (...args) => {
+            const made = await realCreateNewGameAsync(...args);
+            intent.abort();
+            expect(args[5]!.aborted).toBe(true);
+            if (rejects) throw new GenerationCanceledError();
+            return made;
+        });
+
+        await loadSharedPuzzle(payload(), undefined, { ...deps, superseded: intent.signal });
+
+        expect(createNewGameAsync).toHaveBeenCalledOnce();
+        expect(install).not.toHaveBeenCalled();
+        expect(umamiTrack).not.toHaveBeenCalled();
+        expect(hideLoadingOverlay).not.toHaveBeenCalled();
+    });
+
+    it('does not begin when it is already superseded', async () => {
+        await loadSharedPuzzle(payload(), undefined, { ...deps, superseded: AbortSignal.abort() });
+
+        expect(showLoadingOverlay).not.toHaveBeenCalled();
+        expect(createNewGameAsync).not.toHaveBeenCalled();
+    });
+
     it('cancel unwinds silently: no install, no new-game-started, overlay hidden', async () => {
         vi.mocked(createNewGameAsync).mockImplementation(async (imageUrl, imageSize, viewport, grid, options, signal) => {
             await new Promise((resolve) => setTimeout(resolve, 0));

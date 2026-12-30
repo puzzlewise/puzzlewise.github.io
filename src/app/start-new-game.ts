@@ -48,6 +48,7 @@ export interface StartNewGameDeps {
     onGameAnalytics: (data: NewGameData, state: GameState) => void;
     replacedGameAnalytics: () => ReplacedGameData | undefined;
     hasPlayableGame: () => boolean;
+    superseded?: AbortSignal;
     prefetchPhoto: (url: string) => void;
 }
 
@@ -72,8 +73,11 @@ export async function startNewGame(
         pickedImage,
         bootFallback = false,
     } = options;
+    const { superseded } = deps;
+    if (superseded?.aborted) return;
     const startedAt = performance.now();
     const controller = new AbortController();
+    superseded?.addEventListener('abort', () => controller.abort(), { once: true });
     showLoadingOverlay(
         undefined,
         deps.hasPlayableGame() ? { onCancel: () => controller.abort() } : {},
@@ -151,6 +155,8 @@ export async function startNewGame(
             controller.signal,
         );
 
+        if (superseded?.aborted) return;
+
         const reportTo = servedBy ?? (fromAlternativeProxy ? undefined : proxyBaseUrl);
         if (reportTo && downloadLocation) {
             void triggerPhotoDownload(downloadLocation, reportTo);
@@ -192,6 +198,7 @@ export async function startNewGame(
             diagnostics.warn('[piece-count] repro params', mismatchData);
         }
     } catch (err) {
+        if (superseded?.aborted) return;
         if (err instanceof GenerationCanceledError) {
             track('generation-canceled', {
                 source,
@@ -205,6 +212,6 @@ export async function startNewGame(
         }
         throw err;
     } finally {
-        hideLoadingOverlay();
+        if (!superseded?.aborted) hideLoadingOverlay();
     }
 }
