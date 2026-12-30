@@ -206,7 +206,7 @@ export function setupInteraction(options: InteractionSetupOptions): Interaction 
                 dragController.handlePointerUp(evt);
                 autoPan?.stop();
                 dragRender.flush();
-                for (const id of expandToSelection(groupId)) renderer.setGroupDragging(id, false);
+                stopShowingDrag([...dragStarts.keys()]);
                 snapRotation?.stop();
                 onDrop(groupId);
             },
@@ -219,7 +219,7 @@ export function setupInteraction(options: InteractionSetupOptions): Interaction 
                 tableEdits.commit(expandToSelection(groupId));
                 autoPan?.stop();
                 dragRender.flush();
-                for (const id of expandToSelection(groupId)) renderer.setGroupDragging(id, false);
+                stopShowingDrag([...dragStarts.keys()]);
             },
         },
 
@@ -281,21 +281,26 @@ export function setupInteraction(options: InteractionSetupOptions): Interaction 
     function dropGroups(groupIds: readonly number[]): void {
         const drag = dragController.getActiveDrag();
         const dragged = draggedGroups();
-        for (const id of groupIds) {
-            if (dragged.includes(id)) renderer.setGroupDragging(id, false);
-            selectionManager?.deselect(id);
-        }
+        stopShowingDrag(groupIds);
+        for (const id of groupIds) selectionManager?.deselect(id);
         if (!drag || !groupIds.includes(drag.groupId)) return;
 
         const next = dragged.find((id) => !groupIds.includes(id) && dragStarts.has(id));
         if (next === undefined) {
             dragController.abandon();
+            stopShowingDrag([...dragStarts.keys()]);
             autoPan?.stop();
             snapRotation?.stop();
             return;
         }
         dragController.handOver(next, dragStarts.get(next)!);
         autoPan?.start(next);
+    }
+
+    function stopShowingDrag(groupIds: readonly number[]): void {
+        for (const id of groupIds) {
+            if (dragStarts.delete(id)) renderer.setGroupDragging(id, false);
+        }
     }
 
     function deselectIdleGroups(groupIds: readonly number[]): void {
