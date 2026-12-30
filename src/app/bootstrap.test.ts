@@ -325,6 +325,28 @@ describe('bootstrap', () => {
         );
     });
 
+    it.each([
+        ['the app boots', null],
+        ['WebGL is unavailable', new WebGLUnsupportedError('no-webgl2')],
+    ])('takes an invite out of the address bar before the global handlers can read it, when %s', (_name, initError) => {
+        webgl.initError = initError;
+        history.replaceState(null, '', '/?a=1#r=0123456789abcdef.fedcba9876543210fedcba9876543210');
+        const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+        const seen: string[] = [];
+        vi.mocked(installGlobalHandlers).mockImplementationOnce(() => { seen.push(location.href); });
+        onTestFinished(() => {
+            consoleError.mockRestore();
+            webgl.initError = null;
+            history.replaceState(null, '', '/');
+        });
+
+        bootstrap(root);
+
+        expect(seen).toEqual([`${location.origin}/?a=1`]);
+        expect(location.hash).toBe('');
+        expect(vi.mocked(runBootSequence).mock.calls).toHaveLength(initError ? 0 : 1);
+    });
+
     it('creates the rotation UI before the game session', () => {
         bootstrap(root);
 
@@ -1396,8 +1418,8 @@ describe('bootstrap', () => {
             bootstrap(root);
             const { tryOpenRoom } = vi.mocked(runBootSequence).mock.calls[0][0];
 
-            const opening = tryOpenRoom!();
             expect(location.hash).toBe('');
+            const opening = tryOpenRoom!();
             await answerJoin();
 
             expect(await opening).toBe(true);
