@@ -1,6 +1,5 @@
+import { INVITE_PREFIX, isInviteHash } from '../app/invite-hash.js';
 import { ROOM_ID_PATTERN, ROOM_KEY_PATTERN, type RoomInvite } from '../rooms/protocol.js';
-
-const INVITE_PREFIX = '#r=';
 
 export function parseInvite(hash: string): RoomInvite | null {
     if (!isInviteHash(hash)) {
@@ -21,8 +20,4 @@ export function parseInvite(hash: string): RoomInvite | null {
 
 export function inviteLink(invite: RoomInvite, base: { origin: string; pathname: string }): string {
     return `${base.origin}${base.pathname}${INVITE_PREFIX}${invite.room}.${invite.key}`;
-}
-
-export function isInviteHash(hash: string): boolean {
-    return hash.startsWith(INVITE_PREFIX);
 }

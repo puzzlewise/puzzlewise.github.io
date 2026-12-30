@@ -23,25 +23,15 @@ export function applyMergeResult(
         isResumedGame: () => boolean;
         gameStartedAt: () => number | undefined;
         raiseGroup: (groupId: number) => void;
+        inRoom: () => boolean;
     },
 ): boolean {
     const {
         renderer, selectionManager, rotationFocus,
-        currentGameAnalytics, isResumedGame, gameStartedAt, raiseGroup,
+        currentGameAnalytics, isResumedGame, gameStartedAt, raiseGroup, inRoom,
     } = deps;
 
-    const validIds = new Set(state.groups.map(g => g.id));
-    const hadSelectedAbsorbed = [...selectionManager.selectedGroupIds]
-        .some(id => !validIds.has(id));
-    selectionManager.pruneStale(validIds);
-    if (hadSelectedAbsorbed) {
-        selectionManager.select(result.group.id);
-    }
-
-    const focused = rotationFocus.focusedGroupId;
-    if (focused !== null && !validIds.has(focused)) {
-        rotationFocus.setFocus(result.group.id);
-    }
+    followAbsorbedGroups(state, () => result.group.id, { selectionManager, rotationFocus });
 
     playSnapHaptic();
 
@@ -54,6 +44,7 @@ export function applyMergeResult(
     reorderGroupsAfterDrop(unique, state, raiseGroup);
 
     if (!checkAndMarkWin(state)) return false;
+    if (inRoom()) return true;
 
     track(
         'puzzle-completed',
@@ -65,4 +56,27 @@ export function applyMergeResult(
         ),
     );
     return true;
+}
+
+export function followAbsorbedGroups(
+    state: GameState,
+    survivorOf: (absorbedGroupId: number) => number | undefined,
+    { selectionManager, rotationFocus }: {
+        selectionManager: SelectionManager;
+        rotationFocus: RotationFocus;
+    },
+): void {
+    const validIds = new Set(state.groups.map(g => g.id));
+    const absorbed = [...selectionManager.selectedGroupIds].filter(id => !validIds.has(id));
+    selectionManager.pruneStale(validIds);
+    for (const id of absorbed) {
+        const survivor = survivorOf(id);
+        if (survivor !== undefined) selectionManager.select(survivor);
+    }
+
+    const focused = rotationFocus.focusedGroupId;
+    if (focused === null || validIds.has(focused)) return;
+    const survivor = survivorOf(focused);
+    if (survivor === undefined) rotationFocus.clearFocus();
+    else rotationFocus.setFocus(survivor);
 }

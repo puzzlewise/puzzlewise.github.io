@@ -1,5 +1,5 @@
 import type { GameState, PieceGroup } from '../model/types.js';
-import { getBorderEdges, tryGetGroup } from '../model/helpers.js';
+import { getBorderEdges, getGroupForPiece, tryGetGroup } from '../model/helpers.js';
 import type { GroupBorderEdge } from '../model/helpers.js';
 import {
     measureEdgeAlignment,
@@ -24,15 +24,18 @@ export interface ProximityContext {
 }
 
 export function selectStickyWinner(
+    state: GameState,
     group: PieceGroup,
     ctx: ProximityContext,
 ): { measurement: EdgeAlignmentMeasurement; candidate: GroupBorderEdge } | null {
     const measureQualifying = (
         candidate: GroupBorderEdge,
     ): EdgeAlignmentMeasurement | null => {
+        const mateGroup = getGroupForPiece(state, candidate.matePiece.id);
+        if (mateGroup === group) return null;
         const m = measureEdgeAlignment(
             candidate.piece, candidate.edge, group,
-            candidate.matePiece, candidate.mateEdge, candidate.mateGroup,
+            candidate.matePiece, candidate.mateEdge, mateGroup,
         );
         if (!Number.isFinite(m.distance)) return null;
         if (Math.abs(m.rotationDelta) > ctx.rotationToleranceDeg) return null;

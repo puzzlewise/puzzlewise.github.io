@@ -19,14 +19,16 @@ import { buildReplacedGameData } from './replaced-game-payload.js';
 import { startNewGame, type StartNewGameDeps } from './start-new-game.js';
 import { loadSharedPuzzle, type LoadSharedPuzzleDeps } from './load-shared-puzzle.js';
 import { createShareLinkLoader } from './share-link-loader.js';
-import { runBootSequence } from './boot-sequence.js';
+import { runBootSequence, type BootSequenceDeps } from './boot-sequence.js';
+import { createRoomEntry } from './room-entry.js';
+import { isInviteHash } from './invite-hash.js';
 import { createPuzzleImageLoadTracker } from './puzzle-image-load.js';
 import { reportPuzzleCreditOpened } from './puzzle-credit.js';
 import { openNewGameDialog } from './new-game-flow.js';
 import { createCompletionPresenter } from './completion-presenter.js';
-import { gatherAndZoomToFit, zoomToFitCompletedPuzzle, type ViewportFitDeps } from './viewport-fit.js';
+import { gatherAndZoomToFit, zoomToFitCompletedPuzzle, zoomToFitTable, type ViewportFitDeps } from './viewport-fit.js';
 import { createSaveCoordinator } from './save-coordinator.js';
-import { applyMergeResult } from './merge-result.js';
+import { applyMergeResult, followAbsorbedGroups } from './merge-result.js';
 import { createGameSession } from './game-session.js';
 import { createTableEdits } from '../interaction/table-edits.js';
 import { createRotationUi, type RotationUi } from './rotation-ui.js';
@@ -34,7 +36,7 @@ import { installBackgroundColor } from './install-background-color.js';
 import { installGlobalHandlers } from './global-handlers.js';
 import { installToolbar } from './install-toolbar.js';
 import { installDevHooks, solvePuzzle } from './dev-hooks.js';
-import { warmEdgePathBounds } from '../game/index.js';
+import { checkAndMarkWin, warmEdgePathBounds } from '../game/index.js';
 import { runInIdleChunks } from './idle-chunks.js';
 import { startRenderer } from './start-renderer.js';
 import { installGeometryTokenInvalidation } from '../persistence/index.js';
@@ -76,7 +78,7 @@ export function bootstrap(
         for (const group of state?.groups ?? []) {
             renderer.setGroupSelected(group.id, selectedIds.has(group.id));
         }
-        if (state) saveCoordinator.autoSave(state);
+        if (state) saveSolo(state);
     });
 
     const viewportTransform = new ViewportTransform();
@@ -100,10 +102,14 @@ export function bootstrap(
     function onViewportChanged(): void {
         applyViewportTransform();
         const state = session.current();
-        if (state) saveCoordinator.autoSave(state);
+        if (state) saveSolo(state);
     }
 
     const saveCoordinator = createSaveCoordinator({ selectionManager, viewportTransform });
+
+    const saveSolo = (state: GameState): void => {
+        if (!roomEntry.inRoom()) saveCoordinator.autoSave(state);
+    };
 
     const tableEdits = createTableEdits({ getState: () => session.current(), renderer });
 
@@ -119,6 +125,7 @@ export function bootstrap(
         isResumedGame: () => currentGameResumed,
         gameStartedAt: () => currentGameStartedAt,
         raiseGroup: (id) => tableEdits.raise(id),
+        inRoom: () => roomEntry.inRoom(),
     });
 
     const puzzleImageLoad = createPuzzleImageLoadTracker({ photoSettled: () => renderer.photoSettled() });
@@ -130,7 +137,7 @@ export function bootstrap(
         viewportTransform,
         rotationFocus,
         getState: () => session.current(),
-        save: (state) => saveCoordinator.autoSave(state),
+        save: saveSolo,
         applyMerge,
         onCompleted: onPuzzleCompleted,
         tableEdits,
@@ -140,7 +147,8 @@ export function bootstrap(
         syncRotationUi: RotationUi['syncVisibility'],
     ): (state: GameState) => void {
         return (state) => {
-            puzzleImageLoad.abandon();
+            if (roomEntry.inRoom()) puzzleImageLoad.forget();
+            else puzzleImageLoad.abandon();
             cancelBoundsWarmup();
             cancelBoundsWarmup = runInIdleChunks([...state.piecesById.values()], warmEdgePathBounds);
             currentGameAnalytics = null;
@@ -163,14 +171,58 @@ export function bootstrap(
         selectionManager,
         rotationFocus,
         onInstalled: createOnInstalled(rotationUi.syncVisibility),
-        save: (state) => saveCoordinator.autoSave(state),
-        cancelPendingSave: () => saveCoordinator.cancel(),
+        save: saveSolo,
+        cancelPendingSave: () => {
+            if (!roomEntry.inRoom()) saveCoordinator.cancel();
+        },
         applyMerge,
         onCompleted: onPuzzleCompleted,
         onViewportChanged,
         applyTransform: applyViewportTransform,
         tableEdits,
     });
+
+    const loadRoomCode = () => import('../room-client/open-room.js');
+
+    const roomEntry = createRoomEntry({
+        loadRoomCode,
+        roomDeps: {
+            container: root,
+            session,
+            tableEdits,
+            renderer,
+            flushSoloSave: () => saveCoordinator.flush(),
+            fitView: (state) => zoomToFitTable(state, viewportFitDeps),
+            onRemoteChange(state, { merged }) {
+                if (merged) {
+                    followAbsorbedGroups(state, (id) => state.pieceToGroup.get(id)?.id, {
+                        selectionManager,
+                        rotationFocus,
+                    });
+                }
+                renderer.renderState(state);
+                if (merged && checkAndMarkWin(state)) onPuzzleCompleted(state);
+            },
+            onRoomClosed: bootOwnPuzzle,
+        },
+    });
+
+    const soloSession: typeof session = {
+        ...session,
+        install(state) {
+            if (roomEntry.inRoom()) roomEntry.leave();
+            session.install(state);
+        },
+    };
+
+    async function startOutsideRoom(start: () => Promise<void>): Promise<void> {
+        const leftRoom = roomEntry.leave();
+        try {
+            await start();
+        } finally {
+            if (leftRoom && !session.hasPlayableGame()) bootOwnPuzzle();
+        }
+    }
 
     const pwaUpdates = initPwaUpdates(() => saveCoordinator.flush());
 
@@ -194,7 +246,9 @@ export function bootstrap(
         if (state.attribution) {
             const el = createAttributionElement(
                 state.attribution,
-                (link) => reportPuzzleCreditOpened(link, currentGameAnalytics?.imagePhotoId),
+                (link) => {
+                    if (!roomEntry.inRoom()) reportPuzzleCreditOpened(link, currentGameAnalytics?.imagePhotoId);
+                },
             );
             root.appendChild(el);
         }
@@ -221,13 +275,14 @@ export function bootstrap(
 
     const startNewGameDeps: StartNewGameDeps = {
         container: root,
-        session,
+        session: soloSession,
         resetViewport: () => {
             viewportTransform.reset();
             applyViewportTransform();
         },
         fitView,
         persistNewPuzzle: (state) => {
+            if (roomEntry.inRoom()) return;
             if (saveCoordinator.persistNewPuzzle(state)) {
                 savedNewPuzzle = state;
                 clearGameContext();
@@ -246,19 +301,23 @@ export function bootstrap(
         prefetchPhoto: (url) => renderer.prefetchPhoto(url),
     };
 
-    const solve = (): void =>
+    const solve = (): void => {
+        if (roomEntry.inRoom()) return;
         solvePuzzle({
             session,
             renderer,
             gameStartedAt: () => currentGameStartedAt,
             onSolved: celebrateCompletion,
         });
+    };
 
     installDevHooks({
-        start: (gridSize, options) => startNewGame(gridSize, options, startNewGameDeps, 'dev'),
+        start: (gridSize, options) =>
+            startOutsideRoom(() => startNewGame(gridSize, options, startNewGameDeps, 'dev')),
         loadShared: (payload, savedState) =>
-            loadSharedPuzzle(payload, savedState, sharedDeps, 'repro'),
+            startOutsideRoom(() => loadSharedPuzzle(payload, savedState, sharedDeps, 'repro')),
         solve,
+        createRoom: async () => (await loadRoomCode()).createRoom(session.current(), renderer.groupOrder()),
     });
 
     const backgroundColor = installToolbar({
@@ -266,10 +325,11 @@ export function bootstrap(
         session,
         selectionManager,
         fitView,
-        save: (state) => saveCoordinator.autoSave(state),
+        save: saveSolo,
         onNewGame: () => openNewGameDialog({
             container: root,
-            start: (gridSize, options) => startNewGame(gridSize, options, startNewGameDeps),
+            start: (gridSize, options) =>
+                startOutsideRoom(() => startNewGame(gridSize, options, startNewGameDeps)),
             currentGame: () => session.current(),
         }),
         installBackgroundColorControl: (toolbar) => installBackgroundColor({ container: toolbar }),
@@ -283,7 +343,7 @@ export function bootstrap(
 
     const sharedDeps: LoadSharedPuzzleDeps = {
         container: root,
-        session,
+        session: soloSession,
         fitView: startNewGameDeps.fitView,
         persistNewPuzzle: startNewGameDeps.persistNewPuzzle,
         backgroundColor,
@@ -294,15 +354,16 @@ export function bootstrap(
 
     const shareLinks = createShareLinkLoader({
         loadShared: (payload, savedState) =>
-            loadSharedPuzzle(payload, savedState, sharedDeps),
+            startOutsideRoom(() => loadSharedPuzzle(payload, savedState, sharedDeps)),
         attemptRescue: () => pwaUpdates.attemptShareLinkRescue(),
     });
 
-    void runBootSequence({
+    const bootDeps: BootSequenceDeps = {
         container: root,
-        session,
+        session: soloSession,
         viewportTransform,
         applyTransform: applyViewportTransform,
+        tryOpenRoom: () => roomEntry.tryOpen(),
         tryLoadShared: () => shareLinks.tryLoad(),
         isRescueReloadPending: () => shareLinks.isRescueReloadPending(),
         start: (gridSize, options) => startNewGame(gridSize, options, startNewGameDeps),
@@ -312,9 +373,20 @@ export function bootstrap(
             currentGameResumed = true;
             currentGameStartedAt = loadGameStartedAt(state.seed);
         },
-    });
+    };
+
+    void runBootSequence(bootDeps);
+
+    function bootOwnPuzzle(): void {
+        startNewGameDeps.resetViewport();
+        void runBootSequence({
+            ...bootDeps,
+            tryOpenRoom: undefined,
+            tryLoadShared: async () => false,
+        });
+    }
 
     window.addEventListener('hashchange', () => {
-        void shareLinks.tryLoad();
+        void (isInviteHash(window.location.hash) ? roomEntry.tryOpen() : shareLinks.tryLoad());
     });
 }

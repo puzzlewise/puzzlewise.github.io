@@ -23,7 +23,7 @@ export function computeSnapProximityRotation(
     const group = tryGetGroup(state, ctx.groupId);
     if (!group) return null;
 
-    const winner = selectStickyWinner(group, ctx);
+    const winner = selectStickyWinner(state, group, ctx);
     if (winner === null) return null;
     const chosen = winner.measurement;
 

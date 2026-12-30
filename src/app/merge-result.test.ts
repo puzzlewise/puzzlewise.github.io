@@ -82,6 +82,7 @@ describe('applyMergeResult', () => {
             isResumedGame: () => false,
             gameStartedAt: () => undefined,
             raiseGroup,
+            inRoom: () => false,
         };
     }
 
@@ -203,6 +204,20 @@ describe('applyMergeResult', () => {
 
         expect(umamiTrack).toHaveBeenCalledWith('puzzle-completed', expect.any(Object));
         expect(completed).toBe(true);
+    });
+
+    it('marks a puzzle completed in a room without reporting it', () => {
+        const state = makeCompletedState();
+        const survivor = state.groups[0];
+
+        const completed = applyMergeResult(state, { group: survivor, merges: [] }, [survivor.id], {
+            ...deps(),
+            inRoom: () => true,
+        });
+
+        expect(completed).toBe(true);
+        expect(state.completed).toBe(true);
+        expect(umamiTrack).not.toHaveBeenCalled();
     });
 
     it.each([true, false])('reports resumed=%s from the session', (resumed) => {

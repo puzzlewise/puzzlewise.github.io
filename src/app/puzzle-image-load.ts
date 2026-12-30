@@ -7,6 +7,7 @@ export type PuzzleImageTrigger = 'new' | 'resume' | 'shared';
 export interface PuzzleImageLoadTracker {
     observe(state: GameState, trigger: PuzzleImageTrigger, photoId?: string): void;
     abandon(): void;
+    forget(): void;
 }
 
 export function createPuzzleImageLoadTracker(deps: {
@@ -42,5 +43,8 @@ export function createPuzzleImageLoadTracker(deps: {
             void deps.photoSettled().then(settle);
         },
         abandon,
+        forget() {
+            settlePending = undefined;
+        },
     };
 }

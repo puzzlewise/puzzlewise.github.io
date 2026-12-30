@@ -107,13 +107,14 @@ describe('createTableEdits', () => {
 });
 
 describe('table-edits tripwire', () => {
-    it('is the only caller of the renderer\'s bringGroupToFront and setGroupOrder outside the renderer', () => {
+    it('is the only caller of the renderer\'s bringGroupToFront and setGroupOrder outside the renderer, except for the order a room dictates', () => {
         const offenders = listRepoFiles('src')
             .filter((path) => path.endsWith('.ts') && !path.endsWith('.test.ts'))
             .filter((path) => !path.startsWith('src/renderer/') && !path.startsWith('src/test-helpers/'))
             .filter((path) => path !== 'src/interaction/table-edits.ts')
-            .filter((path) => /\.(bringGroupToFront|setGroupOrder)\(/.test(readFileSync(path, 'utf8')));
-        expect(offenders).toEqual([]);
+            .flatMap((path) => [...readFileSync(path, 'utf8').matchAll(/\.(bringGroupToFront|setGroupOrder)\(/g)]
+                .map(([, method]) => `${path} ${method}`));
+        expect(new Set(offenders)).toEqual(new Set(['src/room-client/open-room.ts setGroupOrder']));
     });
 
     it('lets only known files import a function that moves, turns or regroups pieces', () => {

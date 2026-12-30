@@ -98,6 +98,23 @@ describe('runBootSequence', () => {
         expect(console.error).not.toHaveBeenCalled();
     });
 
+    it('stops after an invite opened a room, before looking at share links or the saved game', async () => {
+        saveNewPuzzle(makeSavedGameState(), [0]);
+        const d = deps({ tryOpenRoom: vi.fn(async () => true) });
+        await runBootSequence(d);
+        expect(d.tryLoadShared).not.toHaveBeenCalled();
+        expect(start).not.toHaveBeenCalled();
+        expect(install).not.toHaveBeenCalled();
+    });
+
+    it('goes on to the saved game when no room opened', async () => {
+        saveNewPuzzle(makeSavedGameState(), [0]);
+        const d = deps({ tryOpenRoom: vi.fn(async () => false) });
+        await runBootSequence(d);
+        expect(d.tryLoadShared).toHaveBeenCalledOnce();
+        expect(install).toHaveBeenCalledOnce();
+    });
+
     it('starts a fresh puzzle when there is no save', async () => {
         await runBootSequence(deps());
         expect(start).toHaveBeenCalledTimes(1);

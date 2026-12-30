@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { inviteLink, isInviteHash, parseInvite } from './invite.js';
+import { isInviteHash } from '../app/invite-hash.js';
+import { inviteLink, parseInvite } from './invite.js';
 
 const ROOM = '0123456789abcdef';
 const KEY = '0123456789abcdef0123456789abcdef';

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { GameState, Point } from '../model/types.js';
 import { makeCenteredGroup, makeGameState, makeMatedPiecePair, makePiece, makeWideRowScenario } from '../test-helpers/fixtures.js';
-import { getGroup, getWorldPosition } from '../model/helpers.js';
+import { getGroup, getWorldPosition, replaceGroups } from '../model/helpers.js';
 import { SnapProximityRotationController } from './snap-proximity-rotation-controller.js';
 import { ROTATION_COMPLETE_AT_FRACTION as F } from '../game/snap-proximity-rotation.js';
 
@@ -156,5 +156,32 @@ describe('SnapProximityRotationController', () => {
         const after = getWorldPosition({ x: 50, y: 50 }, 1, group);
         expect(after.x).toBeCloseTo(before.x);
         expect(after.y).toBeCloseTo(before.y);
+    });
+
+    it('measures against the group that holds the mate now, after the table was replaced mid-gesture', () => {
+        const state = makePairState({ x: rampX(0.5), y: 50 }, 16);
+        const { controller } = makeController(state);
+        controller.start(11);
+        replaceGroups(state, [
+            makeCenteredGroup(10, 0, { x: 5000, y: 5000 }),
+            makeCenteredGroup(11, 1, { x: rampX(0.5), y: 50 }, 16),
+        ]);
+
+        controller.onGroupMoved();
+
+        expect(getGroup(state, 11).rotation).toBe(16);
+    });
+
+    it('ignores a mate that joined the dragged group mid-gesture', () => {
+        const state = makePairState({ x: rampX(0.5), y: 50 }, 16);
+        const { controller } = makeController(state);
+        controller.start(11);
+        const joined = makeCenteredGroup(11, 1, { x: rampX(0.5), y: 50 }, 16);
+        joined.pieces.set(0, { x: -150, y: -50 });
+        replaceGroups(state, [joined]);
+
+        controller.onGroupMoved();
+
+        expect(joined.rotation).toBe(16);
     });
 });

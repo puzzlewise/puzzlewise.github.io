@@ -106,6 +106,18 @@ describe('createPuzzleImageLoadTracker', () => {
         expect(events()).toEqual([expect.objectContaining({ outcome: 'abandoned', trigger: 'shared' })]);
     });
 
+    it('reports nothing for a photo it was told to forget', async () => {
+        const tracker = createPuzzleImageLoadTracker({ photoSettled, now });
+        tracker.observe(makeGameState({ imageUrl: PHOTO_URL }), 'new');
+
+        tracker.forget();
+        settle('loaded');
+        await flush();
+        tracker.abandon();
+
+        expect(events()).toEqual([]);
+    });
+
     it('reports nothing for a blank puzzle, even when it is abandoned, because a blank puzzle\'s photo never settles', async () => {
         const tracker = createPuzzleImageLoadTracker({ photoSettled, now });
 

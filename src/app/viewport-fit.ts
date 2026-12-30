@@ -1,6 +1,6 @@
 import type { Renderer } from '../renderer/index.js';
 import type { ViewportTransform } from '../interaction/index.js';
-import type { GameState, PieceGroup } from '../model/types.js';
+import type { GameState, PieceGroup, Point } from '../model/types.js';
 import { rotatePoint, signedAngularDelta } from '../model/helpers.js';
 import {
     computeSplitGatheredPositions,
@@ -38,21 +38,36 @@ export function gatherAndZoomToFit(
 
     applyGatheredPositions(state.groups, positions);
 
-    const scaleX = screenWidth / layoutBounds.width;
-    const scaleY = screenHeight / layoutBounds.height;
-    const scale = Math.min(scaleX, scaleY) * 0.9;
+    viewportTransform.setState(viewShowing(layoutBounds, screenWidth, screenHeight));
+    applyTransform();
+}
 
-    const layoutCenterX = layoutBounds.x + layoutBounds.width / 2;
-    const layoutCenterY = layoutBounds.y + layoutBounds.height / 2;
+export function zoomToFitTable(
+    state: GameState,
+    { container, viewportTransform, applyTransform }: Pick<
+        ViewportFitDeps,
+        'container' | 'viewportTransform' | 'applyTransform'
+    >,
+): void {
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    for (const group of state.groups) {
+        const bounds = getGroupVisualBounds(group, state.piecesById);
+        const left = group.position.x + bounds.minX;
+        const top = group.position.y + bounds.minY;
+        minX = Math.min(minX, left);
+        minY = Math.min(minY, top);
+        maxX = Math.max(maxX, left + bounds.width);
+        maxY = Math.max(maxY, top + bounds.height);
+    }
 
-    viewportTransform.setState({
-        scale,
-        offset: {
-            x: screenWidth / 2 - layoutCenterX * scale,
-            y: screenHeight / 2 - layoutCenterY * scale,
-        },
-    });
-
+    viewportTransform.setState(viewShowing(
+        { x: minX, y: minY, width: maxX - minX, height: maxY - minY },
+        container.clientWidth || window.innerWidth,
+        container.clientHeight || window.innerHeight,
+    ));
     applyTransform();
 }
 
@@ -99,21 +114,7 @@ export function zoomToFitCompletedPuzzle(
         height: groupBounds.height,
     };
 
-    const scaleX = screenWidth / worldBounds.width;
-    const scaleY = screenHeight / worldBounds.height;
-    const targetScale = Math.min(scaleX, scaleY) * 0.9;
-
-    const worldCenterX = worldBounds.x + worldBounds.width / 2;
-    const worldCenterY = worldBounds.y + worldBounds.height / 2;
-    const targetOffset = {
-        x: screenWidth / 2 - worldCenterX * targetScale,
-        y: screenHeight / 2 - worldCenterY * targetScale,
-    };
-
-    viewportTransform.setState({
-        scale: targetScale,
-        offset: targetOffset,
-    });
+    viewportTransform.setState(viewShowing(worldBounds, screenWidth, screenHeight));
 
     const { scale, offset } = viewportTransform.getState();
     const zoom = renderer.transitionViewport(scale, offset.x, offset.y);
@@ -122,4 +123,22 @@ export function zoomToFitCompletedPuzzle(
         renderCurrent();
         onComplete();
     });
+}
+
+function viewShowing(
+    bounds: { x: number; y: number; width: number; height: number },
+    screenWidth: number,
+    screenHeight: number,
+): { scale: number; offset: Point } {
+    const scale = Math.min(screenWidth / bounds.width, screenHeight / bounds.height) * 0.9;
+    const centerX = bounds.x + bounds.width / 2;
+    const centerY = bounds.y + bounds.height / 2;
+
+    return {
+        scale,
+        offset: {
+            x: screenWidth / 2 - centerX * scale,
+            y: screenHeight / 2 - centerY * scale,
+        },
+    };
 }

@@ -39,9 +39,10 @@ export default defineConfig(({ command }) => ({
       // images are CDN-hotlinked, so it has no offline value. Precaching would
       // push the whole fallback-only chunk to every user's SW cache for a path
       // most never hit; exclude it so the on-demand import fetches it only when
-      // a rate-limit actually occurs.
+      // a rate-limit actually occurs. The room chunk is the same case: a room
+      // needs the network.
       injectManifest: {
-        globIgnores: ['**/backup-pool-*.js'],
+        globIgnores: ['**/backup-pool-*.js', '**/open-room-*.js'],
       },
     }),
   ],
