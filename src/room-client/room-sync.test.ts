@@ -385,6 +385,20 @@ describe('startRoomSync', () => {
             expect(holding).toEqual([true]);
         });
 
+        it('sends no waiting move of a refused group', () => {
+            edits.hold([1], { raise: false });
+            drag(1, 60);
+            drag(1, 61);
+            drag(2, 62);
+            sync.receive({ t: 'ack', n: 1, skipped: [[1, 11, 12, 0]] });
+            timers.advance(MOVE_INTERVAL_MS);
+
+            expect(sent.slice(1)).toEqual([
+                { t: 'move', groups: [[1, 60, 0, 0]] },
+                { t: 'move', groups: [[2, 62, 0, 0]] },
+            ]);
+        });
+
         it('stops holding when the whole grab is refused', () => {
             edits.hold([1], { raise: false });
             sync.receive({ t: 'ack', n: 1, skipped: [[1, 11, 12, 0]] });

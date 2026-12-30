@@ -307,6 +307,7 @@ export function startRoomSync({
     function refuse(groupIds: readonly number[]): void {
         if (groupIds.length === 0) return;
         for (const id of groupIds) held.delete(id);
+        moves.drop(groupIds);
         if (held.size === 0) connection.setHolding(false);
         onRefused(groupIds);
     }

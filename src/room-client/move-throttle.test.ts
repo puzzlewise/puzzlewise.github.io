@@ -73,6 +73,17 @@ describe('createMoveThrottle', () => {
         expect(sent).toEqual([[1]]);
     });
 
+    it('sends the waiting groups except the dropped ones, at the usual time', () => {
+        throttle.add([1]);
+        throttle.add([1, 2]);
+
+        throttle.drop([1]);
+        expect(sent).toEqual([[1]]);
+        timers.advance(MOVE_INTERVAL_MS);
+
+        expect(sent).toEqual([[1], [2]]);
+    });
+
     it('sends nothing after a stop', () => {
         throttle.add([1]);
         throttle.add([1]);
