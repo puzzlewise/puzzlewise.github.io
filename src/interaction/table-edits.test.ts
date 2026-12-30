@@ -66,6 +66,11 @@ describe('createTableEdits', () => {
         expect(seen[0]).toMatchObject({ kind: 'commit', merges: [], raised: [], released: [11] });
     });
 
+    it('commit leaves out a group that was merged away before it', () => {
+        edits.commit([11, 99]);
+        expect(seen[0]).toMatchObject({ kind: 'commit', groups: [{ id: 11 }], released: [11] });
+    });
+
     it('a raise outside a commit is its own commit', () => {
         edits.raise(10);
         expect(renderer.bringGroupToFront).toHaveBeenCalledWith(10);
