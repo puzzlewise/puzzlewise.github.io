@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "lint": "oxlint --disable-nested-config -c .oxlintrc.jsonc src",
     "lint:fix": "oxlint --disable-nested-config -c .oxlintrc.jsonc src --fix",
+    "rooms:dev": "wrangler dev -c wrangler.rooms.jsonc --var ROOM_JURISDICTION:none",
     "test": "vitest run",
     "test:watch": "vitest"
   },
