@@ -30,16 +30,21 @@ export interface RoomConnection {
     close(): void;
 }
 
+export interface Timers {
+    set(fn: () => void, ms: number): unknown;
+    clear(handle: unknown): void;
+}
+
 export interface ConnectionDeps {
     base: URL;
     invite: RoomInvite;
     onMessage(message: ServerMessage): void;
     onEnd(end: RoomEnd): void;
     createSocket?: (url: string) => WebSocket;
-    timers?: { set(fn: () => void, ms: number): unknown; clear(handle: unknown): void };
+    timers?: Timers;
 }
 
-const DEFAULT_TIMERS: NonNullable<ConnectionDeps['timers']> = {
+export const DEFAULT_TIMERS: Timers = {
     set: (fn, ms) => setTimeout(fn, ms),
     clear: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
 };
