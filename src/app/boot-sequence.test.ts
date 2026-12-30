@@ -143,6 +143,13 @@ describe('runBootSequence', () => {
         expect(install).toHaveBeenCalledOnce();
     });
 
+    it('goes on to the saved game and hides the overlay when opening a room throws', async () => {
+        saveNewPuzzle(makeSavedGameState(), [0]);
+        await runBootSequence(deps({ tryOpenRoom: vi.fn(async () => { throw new Error('room boom'); }) }));
+        expect(install).toHaveBeenCalledOnce();
+        expect(hideLoadingOverlay).toHaveBeenCalled();
+    });
+
     it('starts a fresh puzzle when there is no save', async () => {
         await runBootSequence(deps());
         expect(start).toHaveBeenCalledTimes(1);
