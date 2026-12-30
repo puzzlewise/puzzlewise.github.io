@@ -142,6 +142,7 @@ describe('table-edits tripwire', () => {
             'src/interaction/snap-proximity-position-controller.ts',
             'src/interaction/snap-proximity-rotation-controller.ts',
             'src/interaction/table-edits.ts',
+            'src/room-client/room-game.ts',
         ]));
     });
 });
