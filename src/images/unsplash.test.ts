@@ -872,6 +872,7 @@ describe('Unsplash API key', () => {
             'VITE_APP_VERSION',
             'VITE_IMAGE_PROXY_URL',
             'VITE_MOVED_FROM',
+            'VITE_ROOMS_URL',
             'VITE_UMAMI_SCRIPT_URL',
             'VITE_UMAMI_WEBSITE_ID',
         ]));
