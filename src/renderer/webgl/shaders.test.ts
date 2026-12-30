@@ -103,21 +103,35 @@ describe('shaders', () => {
         expect(shaders.MAIN_FS).toContain('outsideCorner(int(v_clip.y + 0.5), v_imagePosition, extent)');
     });
 
-    test('both stages widen a held stroke by the same factor of the outline width, so its coverage fits its geometry', () => {
+    test('the plain programs carry no held-outline code, because it costs a solo player frames', () => {
+        expect(shaders.MAIN_VS).not.toMatch(/held/i);
+        expect(shaders.MAIN_FS).not.toMatch(/held/i);
+        expect(shaders.MAIN_VS.split('texelFetch(')).toHaveLength(2);
+    });
+
+    test('both held stages widen a held stroke by the same factor of the outline width, so its coverage fits its geometry', () => {
         const factor = shaders.glslFloat(shaders.HELD_WIDTH_FACTOR);
+        const outlineWidth = shaders.HELD_VS.match(/float halfWidth = ([^;]+);/)?.[1];
         expect(shaders.HELD_WIDTH_FACTOR).toBe(2.5);
-        expect(shaders.MAIN_VS).toContain(`if (held) extent += (${factor} - 1.0) * outlineHalfWidth();`);
-        expect(shaders.MAIN_FS).toContain(`if (held) halfWidth *= ${factor};`);
+        expect(outlineWidth).toBeDefined();
+        expect(shaders.HELD_VS).toContain(`if (held) extent += (${factor} - 1.0) * (${outlineWidth});`);
+        expect(shaders.HELD_FS).toContain(`if (held) halfWidth *= ${factor};`);
+    });
+
+    test('the held fragment shader takes its varying from the held vertex shader and draws held strokes in it', () => {
+        expect(shaders.HELD_VS).toContain('out vec4 v_held;');
+        expect(shaders.HELD_FS).toContain('in vec4 v_held;');
+        expect(shaders.HELD_FS).toContain('fragColor = (held ? v_held : outline()) * coverage;');
     });
 
     test('a held group ignores the inside-outline setting, because its stroke lies under its fills', () => {
-        expect(shaders.MAIN_FS).toContain(`bool innerOnly = ${shaders.MAIN_UNIFORMS.innerOnly} && !held;`);
-        expect(shaders.MAIN_FS.split(shaders.MAIN_UNIFORMS.innerOnly)).toHaveLength(3);
+        expect(shaders.HELD_FS).toContain(`bool innerOnly = ${shaders.MAIN_UNIFORMS.innerOnly} && !held;`);
+        expect(shaders.HELD_FS.split(shaders.MAIN_UNIFORMS.innerOnly)).toHaveLength(3);
     });
 
-    test('the vertex shader reads the held color from the transform components the scene stores it in', () => {
+    test('the held vertex shader reads the held color from the transform components the scene stores it in', () => {
         const { transforms } = shaders.MAIN_UNIFORMS;
         expect(TRANSFORM_HELD_COLOR).toBe(5);
-        expect(shaders.MAIN_VS).toMatch(new RegExp(`heldColorAt\\(int slot\\) \\{[^}]*\\+ 1;[^}]*texelFetch\\(${transforms}[^}]*\\.yzw;`));
+        expect(shaders.HELD_VS).toMatch(new RegExp(`heldColorAt\\(int slot\\) \\{[^}]*\\+ 1;[^}]*texelFetch\\(${transforms}[^}]*\\.yzw;`));
     });
 });

@@ -11,7 +11,7 @@ import { combOutline, makeGameState, makeOutlinePiece, makeRectPiece } from '../
 import { CONTEXT_RESTORE_TIMEOUT_MS } from './context-loss.js';
 import { ShaderBuildError } from './gl-context.js';
 import { ATLAS_LAYER_SIZE, ATLAS_LEVELS, AtlasTooLargeError, ShelfPacker } from './halo-atlas-plan.js';
-import { CLIP_TEXTURE_UNIT, KIND_DEBUG_STROKE, KIND_FILL, KIND_HALO, KIND_MATELESS, MAIN_ATTRIBUTES, MAIN_VERTEX_FLOATS, SILHOUETTE_FS, TRANSFORM_TEXTURE_UNIT } from './shaders.js';
+import { CLIP_TEXTURE_UNIT, HALO_TEXTURE_UNIT, HELD_FS, HELD_VS, KIND_DEBUG_STROKE, KIND_FILL, KIND_HALO, KIND_MATELESS, MAIN_ATTRIBUTES, MAIN_FS, MAIN_UNIFORMS, MAIN_VERTEX_FLOATS, MAIN_VS, PHOTO_TEXTURE_UNIT, SILHOUETTE_FS, TRANSFORM_TEXTURE_UNIT } from './shaders.js';
 import { TRANSFORM_HELD_COLOR, TRANSFORM_STRIDE } from './scene.js';
 import { SETTLE_GRACE_MS, VIEWPORT_TRANSITION_MS } from '../types.js';
 import { WebGlRenderer, type WebGlRendererOptions } from './webgl-renderer.js';
@@ -38,7 +38,7 @@ function fakeGl(host: FakeFrameHost) {
         getProgramInfoLog: () => 'link log',
         isContextLost: () => state.lost,
         getParameter: () => 4096,
-        getExtension: () => null,
+        getExtension: () => ({ loseContext() {} }),
     };
     const gl = new Proxy({
         drawingBufferWidth: 100,
@@ -376,6 +376,142 @@ describe('WebGlRenderer', () => {
             renderer.setGroupHeld(99, null);
 
             expect(host.pendingFrames()).toBe(0);
+        });
+
+        describe('switch the shader program', () => {
+            type Calls = ReturnType<typeof fakeGl>['calls'];
+            const PLAIN = [MAIN_VS, MAIN_FS];
+            const HELD = [HELD_VS, HELD_FS];
+            const sourcesOf = (calls: Calls, program: unknown) => calls
+                .filter((c) => c.name === 'attachShader' && c.args[0] === program)
+                .map((c) => calls.find((s) => s.name === 'shaderSource' && s.args[0] === c.args[1])!.args[1]);
+            const drawnWith = (calls: Calls) => {
+                const draw = calls.findLastIndex((c) => c.name === 'drawElements');
+                return sourcesOf(calls, calls.slice(0, draw).findLast((c) => c.name === 'useProgram')!.args[0]);
+            };
+            const compiles = (calls: Calls, source: string) => calls.filter((c) => c.name === 'shaderSource' && c.args[1] === source).length;
+
+            function heldGame() {
+                const context = drawnGame();
+                context.renderer.setGroupHeld(1, '#ff0000');
+                context.host.runFrame();
+                expect(drawnWith(context.fake.calls)).toEqual(HELD);
+                return context;
+            }
+
+            test('is the plain one while nobody holds a group, and the held one is never compiled', () => {
+                const { host, fake, renderer } = drawnGame();
+                renderer.setGroupDragging(1, true);
+                renderer.setGroupSelected(0, true);
+                renderer.setViewportTransform(2, 30, 40);
+                host.runFrame();
+
+                expect(drawnWith(fake.calls)).toEqual(PLAIN);
+                expect(compiles(fake.calls, HELD_VS)).toBe(0);
+                expect(compiles(fake.calls, HELD_FS)).toBe(0);
+            });
+
+            test('to the held one on the frame after a hold starts, compiled once for all holds', () => {
+                const { host, fake, renderer } = heldGame();
+                renderer.setGroupHeld(1, null);
+                host.runFrame();
+                renderer.setGroupHeld(0, '#00ff00');
+                host.runFrame();
+
+                expect(drawnWith(fake.calls)).toEqual(HELD);
+                expect(compiles(fake.calls, HELD_FS)).toBe(1);
+                expect(compiles(fake.calls, MAIN_FS)).toBe(1);
+            });
+
+            test('with every uniform of the held program set through its own locations', () => {
+                const { fake } = heldGame();
+                const draw = fake.calls.findLastIndex((c) => c.name === 'drawElements');
+                const program = fake.calls.slice(0, draw).findLast((c) => c.name === 'useProgram')!.args[0];
+                const valuesOf = (name: string) => {
+                    const location = fake.calls.find((c) => c.name === 'getUniformLocation' && c.args[0] === program && c.args[1] === name)!.result;
+                    return fake.calls.slice(0, draw).findLast((c) => c.name.startsWith('uniform') && c.args[0] === location)?.args.slice(1);
+                };
+                for (const name of Object.values(MAIN_UNIFORMS)) expect(valuesOf(name), name).toBeDefined();
+                expect(valuesOf(MAIN_UNIFORMS.transforms)).toEqual([TRANSFORM_TEXTURE_UNIT]);
+                expect(valuesOf(MAIN_UNIFORMS.photo)).toEqual([PHOTO_TEXTURE_UNIT]);
+                expect(valuesOf(MAIN_UNIFORMS.halo)).toEqual([HALO_TEXTURE_UNIT]);
+                expect(valuesOf(MAIN_UNIFORMS.clips)).toEqual([CLIP_TEXTURE_UNIT]);
+            });
+
+            test('back only when the last hold ends', () => {
+                const { host, fake, renderer } = heldGame();
+                renderer.setGroupHeld(0, '#00ff00');
+                renderer.setGroupHeld(1, null);
+                host.runFrame();
+                expect(drawnWith(fake.calls)).toEqual(HELD);
+
+                renderer.setGroupHeld(0, null);
+                host.runFrame();
+                expect(drawnWith(fake.calls)).toEqual(PLAIN);
+            });
+
+            test('back when the held group is merged away', () => {
+                const { host, fake, renderer, game } = heldGame();
+                const merged = { ...group(0, 0), pieces: new Map([[0, { x: 0, y: 0 }], [1, { x: 100, y: 0 }]]) };
+                host.runTask(() => renderer.renderState(makeGameState({ pieces: game.pieces, groups: [merged], imageUrl: null })));
+
+                expect(drawnWith(fake.calls)).toEqual(PLAIN);
+            });
+
+            test('back when the scene is rebuilt for another game', () => {
+                const { host, fake, renderer } = heldGame();
+                const scene = renderer['game']!.scene;
+                renderer.renderState(twoPieceGame());
+                host.runFrame();
+
+                expect(renderer['game']!.scene).not.toBe(scene);
+                expect(drawnWith(fake.calls)).toEqual(PLAIN);
+            });
+
+            test('compiling both again in a restored context while a group is held, and only the plain one otherwise', () => {
+                const { host, fake, renderer, canvas } = heldGame();
+                const loseAndRestore = () => {
+                    canvas.dispatchEvent(new Event('webglcontextlost', { cancelable: true }));
+                    canvas.dispatchEvent(new Event('webglcontextrestored'));
+                    host.runFrame();
+                };
+
+                loseAndRestore();
+                expect(drawnWith(fake.calls)).toEqual(HELD);
+                expect(compiles(fake.calls, MAIN_FS)).toBe(2);
+                expect(compiles(fake.calls, HELD_FS)).toBe(2);
+
+                renderer.setGroupHeld(1, null);
+                host.runFrame();
+                loseAndRestore();
+                expect(drawnWith(fake.calls)).toEqual(PLAIN);
+                expect(compiles(fake.calls, MAIN_FS)).toBe(3);
+                expect(compiles(fake.calls, HELD_FS)).toBe(2);
+            });
+
+            test('to none that failed to build: the plain one keeps drawing and the failure is logged once', () => {
+                const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+                const { host, fake, renderer } = drawnGame();
+                fake.state.fails = (source) => source === HELD_FS;
+                renderer.setGroupHeld(1, '#ff0000');
+                host.runFrame();
+                renderer.setGroupHeld(0, '#00ff00');
+                host.runFrame();
+
+                expect(drawnWith(fake.calls)).toEqual(PLAIN);
+                expect(compiles(fake.calls, HELD_FS)).toBe(1);
+                expect(logged).toHaveBeenCalledTimes(1);
+            });
+
+            test('and destroy deletes both', () => {
+                const { fake, renderer } = heldGame();
+                const programs = [PLAIN, HELD].map((sources) => fake.calls.find((c) => c.name === 'createProgram'
+                    && String(sourcesOf(fake.calls, c.result)) === String(sources))!.result);
+                renderer.destroy();
+
+                const deleted = fake.calls.filter((c) => c.name === 'deleteProgram').map((c) => c.args[0]);
+                expect(deleted).toEqual(expect.arrayContaining(programs));
+            });
         });
     });
 

@@ -212,6 +212,10 @@ export class Scene {
         return true;
     }
 
+    hasHeldGroups(): boolean {
+        return this.heldColors.size > 0;
+    }
+
     isHeld(groupId: number): boolean {
         return this.heldColors.has(groupId);
     }

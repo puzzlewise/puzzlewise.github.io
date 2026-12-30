@@ -90,17 +90,16 @@ vec3 heldColorAt(int slot) {
 }
 `;
 
-const strokeExtent = `
-float outlineHalfWidth() {
-    return ${u.constantWidth} ? ${u.halfWidth} / ${u.scale} : ${u.halfWidth};
-}
+const outlineHalfWidth = `${u.constantWidth} ? ${u.halfWidth} / ${u.scale} : ${u.halfWidth}`;
 
+const strokeExtent = `
 float strokeExtent() {
-    return outlineHalfWidth() + 0.5 / (${u.scale} * ${u.pixelRatio});
+    float halfWidth = ${outlineHalfWidth};
+    return halfWidth + 0.5 / (${u.scale} * ${u.pixelRatio});
 }
 `;
 
-export const MAIN_VS = `#version 300 es
+const mainVertexShader = (whenHeld: (glsl: string) => string): string => `#version 300 es
 precision highp float;
 precision highp int;
 
@@ -123,19 +122,18 @@ out vec2 v_imagePosition;
 out vec2 v_clip;
 out float v_distance;
 out float v_kind;
-out float v_layer;
-out vec4 v_held;
-${transformAt(u.transforms)}${heldColorAt}${strokeExtent}
+out float v_layer;${whenHeld(`
+out vec4 v_held;`)}
+${transformAt(u.transforms)}${whenHeld(heldColorAt)}${strokeExtent}
 void main() {
     int kind = int(${a.kind.name} + 0.5);
     float worldPerPixel = 1.0 / (${u.scale} * ${u.pixelRatio});
-    float extent = 0.0;
-    int slot = int(${a.slot.name} + 0.5);
-    vec3 heldColor = heldColorAt(slot);
-    bool held = heldColor.r >= 0.0;
+    float extent = 0.0;${whenHeld(`
+    vec3 heldColor = heldColorAt(int(${a.slot.name} + 0.5));
+    bool held = heldColor.r >= 0.0;`)}
     if (kind == ${KIND_STROKE}) {
-        extent = strokeExtent();
-        if (held) extent += (${glslFloat(HELD_WIDTH_FACTOR)} - 1.0) * outlineHalfWidth();
+        extent = strokeExtent();${whenHeld(`
+        if (held) extent += (${glslFloat(HELD_WIDTH_FACTOR)} - 1.0) * (${outlineHalfWidth});`)}
     } else if (kind == ${KIND_FRINGE}) {
         extent = worldPerPixel;
     } else if (kind == ${KIND_MATELESS}) {
@@ -146,7 +144,7 @@ void main() {
     vec2 offset = ${a.normal.name} * (${a.side.name} * extent);
     vec2 local = ${a.position.name} + offset;
 
-    vec4 t = transformAt(slot);
+    vec4 t = transformAt(int(${a.slot.name} + 0.5));
     vec2 cs = rotation(t);
     vec2 world = vec2(cs.x * local.x - cs.y * local.y, cs.y * local.x + cs.x * local.y) + translation(t);
 
@@ -161,12 +159,12 @@ void main() {
     }
     v_distance = ${a.side.name} * extent / worldPerPixel;
     v_kind = float(kind);
-    v_layer = ${a.normal.name}.x;
-    v_held = held ? vec4(heldColor, 1.0) : vec4(0.0);
+    v_layer = ${a.normal.name}.x;${whenHeld(`
+    v_held = held ? vec4(heldColor, 1.0) : vec4(0.0);`)}
 }
 `;
 
-export const MAIN_FS = `#version 300 es
+const mainFragmentShader = (whenHeld: (glsl: string, otherwise?: string) => string): string => `#version 300 es
 precision highp float;
 precision highp int;
 
@@ -190,8 +188,8 @@ in vec2 v_imagePosition;
 in vec2 v_clip;
 in float v_distance;
 in float v_kind;
-in float v_layer;
-in vec4 v_held;
+in float v_layer;${whenHeld(`
+in vec4 v_held;`)}
 
 out vec4 fragColor;
 
@@ -266,25 +264,25 @@ vec4 outline() {
 }
 
 void main() {
-    int kind = int(v_kind + 0.5);
+    int kind = int(v_kind + 0.5);${whenHeld(`
     bool held = v_held.a > 0.5;
-    bool innerOnly = ${u.innerOnly} && !held;
+    bool innerOnly = ${u.innerOnly} && !held;`)}
     if (kind == ${KIND_FILL}) {
         fragColor = pieceColor(v_imagePosition);
     } else if (kind == ${KIND_STROKE}) {
-        if (innerOnly && v_distance > 0.0) discard;
+        if (${whenHeld('innerOnly', u.innerOnly)} && v_distance > 0.0) discard;
         if (v_clip.x > -0.5 || v_clip.y > -0.5) {
             float extent = strokeExtent();
             if (v_clip.x > -0.5 && outsideCorner(int(v_clip.x + 0.5), v_imagePosition, extent)) discard;
             if (v_clip.y > -0.5 && outsideCorner(int(v_clip.y + 0.5), v_imagePosition, extent)) discard;
         }
-        float halfWidth = (${u.constantWidth} ? ${u.halfWidth} : ${u.halfWidth} * ${u.scale}) * ${u.pixelRatio};
-        if (held) halfWidth *= ${glslFloat(HELD_WIDTH_FACTOR)};
-        float far = innerOnly ? v_distance + 0.5 : min(v_distance + 0.5, halfWidth);
+        float halfWidth = (${u.constantWidth} ? ${u.halfWidth} : ${u.halfWidth} * ${u.scale}) * ${u.pixelRatio};${whenHeld(`
+        if (held) halfWidth *= ${glslFloat(HELD_WIDTH_FACTOR)};`)}
+        float far = ${whenHeld('innerOnly', u.innerOnly)} ? v_distance + 0.5 : min(v_distance + 0.5, halfWidth);
         float coverage = clamp(far - max(v_distance - 0.5, -halfWidth), 0.0, 1.0);
-        fragColor = (held ? v_held : outline()) * coverage;
+        fragColor = ${whenHeld('(held ? v_held : outline())', 'outline()')} * coverage;
     } else if (kind == ${KIND_FRINGE}) {
-        vec4 color = innerOnly ? outline() : pieceColor(v_imagePosition);
+        vec4 color = ${whenHeld('innerOnly', u.innerOnly)} ? outline() : pieceColor(v_imagePosition);
         if (v_distance < 0.0) discard;
         fragColor = color * clamp(0.5 - v_distance, 0.0, 1.0);
     } else if (kind == ${KIND_HALO}) {
@@ -298,6 +296,14 @@ void main() {
     }
 }
 `;
+
+const plainOnly = (_glsl: string, otherwise = ''): string => otherwise;
+const withHeld = (glsl: string): string => glsl;
+
+export const MAIN_VS = mainVertexShader(plainOnly);
+export const MAIN_FS = mainFragmentShader(plainOnly);
+export const HELD_VS = mainVertexShader(withHeld);
+export const HELD_FS = mainFragmentShader(withHeld);
 
 export const SILHOUETTE_UNIFORMS = {
     transforms: 'u_transforms',

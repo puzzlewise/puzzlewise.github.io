@@ -53,6 +53,8 @@ import { weldSeams } from './seam-weld.js';
 import {
     CLIP_TEXTURE_UNIT,
     HALO_TEXTURE_UNIT,
+    HELD_FS,
+    HELD_VS,
     MAIN_ATTRIBUTES,
     MAIN_FS,
     MAIN_UNIFORMS,
@@ -104,9 +106,15 @@ const ALL_DIRT: Readonly<Dirt> = { vertices: true, indices: true, transforms: tr
 
 type UniformLocations = Record<keyof typeof MAIN_UNIFORMS, WebGLUniformLocation | null>;
 
-interface GlResources {
+interface PieceProgram {
     program: WebGLProgram;
     uniforms: UniformLocations;
+}
+
+interface GlResources {
+    plainProgram: PieceProgram;
+    heldProgram: PieceProgram | null;
+    heldProgramFailed: boolean;
     vao: WebGLVertexArrayObject;
     vertexBuffer: WebGLBuffer;
     indexBuffer: WebGLBuffer;
@@ -454,11 +462,8 @@ export class WebGlRenderer implements Renderer {
 
     private createResources(): boolean {
         const gl = this.gl!;
-        const program = createProgram(gl, MAIN_VS, MAIN_FS);
-        if (!program) return false;
-        const uniforms = Object.fromEntries(
-            Object.entries(MAIN_UNIFORMS).map(([key, name]) => [key, gl.getUniformLocation(program, name)]),
-        ) as UniformLocations;
+        const plainProgram = createPieceProgram(gl, MAIN_VS, MAIN_FS);
+        if (!plainProgram) return false;
 
         const vao = gl.createVertexArray();
         const vertexBuffer = gl.createBuffer();
@@ -478,16 +483,12 @@ export class WebGlRenderer implements Renderer {
         gl.activeTexture(gl.TEXTURE0 + HALO_TEXTURE_UNIT);
         gl.bindTexture(gl.TEXTURE_2D_ARRAY, emptyHaloTexture);
         gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, 1, 1, 1);
-        gl.useProgram(program);
-        gl.uniform1i(uniforms.transforms, TRANSFORM_TEXTURE_UNIT);
-        gl.uniform1i(uniforms.photo, PHOTO_TEXTURE_UNIT);
-        gl.uniform1i(uniforms.halo, HALO_TEXTURE_UNIT);
-        gl.uniform1i(uniforms.clips, CLIP_TEXTURE_UNIT);
         if (gl.isContextLost()) return false;
 
         this.res = {
-            program,
-            uniforms,
+            plainProgram,
+            heldProgram: null,
+            heldProgramFailed: false,
             vao,
             vertexBuffer,
             indexBuffer,
@@ -530,7 +531,8 @@ export class WebGlRenderer implements Renderer {
         const { gl, res } = this;
         this.res = null;
         if (!gl || !res || gl.isContextLost()) return;
-        gl.deleteProgram(res.program);
+        gl.deleteProgram(res.plainProgram.program);
+        if (res.heldProgram) gl.deleteProgram(res.heldProgram.program);
         gl.deleteVertexArray(res.vao);
         gl.deleteBuffer(res.vertexBuffer);
         gl.deleteBuffer(res.indexBuffer);
@@ -811,13 +813,13 @@ export class WebGlRenderer implements Renderer {
         if (!game || res.indexCount === 0 || !res.transformTexture) return;
 
         const { state } = game;
-        const u = res.uniforms;
+        const { program, uniforms: u } = this.pieceProgram(gl, res, game.scene);
         const appearance = this.appearance;
         const uv = this.photo
             ? sliceUv(state.imageSize, { width: this.photo.naturalWidth, height: this.photo.naturalHeight })
             : { scale: { x: 1, y: 1 }, offset: { x: 0, y: 0 } };
 
-        gl.useProgram(res.program);
+        gl.useProgram(program);
         gl.enable(gl.BLEND);
         gl.blendEquation(gl.FUNC_ADD);
         gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -848,6 +850,35 @@ export class WebGlRenderer implements Renderer {
         gl.drawElements(gl.TRIANGLES, res.indexCount, gl.UNSIGNED_INT, 0);
         gl.bindVertexArray(null);
     }
+
+    private pieceProgram(gl: WebGL2RenderingContext, res: GlResources, scene: Scene): PieceProgram {
+        if (!scene.hasHeldGroups()) return res.plainProgram;
+        if (!res.heldProgram && !res.heldProgramFailed) {
+            try {
+                res.heldProgram = createPieceProgram(gl, HELD_VS, HELD_FS);
+            } catch (error) {
+                if (!(error instanceof ShaderBuildError)) throw error;
+                res.heldProgramFailed = true;
+                // eslint-disable-next-line no-console
+                console.error('Held-outline shaders failed to build; drawing without held outlines', error, error.log);
+            }
+        }
+        return res.heldProgram ?? res.plainProgram;
+    }
+}
+
+function createPieceProgram(gl: WebGL2RenderingContext, vs: string, fs: string): PieceProgram | null {
+    const program = createProgram(gl, vs, fs);
+    if (!program) return null;
+    const uniforms = Object.fromEntries(
+        Object.entries(MAIN_UNIFORMS).map(([key, name]) => [key, gl.getUniformLocation(program, name)]),
+    ) as UniformLocations;
+    gl.useProgram(program);
+    gl.uniform1i(uniforms.transforms, TRANSFORM_TEXTURE_UNIT);
+    gl.uniform1i(uniforms.photo, PHOTO_TEXTURE_UNIT);
+    gl.uniform1i(uniforms.halo, HALO_TEXTURE_UNIT);
+    gl.uniform1i(uniforms.clips, CLIP_TEXTURE_UNIT);
+    return { program, uniforms };
 }
 
 function buildFills(
