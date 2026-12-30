@@ -1355,6 +1355,7 @@ describe('bootstrap', () => {
             const before = createdSession().current();
             sockets.at(-1)!.open();
             send({ t: 'definition', definition: request.definition, digest: digestMateGraph(request.mates) });
+            await vi.waitFor(() => expect(sockets.at(-1)!.sent).toEqual([JSON.stringify({ t: 'ready' })]), { interval: 1 });
             sendSnapshot();
             await vi.waitFor(() => {
                 expect(createdSession().current()).toBeDefined();

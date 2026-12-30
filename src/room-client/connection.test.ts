@@ -57,13 +57,12 @@ describe('openRoomConnection', () => {
         ]);
     });
 
-    it('sends ready on open', () => {
+    it('sends nothing of its own on open', () => {
         const { socket } = setup();
-        expect(socket.sent).toEqual([]);
 
         socket.open();
 
-        expect(socket.sent).toEqual([READY]);
+        expect(socket.sent).toEqual([]);
     });
 
     it('pings every ping interval', () => {
@@ -176,7 +175,7 @@ describe('openRoomConnection', () => {
 
         expect(onEnd).toHaveBeenCalledTimes(1);
         expect(onMessage).not.toHaveBeenCalled();
-        expect(socket.sent).toEqual([READY]);
+        expect(socket.sent).toEqual([]);
     });
 
     it('goes quiet after close()', () => {
@@ -192,7 +191,7 @@ describe('openRoomConnection', () => {
         timers.advance(PING_INTERVAL_MS * 3);
 
         expect(socket.closed).toBe(true);
-        expect(socket.sent).toEqual([READY]);
+        expect(socket.sent).toEqual([]);
         expect(onMessage).not.toHaveBeenCalled();
         expect(onEnd).not.toHaveBeenCalled();
         expect(timers.size).toBe(0);
@@ -209,9 +208,10 @@ describe('openRoomConnection', () => {
         expect(timers.size).toBe(0);
     });
 
-    it('queues messages sent before open until after ready', () => {
+    it('queues messages sent before open, and sends them in order', () => {
         const { connection, socket } = setup();
 
+        connection.send({ t: 'ready' });
         connection.send(move);
         expect(socket.sent).toEqual([]);
         socket.open();
@@ -289,6 +289,6 @@ describe('openRoomConnection', () => {
         sockets[0]!.open();
         vi.advanceTimersByTime(PING_INTERVAL_MS);
 
-        expect(sockets[0]!.sent).toEqual([READY, PING]);
+        expect(sockets[0]!.sent).toEqual([PING]);
     });
 });

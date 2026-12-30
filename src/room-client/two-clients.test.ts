@@ -142,12 +142,15 @@ describe('players in a room on a real room server', { timeout: TEST_TIMEOUT_MS }
         });
         connections.push(connection);
 
-        await vi.waitFor(() => expect(waiting.map(({ t }) => t)).toContain('snapshot'), WAIT);
+        await vi.waitFor(() => expect(waiting.map(({ t }) => t)).toEqual(['definition']), WAIT);
         const { definition, digest } = waiting.shift() as Incoming<'definition'>;
-        const initial = waiting.shift() as Incoming<'snapshot'>;
         const game = await buildRoomGame({ definition, digest, viewport: VIEWPORT });
         if (typeof game === 'string') throw new Error(game);
         const { state } = game;
+        expect(waiting).toEqual([]);
+        connection.send({ t: 'ready' });
+        await vi.waitFor(() => expect(waiting.map(({ t }) => t)).toContain('snapshot'), WAIT);
+        const initial = waiting.shift() as Incoming<'snapshot'>;
         expect(applyRoomTable(state, initial.groups)).toBe(true);
 
         const edits = createTableEdits({ getState: () => state, renderer: createFakeRenderer() });

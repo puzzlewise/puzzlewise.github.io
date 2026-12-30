@@ -111,7 +111,6 @@ export function openRoomConnection({
         target.addEventListener('open', () => {
             if (done) return;
             open = true;
-            target.send(JSON.stringify({ t: 'ready' } satisfies ClientMessage));
             for (const frame of queue.splice(0)) target.send(frame);
             tick();
         });

@@ -16,8 +16,7 @@ export { createRoom } from './create-room.js';
 export { parseInvite } from './invite.js';
 export { roomsBaseUrl } from './rooms-config.js';
 
-type Definition = Extract<ServerMessage, { t: 'definition' }>;
-type Snapshot = Extract<ServerMessage, { t: 'snapshot' }>;
+type Incoming<T extends ServerMessage['t']> = Extract<ServerMessage, { t: T }>;
 
 const COULD_NOT_JOIN = "Couldn't join the room";
 const CUT_DIFFERS = "This room's puzzle cannot be opened on this device";
@@ -40,15 +39,11 @@ export async function openRoom(
     const { container, session, tableEdits, renderer } = deps;
     const closing = new AbortController();
     const isClosed = (): boolean => closing.signal.aborted;
-    const waiting: ServerMessage[] = [];
-    let definition: Definition | null = null;
-    let snapshot: Snapshot | null = null;
     let installed = false;
     let sync: RoomSync | null = null;
     let glide: Glide | null = null;
     let outlined: readonly number[] = [];
-    let settleArrival = (): void => {};
-    const arrival = new Promise<void>((resolve) => { settleArrival = resolve; });
+    let arrive: (message: ServerMessage | null) => void = () => {};
 
     showLoadingOverlay(undefined, { onCancel: close });
     const connection = openRoomConnection({
@@ -61,11 +56,20 @@ export async function openRoom(
     signal.addEventListener('abort', close);
 
     try {
-        await arrival;
-        if (isClosed()) return null;
-        const state = await buildState(definition!, snapshot!);
+        const definition = await nextMessage('definition');
+        if (!definition) return null;
+        const state = await buildState(definition);
         if (!state || isClosed()) return null;
-        const running = enter(state, snapshot!);
+        const table = nextMessage('snapshot');
+        connection.send({ t: 'ready' });
+        const snapshot = await table;
+        if (!snapshot || isClosed()) return null;
+        if (!applyRoomTable(state, snapshot.groups)) {
+            fail(COULD_NOT_JOIN);
+            return null;
+        }
+        checkAndMarkWin(state);
+        const running = enter(state, snapshot);
         if (isClosed()) return null;
 
         return { heldByOthers: (groupId) => running.heldByOthers(groupId), close };
@@ -78,18 +82,20 @@ export async function openRoom(
     function receive(message: ServerMessage): void {
         if (isClosed()) return;
         if (sync) sync.receive(message);
-        else if (message.t === 'definition') definition ??= message;
-        else if (snapshot) waiting.push(message);
-        else if (message.t === 'snapshot') snapshot = message;
-        if (definition && snapshot) settleArrival();
+        else arrive(message);
     }
 
-    async function buildState(
-        { definition: encoded, digest }: Definition,
-        { groups }: Snapshot,
-    ): Promise<GameState | null> {
+    function nextMessage<T extends ServerMessage['t']>(type: T): Promise<Incoming<T> | null> {
+        return new Promise((resolve) => {
+            arrive = (message) => {
+                if (message === null || message.t === type) resolve(message as Incoming<T> | null);
+            };
+        });
+    }
+
+    async function buildState({ definition, digest }: Incoming<'definition'>): Promise<GameState | null> {
         const game = await buildRoomGame({
-            definition: encoded,
+            definition,
             digest,
             viewport: {
                 width: container.clientWidth || window.innerWidth,
@@ -101,16 +107,15 @@ export async function openRoom(
             fail(CUT_DIFFERS);
             return null;
         }
-        if (game === 'unreadable' || !applyRoomTable(game.state, groups)) {
+        if (game === 'unreadable') {
             fail(COULD_NOT_JOIN);
             return null;
         }
-        checkAndMarkWin(game.state);
 
         return game.state;
     }
 
-    function enter(state: GameState, { order, acked, holds, players, you }: Snapshot): RoomSync {
+    function enter(state: GameState, { order, acked, holds, players, you }: Incoming<'snapshot'>): RoomSync {
         deps.flushSoloSave();
         installed = true;
         session.install(state);
@@ -143,7 +148,6 @@ export async function openRoom(
         const heldAtStart = holdsOfOthers(holds, you);
         if (heldAtStart.size > 0) showHolds(heldAtStart);
         hideLoadingOverlay();
-        for (const message of waiting.splice(0)) started.receive(message);
 
         return started;
     }
@@ -182,7 +186,7 @@ export async function openRoom(
         const joining = !sync;
         closing.abort();
         signal.removeEventListener('abort', close);
-        settleArrival();
+        arrive(null);
         connection.close();
         sync?.stop();
         glide?.stop();
