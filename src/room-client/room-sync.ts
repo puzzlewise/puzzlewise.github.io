@@ -100,18 +100,22 @@ export function startRoomSync({
             case 'move':
                 moves.add(edit.groups.map(({ id }) => id));
                 break;
-            case 'commit':
-                moves.flushExcept(edit.groups.map(({ id }) => id));
+            case 'commit': {
+                const listed = edit.groups.map(({ id }) => id);
+                const alsoReleased = readGroupTransforms(state, [...held].filter((id) => !listed.includes(id)));
+                const placed = [...edit.groups, ...alsoReleased];
+                moves.flushExcept(placed.map(({ id }) => id));
                 held.clear();
                 connection.setHolding(false);
                 sendNumbered({
                     t: 'commit',
                     n: ++lastNumber,
-                    groups: edit.groups.map(toWire),
+                    groups: placed.map(toWire),
                     merges: edit.merges.map(({ from, into }) => [from, into]),
                     raised: [...edit.raised],
                 });
                 break;
+            }
         }
     }
 
@@ -203,7 +207,10 @@ export function startRoomSync({
             return;
         }
 
-        if (answered.t === 'grab') forgetPreviousHolders(answered, skipped);
+        if (answered.t === 'grab') {
+            forgetPreviousHolders(answered, skipped);
+            sendWhereGranted(answered, skipped);
+        }
         refuse(skipped.map(([id]) => id).filter((id) => !isBeingGrabbed(id)));
         const isSettled = (id: number): boolean =>
             !held.has(id) && !unanswered.some((later) => placesOrAbsorbs(later, id));
@@ -219,6 +226,11 @@ export function startRoomSync({
         changeHolds((next) => {
             for (const id of grab.groups) if (!refused.has(id)) next.delete(id);
         });
+    }
+
+    function sendWhereGranted(grab: GrabMessage, skipped: readonly WireTransform[]): void {
+        const refused = new Set(skipped.map(([id]) => id));
+        moves.add(grab.groups.filter((id) => held.has(id) && !refused.has(id)));
     }
 
     function reassert(
@@ -261,6 +273,7 @@ export function startRoomSync({
         onHolds(new Map(holds));
         onPlayers(players, you);
         onChanged({ merged: true, removedGroupIds: [] });
+        moves.add(keptOnTable.map(({ id }) => id).filter((id) => held.has(id)));
     }
 
     function apply(edit: TableEdit): boolean {
