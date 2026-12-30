@@ -180,6 +180,13 @@ import { mergeGroups } from '../game/group-merging.js';
 import { removeGroup } from '../model/helpers.js';
 import type { NewGameData, PuzzleCompletedData } from '../analytics/index.js';
 import { STORAGE_KEY, GEOMETRY_SEED_KEY, PROGRESS_KEY } from '../persistence/storage.js';
+import { createNewGame } from '../game/index.js';
+import { absorbGroup } from '../game/absorb-group.js';
+import { loadSavedGame, saveNewPuzzle } from '../persistence/index.js';
+import { createRequestOf } from '../room-client/room-game.js';
+import { digestMateGraph } from '../rooms/mate-graph.js';
+import type { CreateRequest, ServerMessage } from '../rooms/protocol.js';
+import { FakeSocket } from '../test-helpers/fake-socket.js';
 import { loadGameContext, loadGameStartedAt, saveGameContext } from '../analytics/game-context.js';
 import type { LoadSharedPuzzleDeps } from './load-shared-puzzle.js';
 import { bootstrap } from './bootstrap.js';
@@ -195,6 +202,7 @@ const HOOK_NAMES = [
     '__startVennPuzzle',
     '__newComposableGame',
     '__reproPuzzle',
+    '__createRoom',
 ] as const;
 
 const atImportTime = {
@@ -283,6 +291,7 @@ describe('bootstrap', () => {
     });
 
     afterEach(() => {
+        window.dispatchEvent(new Event('pagehide'));
         for (const [type, listener, options] of windowListeners.mock.calls) {
             window.removeEventListener(type, listener, options as EventListenerOptions);
         }
@@ -1271,6 +1280,300 @@ describe('bootstrap', () => {
             const replaced = sharedDeps().replacedGameAnalytics(makeUnfinishedState());
 
             expect(replaced?.replacedProgress).toBe(1);
+        });
+    });
+
+    describe('in a room', () => {
+        const INVITE_HASH = '#r=0123456789abcdef.fedcba9876543210fedcba9876543210';
+        const PHOTO_URL = 'https://images.unsplash.com/photo-1';
+        let request: CreateRequest;
+        let sockets: FakeSocket[];
+        let writes: MockInstance<typeof localStorage.setItem>;
+        let removals: MockInstance<typeof localStorage.removeItem>;
+
+        beforeEach(() => {
+            const sender = createNewGame(
+                PHOTO_URL, { width: 600, height: 400 }, { width: 800, height: 600 }, { cols: 2, rows: 1 },
+                { cutStyle: 'classic', seed: 20261230, rotationMode: 'free' },
+            );
+            sender.attribution = {
+                photographerName: 'A', photographerUrl: 'https://unsplash.com/@a', photoUrl: 'https://unsplash.com/photos/a',
+            };
+            request = createRequestOf(sender, [0, 1]);
+            sockets = [];
+            vi.stubEnv('VITE_ROOMS_URL', 'https://rooms.example/');
+            vi.stubGlobal('WebSocket', function openFakeSocket() {
+                const socket = new FakeSocket();
+                sockets.push(socket);
+                return socket;
+            });
+            writes = vi.spyOn(Storage.prototype, 'setItem');
+            removals = vi.spyOn(Storage.prototype, 'removeItem');
+        });
+
+        afterEach(() => {
+            writes.mockRestore();
+            removals.mockRestore();
+            vi.unstubAllEnvs();
+            Reflect.deleteProperty(globalThis, 'WebSocket');
+            history.replaceState(null, '', '/');
+        });
+
+        function send(message: ServerMessage): void {
+            sockets.at(-1)!.message(JSON.stringify(message));
+        }
+
+        function sendSnapshot(): void {
+            send({ t: 'snapshot', acked: 0, groups: request.groups, order: [1, 0], holds: [], players: [0, 1], you: 1 });
+        }
+
+        async function answerJoin(joins = 1): Promise<GameState> {
+            await vi.waitFor(() => expect(sockets).toHaveLength(joins));
+            const before = createdSession().current();
+            sockets.at(-1)!.open();
+            send({ t: 'definition', definition: request.definition, digest: digestMateGraph(request.mates) });
+            sendSnapshot();
+            await vi.waitFor(() => {
+                expect(createdSession().current()).toBeDefined();
+                expect(createdSession().current()).not.toBe(before);
+            });
+            return createdSession().current()!;
+        }
+
+        function followInvite(): void {
+            history.replaceState(null, '', `/${INVITE_HASH}`);
+            window.dispatchEvent(new Event('hashchange'));
+        }
+
+        async function openRoom(): Promise<GameState> {
+            bootstrap(root);
+            followInvite();
+            return answerJoin();
+        }
+
+        function remoteMerge(): void {
+            const [, x, y, rotation] = request.groups[1];
+            send({ t: 'commit', by: 0, groups: [[1, x, y, rotation]], merges: [[1, 0]], raised: [], released: [1] });
+        }
+
+        function mergeLocally(state: GameState): void {
+            const { applyMerge, onCompleted, save, tableEdits } = vi.mocked(createGameSession).mock.calls[0][0];
+            let completed = false;
+            tableEdits.commit([1], () => {
+                expect(absorbGroup(state, 1, 0)).toBe(true);
+                const merges = [{ from: 1, into: 0 }];
+                completed = applyMerge(state, { group: state.groups[0], merges }, [1]);
+                return merges;
+            });
+            if (completed) onCompleted(state);
+            save(state);
+        }
+
+        async function bootFromSave(): Promise<GameState> {
+            const actual = await vi.importActual<typeof import('./boot-sequence.js')>('./boot-sequence.js');
+            vi.mocked(runBootSequence).mockImplementation(actual.runBootSequence);
+            onTestFinished(() => {
+                vi.mocked(runBootSequence).mockImplementation(async () => {});
+            });
+            saveNewPuzzle(makeSavedGameState());
+            bootstrap(root);
+            await vi.waitFor(() => expect(createdSession().current()).toBeDefined());
+            return createdSession().current()!;
+        }
+
+        function startDeps(): StartNewGameDeps {
+            const { start } = vi.mocked(installDevHooks).mock.calls[0][0];
+            void start({ cols: 2, rows: 1 }, {});
+            return vi.mocked(startNewGame).mock.calls.at(-1)![2];
+        }
+
+        function settleSaves(): void {
+            window.dispatchEvent(new Event('pagehide'));
+        }
+
+        it('asks the room entry before share links at boot and drops the invite from the address bar', async () => {
+            history.replaceState(null, '', `/${INVITE_HASH}`);
+            bootstrap(root);
+            const { tryOpenRoom } = vi.mocked(runBootSequence).mock.calls[0][0];
+
+            const opening = tryOpenRoom!();
+            expect(location.hash).toBe('');
+            await answerJoin();
+
+            expect(await opening).toBe(true);
+            expect(createdShareLinks().tryLoad).not.toHaveBeenCalled();
+        });
+
+        it('opens an invite pasted later without trying it as a share link', async () => {
+            await openRoom();
+
+            expect(createdShareLinks().tryLoad).not.toHaveBeenCalled();
+        });
+
+        it("shows the room's table where the room has it", async () => {
+            const state = await openRoom();
+
+            for (const [id, x, y] of request.groups) {
+                expect(state.groupsById.get(id)!.position).toEqual({ x, y });
+            }
+        });
+
+        it.each(['local', 'remote'])('saves nothing and reports nothing from joining to a %s completion', async (by) => {
+            bootstrap(root);
+            createdSession().install(makeUnfinishedState());
+            vi.mocked(runBootSequence).mock.calls[0][0].onResumed(makeGameState({ imageUrl: PHOTO_URL }));
+            settleSaves();
+            writes.mockClear();
+            removals.mockClear();
+            vi.mocked(track).mockClear();
+
+            followInvite();
+            const state = await answerJoin();
+            const { save, onViewportChanged, selectionManager, tableEdits } =
+                vi.mocked(createGameSession).mock.calls[0][0];
+            selectionManager.toolActive = true;
+            selectionManager.select(1);
+            onViewportChanged();
+            tableEdits.move([1], () => { state.groupsById.get(1)!.position = { x: 3, y: 4 }; });
+            save(state);
+            vi.mocked(createRotationUi).mock.calls[0][0].save(state);
+            vi.mocked(installToolbar).mock.calls[0][0].save(state);
+            root.querySelector<HTMLAnchorElement>('.image-attribution a')!.click();
+            if (by === 'local') mergeLocally(state);
+            else remoteMerge();
+            settleSaves();
+
+            expect(state.completed).toBe(true);
+            expect(zoomToFitCompletedPuzzle).toHaveBeenCalledOnce();
+            expect(writes).not.toHaveBeenCalled();
+            expect(removals).not.toHaveBeenCalled();
+            expect(track).not.toHaveBeenCalled();
+        });
+
+        it('keeps the selection and the rotation focus on a group another player merged away', async () => {
+            await openRoom();
+            const { selectionManager, rotationFocus } = vi.mocked(createGameSession).mock.calls[0][0];
+            selectionManager.toolActive = true;
+            selectionManager.select(1);
+            rotationFocus.setFocus(1);
+            vi.mocked(zoomToFitCompletedPuzzle).mockClear();
+
+            const onFocus = vi.fn();
+            rotationFocus.onChange(onFocus);
+            remoteMerge();
+
+            expect([...selectionManager.selectedGroupIds]).toEqual([0]);
+            expect(onFocus.mock.calls[0]).toEqual([0]);
+        });
+
+        it('does not solve', async () => {
+            const state = await openRoom();
+
+            vi.mocked(installToolbar).mock.calls[0][0].solve();
+
+            expect(state.groups).toHaveLength(2);
+            expect(state.completed).toBe(false);
+        });
+
+        it('gives back the solo game as it was when the connection ends', async () => {
+            const saved = await bootFromSave();
+            const { save } = vi.mocked(createGameSession).mock.calls[0][0];
+            saved.groups[0].position = { x: 123, y: 45 };
+            save(saved);
+
+            followInvite();
+            await answerJoin();
+            sockets[0].closeWith(1006);
+            await vi.waitFor(() => expect(createdSession().current()).toBeDefined());
+
+            const restored = createdSession().current()!;
+            expect(restored.seed).toBe(saved.seed);
+            expect(restored.groups[0].position).toEqual({ x: 123, y: 45 });
+            expect(startNewGame).not.toHaveBeenCalled();
+            expect(document.querySelector('.loading-overlay')).toBeNull();
+
+            restored.groups[0].position = { x: 6, y: 7 };
+            save(restored);
+            settleSaves();
+            const again = loadSavedGame();
+            expect(again.status === 'ok' && again.state.groups[0].position).toEqual({ x: 6, y: 7 });
+        });
+
+        it.each(['a new game', 'a share link'])('leaves the room before starting %s, and saves again', async (what) => {
+            await openRoom();
+            vi.mocked(runBootSequence).mockClear();
+            const fresh = makeSavedGameState();
+            const start = async (): Promise<void> => {
+                expect(sockets[0].closed).toBe(true);
+                expect(createdSession().current()).toBeUndefined();
+                createdSession().install(fresh);
+            };
+
+            if (what === 'a new game') {
+                vi.mocked(startNewGame).mockImplementationOnce(start);
+                vi.mocked(installToolbar).mock.calls[0][0].onNewGame();
+                await vi.mocked(openNewGameDialog).mock.calls.at(-1)![0].start({ cols: 2, rows: 1 }, {});
+            } else {
+                vi.mocked(loadSharedPuzzle).mockImplementationOnce(start);
+                await vi.mocked(createShareLinkLoader).mock.calls[0][0].loadShared({} as SharePayload, undefined);
+            }
+
+            expect(createdSession().current()).toBe(fresh);
+            expect(document.querySelector('.app-toast')).toBeNull();
+            expect(runBootSequence).not.toHaveBeenCalled();
+            writes.mockClear();
+            vi.mocked(createGameSession).mock.calls[0][0].save(fresh);
+            settleSaves();
+            expect(writes).toHaveBeenCalled();
+        });
+
+        it('brings the solo game back when the new game it left the room for fails', async () => {
+            await openRoom();
+            vi.mocked(runBootSequence).mockClear();
+            vi.mocked(startNewGame).mockRejectedValueOnce(new Error('boom'));
+
+            await expect(vi.mocked(installDevHooks).mock.calls[0][0].start({ cols: 2, rows: 1 }, {}))
+                .rejects.toThrow('boom');
+
+            expect(runBootSequence).toHaveBeenCalledOnce();
+        });
+
+        it('closes the room when a solo game that was already on its way arrives', async () => {
+            bootstrap(root);
+            const { session } = startDeps();
+            followInvite();
+            await answerJoin();
+            const late = makeUnfinishedState();
+
+            session.install(late);
+
+            expect(sockets[0].closed).toBe(true);
+            expect(createdSession().current()).toBe(late);
+        });
+
+        it('closes the current room when another invite is opened', async () => {
+            const first = await openRoom();
+
+            followInvite();
+            const second = await answerJoin(2);
+
+            expect(sockets[0].closed).toBe(true);
+            expect(second).not.toBe(first);
+        });
+
+        it('creates a room from the current puzzle without changing it', async () => {
+            bootstrap(root);
+            const state = makeUnfinishedState();
+            createdSession().install(state);
+            vi.stubGlobal('fetch', vi.fn(async () => Response.json(
+                { room: '0123456789abcdef', key: 'fedcba9876543210fedcba9876543210' }, { status: 201 },
+            )));
+            onTestFinished(() => { Reflect.deleteProperty(globalThis, 'fetch'); });
+
+            const link = await vi.mocked(installDevHooks).mock.calls[0][0].createRoom();
+
+            expect(link).toBe(`${location.origin}/${INVITE_HASH}`);
+            expect(createdSession().current()).toBe(state);
         });
     });
 

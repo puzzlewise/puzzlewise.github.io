@@ -34,6 +34,7 @@ export interface BootSequenceDeps {
     session: Pick<GameSession, 'install' | 'restoreSelection' | 'hasPlayableGame'>;
     viewportTransform: ViewportTransform;
     applyTransform: () => void;
+    tryOpenRoom?: () => Promise<boolean>;
     tryLoadShared: () => Promise<boolean>;
     isRescueReloadPending: () => boolean;
     start: (gridSize: GridSize, options: StartNewGameOptions) => Promise<void>;
@@ -42,6 +43,8 @@ export interface BootSequenceDeps {
 
 export async function runBootSequence(deps: BootSequenceDeps): Promise<void> {
     try {
+        if (await deps.tryOpenRoom?.()) return;
+
         const loadedFromShare = await deps.tryLoadShared();
         if (loadedFromShare) return;
 

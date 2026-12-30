@@ -20,13 +20,14 @@ import {
     type DevHooksDeps,
 } from './dev-hooks.js';
 
-const HOOK_NAMES = ['__solvePuzzle', '__startVennPuzzle', '__newComposableGame', '__reproPuzzle'] as const;
+const HOOK_NAMES = ['__solvePuzzle', '__startVennPuzzle', '__newComposableGame', '__reproPuzzle', '__createRoom'] as const;
 
 type WindowHooks = {
     __solvePuzzle: () => void;
     __startVennPuzzle: (overrides?: Record<string, unknown>) => void;
     __newComposableGame: (overrides?: Record<string, unknown>) => void;
     __reproPuzzle: (params: ReproParams) => Promise<boolean>;
+    __createRoom: () => Promise<string>;
 };
 
 function hooks(): WindowHooks {
@@ -161,11 +162,13 @@ describe('installDevHooks', () => {
         localStorage.clear();
     });
 
+    const createRoom = async (): Promise<string> => 'https://app.example/#r=room';
+
     function deps(): DevHooksDeps {
-        return { start, loadShared, solve };
+        return { start, loadShared, solve, createRoom };
     }
 
-    it('installs all four hooks', () => {
+    it('installs every hook', () => {
         installDevHooks(deps());
         for (const name of HOOK_NAMES) {
             expect(typeof (window as unknown as Record<string, unknown>)[name], name).toBe('function');
@@ -178,6 +181,12 @@ describe('installDevHooks', () => {
 
         hooks().__solvePuzzle();
         expect(solve).toHaveBeenCalledTimes(1);
+    });
+
+    it('exposes room creation as __createRoom', async () => {
+        installDevHooks(deps());
+
+        expect(await hooks().__createRoom()).toBe('https://app.example/#r=room');
     });
 
     it('__reproPuzzle resolves false for params the share codec rejects', async () => {

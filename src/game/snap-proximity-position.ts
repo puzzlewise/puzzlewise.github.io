@@ -15,7 +15,7 @@ export function computeSnapProximityTranslation(
     const group = tryGetGroup(state, ctx.groupId);
     if (!group) return null;
 
-    const winner = selectStickyWinner(group, ctx);
+    const winner = selectStickyWinner(state, group, ctx);
     if (winner === null) return null;
     const { distance, rotationDelta, snapDelta } = winner.measurement;
 

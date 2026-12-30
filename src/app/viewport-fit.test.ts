@@ -9,7 +9,7 @@ import { computeGatheredPositions, computeSplitGatheredPositions, splitGatherGut
 import { createFakeRenderer, type FakeRenderer } from '../test-helpers/fake-renderer.js';
 import { makeGameState, makeCenteredGroup, makeRectPiece } from '../test-helpers/fixtures.js';
 import { getGroupImageCenter } from '../game/index.js';
-import { gatherAndZoomToFit, zoomToFitCompletedPuzzle } from './viewport-fit.js';
+import { gatherAndZoomToFit, zoomToFitCompletedPuzzle, zoomToFitTable } from './viewport-fit.js';
 
 function makeMultiGroupState(): GameState {
     const pieces = [
@@ -206,5 +206,25 @@ describe('zoomToFitCompletedPuzzle', () => {
         zoomToFitCompletedPuzzle(state, state.groups[0], deps, () => {});
 
         expect(renderer.animateGroupRotation).not.toHaveBeenCalled();
+    });
+});
+
+describe('zoomToFitTable', () => {
+    it('shows every group without moving any', () => {
+        const container = document.createElement('div');
+        const viewportTransform = new ViewportTransform();
+        const applyTransform = vi.fn();
+        const state = makeMultiGroupState();
+        const before = structuredClone(state.groups);
+
+        zoomToFitTable(state, { container, viewportTransform, applyTransform });
+
+        expect(state.groups).toEqual(before);
+        expect(applyTransform).toHaveBeenCalledOnce();
+        const topLeft = viewportTransform.worldToScreen({ x: 50, y: 50 });
+        const bottomRight = viewportTransform.worldToScreen({ x: 550, y: 550 });
+        expect(bottomRight.y - topLeft.y).toBeCloseTo(window.innerHeight * 0.9);
+        expect((topLeft.x + bottomRight.x) / 2).toBeCloseTo(window.innerWidth / 2);
+        expect((topLeft.y + bottomRight.y) / 2).toBeCloseTo(window.innerHeight / 2);
     });
 });

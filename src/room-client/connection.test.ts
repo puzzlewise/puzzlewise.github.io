@@ -8,6 +8,7 @@ import {
     PONG,
     PROTOCOL_VERSION,
 } from '../rooms/protocol.js';
+import { FakeSocket } from '../test-helpers/fake-socket.js';
 import { FakeTimers } from '../test-helpers/fake-timers.js';
 import { openRoomConnection, type ConnectionDeps } from './connection.js';
 
@@ -15,37 +16,6 @@ const invite = { room: '0123456789abcdef', key: '0123456789abcdef0123456789abcde
 const READY = JSON.stringify({ t: 'ready' });
 const move = { t: 'move' as const, groups: [] };
 const joined = { t: 'joined', color: 1 };
-
-class FakeSocket {
-    sent: string[] = [];
-    closed = false;
-    private readonly listeners = new Map<string, ((event: unknown) => void)[]>();
-
-    addEventListener(type: string, listener: (event: unknown) => void): void {
-        this.listeners.set(type, [...(this.listeners.get(type) ?? []), listener]);
-    }
-    send(data: string): void {
-        this.sent.push(data);
-    }
-    close(): void {
-        this.closed = true;
-    }
-    open(): void {
-        this.emit('open', {});
-    }
-    message(data: unknown): void {
-        this.emit('message', { data });
-    }
-    closeWith(code: number): void {
-        this.emit('close', { code });
-    }
-    fail(): void {
-        this.emit('error', {});
-    }
-    private emit(type: string, event: unknown): void {
-        for (const listener of this.listeners.get(type) ?? []) listener(event);
-    }
-}
 
 function setup(overrides: Partial<ConnectionDeps> = {}) {
     const socket = new FakeSocket();

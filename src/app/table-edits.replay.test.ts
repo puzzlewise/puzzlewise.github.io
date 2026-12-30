@@ -89,6 +89,7 @@ function makeTables(rotation: number) {
             isResumedGame: () => false,
             gameStartedAt: () => undefined,
             raiseGroup: (id) => tableEdits.raise(id),
+            inRoom: () => false,
         }),
         onCompleted: () => {
             for (const table of [live, mirror]) {
