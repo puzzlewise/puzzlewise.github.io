@@ -50,7 +50,7 @@ export async function openRoom(
     let settleArrival = (): void => {};
     const arrival = new Promise<void>((resolve) => { settleArrival = resolve; });
 
-    showLoadingOverlay(undefined, { onCancel: () => fail(COULD_NOT_JOIN) });
+    showLoadingOverlay(undefined, { onCancel: close });
     const connection = openRoomConnection({
         ...transport,
         base,

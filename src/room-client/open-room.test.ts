@@ -212,7 +212,16 @@ describe('openRoom', () => {
         const opening = join();
         document.querySelector<HTMLButtonElement>('.loading-overlay__cancel')!.click();
 
-        await expectRefused(opening, "Couldn't join the room");
+        await expectCanceled(opening);
+    });
+
+    it('can be canceled while the puzzle is built', async () => {
+        const opening = join();
+        sendDefinition();
+        await Promise.resolve();
+        document.querySelector<HTMLButtonElement>('.loading-overlay__cancel')!.click();
+
+        await expectCanceled(opening);
     });
 
     it('stops without a word when it is told to while joining', async () => {
@@ -533,6 +542,15 @@ describe('openRoom', () => {
         expect(onRoomClosed).not.toHaveBeenCalled();
         expect(showToast).not.toHaveBeenCalled();
     });
+
+    async function expectCanceled(opening: Promise<unknown>): Promise<void> {
+        expect(await opening).toBeNull();
+        expect(showToast).not.toHaveBeenCalled();
+        expect(overlay()).toBeNull();
+        expect(socket.closed).toBe(true);
+        expect(calls).toEqual([]);
+        expect(onRoomClosed).not.toHaveBeenCalled();
+    }
 
     async function expectRefused(opening: Promise<unknown>, toast: string): Promise<void> {
         expect(await opening).toBeNull();
