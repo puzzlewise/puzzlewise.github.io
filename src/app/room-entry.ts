@@ -82,14 +82,14 @@ export function createRoomEntry(
             showToast("Couldn't join the room");
             return false;
         }
-        const invite = code.parseInvite(inviteHash);
-        if (!invite) {
-            showToast('Invalid invite link');
-            return false;
-        }
         const base = code.roomsBaseUrl();
         if (!base) {
             showToast('This version cannot open rooms');
+            return false;
+        }
+        const invite = code.parseInvite(inviteHash);
+        if (!invite) {
+            showToast('Invalid invite link');
             return false;
         }
 

@@ -70,8 +70,9 @@ describe('createRoomEntry', () => {
         expect(entry.inRoom()).toBe(true);
     });
 
-    it('says so when the build has no room server address', async () => {
+    it.each([['a readable', INVITE], ['an unreadable', null]])('says so when the build has no room server address, given %s invite', async (_name, invite) => {
         code.roomsBaseUrl = () => null;
+        code.parseInvite = () => invite;
 
         expect(await entry.tryOpen(HASH)).toBe(false);
 
