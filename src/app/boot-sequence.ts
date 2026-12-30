@@ -28,6 +28,7 @@ import {
     imageCategoryPreferenceExists,
 } from '../game/image-categories.js';
 import { track } from '../analytics/index.js';
+import { diagnostics } from '../diagnostics.js';
 
 export interface BootSequenceDeps {
     container: HTMLElement;
@@ -43,7 +44,7 @@ export interface BootSequenceDeps {
 }
 
 export async function runBootSequence(deps: BootSequenceDeps): Promise<void> {
-    if (await deps.tryOpenRoom?.()) return;
+    if (await openedRoom(deps)) return;
 
     const isSuperseded = (): boolean => deps.superseded?.aborted ?? false;
     try {
@@ -119,5 +120,14 @@ export async function runBootSequence(deps: BootSequenceDeps): Promise<void> {
         });
     } finally {
         if (!isSuperseded() && !deps.isRescueReloadPending()) hideLoadingOverlay();
+    }
+}
+
+async function openedRoom({ tryOpenRoom }: BootSequenceDeps): Promise<boolean> {
+    try {
+        return await tryOpenRoom?.() ?? false;
+    } catch (error) {
+        diagnostics.warn('[rooms] could not open the room at boot', error);
+        return false;
     }
 }
