@@ -203,6 +203,7 @@ export function startRoomSync({
             return;
         }
 
+        if (answered.t === 'grab') forgetPreviousHolders(answered, skipped);
         refuse(skipped.map(([id]) => id).filter((id) => !isBeingGrabbed(id)));
         const isSettled = (id: number): boolean =>
             !held.has(id) && !unanswered.some((later) => placesOrAbsorbs(later, id));
@@ -211,6 +212,13 @@ export function startRoomSync({
         if (corrections.length > 0 && !apply({ kind: 'move', groups: corrections })) return;
         const reasserted = reassert(answered, skipped, isSettled);
         if (corrections.length > 0 || reasserted) onChanged({ merged: false, removedGroupIds: [] });
+    }
+
+    function forgetPreviousHolders(grab: GrabMessage, skipped: readonly WireTransform[]): void {
+        const refused = new Set(skipped.map(([id]) => id));
+        changeHolds((next) => {
+            for (const id of grab.groups) if (!refused.has(id)) next.delete(id);
+        });
     }
 
     function reassert(

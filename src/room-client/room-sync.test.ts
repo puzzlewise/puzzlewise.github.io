@@ -324,6 +324,21 @@ describe('startRoomSync', () => {
             expect([...first]).toEqual([[1, OTHER]]);
         });
 
+        it('forgets the previous holder of a group a grab was granted', () => {
+            start({ initial: { acked: 0, holds: [[1, OTHER], [2, OTHER]], players: [ME, OTHER], you: ME } });
+            edits.hold([1, 2], { raise: false });
+
+            sync.receive({ t: 'ack', n: 1, skipped: [at(2)] });
+            expect(lastHolds()).toEqual([[2, OTHER]]);
+            drop(1, 20);
+            sync.receive({ t: 'ack', n: 2, skipped: [] });
+            commitBy(OTHER, { released: [] });
+
+            expect(sync.heldByOthers(1)).toBe(false);
+            expect(sync.heldByOthers(2)).toBe(true);
+            expect(onHolds).toHaveBeenCalledTimes(1);
+        });
+
         it('clears everything a leaving player held and updates the players', () => {
             sync.receive({ t: 'joined', color: THIRD });
             expect(onPlayers).toHaveBeenLastCalledWith([ME, OTHER, THIRD], ME);
