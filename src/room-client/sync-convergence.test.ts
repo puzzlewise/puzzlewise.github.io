@@ -15,7 +15,7 @@ import { applyRoomTable, createRequestOf } from './room-game.js';
 import { startRoomSync, type RoomSync } from './room-sync.js';
 
 const INVITE = { room: '0123456789abcdef', key: 'ab'.repeat(16) };
-const SEEDS = Array.from({ length: 200 }, (_, index) => index + 1);
+const SEEDS = [...Array.from({ length: 200 }, (_, index) => index + 1), 9084, 18663, 7168];
 const ROUNDS = 3;
 const STEPS_PER_ROUND = 80;
 
@@ -59,6 +59,7 @@ async function openRoom(seed: number) {
     const first = newGame();
     await core.create(INVITE, createRequestOf(first, first.groups.map(({ id }) => id)));
     const players: Player[] = [];
+    const broken: string[] = [];
     for (let i = 0; i < 3; i++) players.push(await join());
     collect();
 
@@ -88,7 +89,7 @@ async function openRoom(seed: number) {
             onHolds: () => {},
             onPlayers: () => {},
             onRefused: (ids) => { player.dragged = player.dragged.filter((id) => !ids.includes(id)); },
-            onBroken: () => { throw new Error(`player ${snapshot.you} fell out of step for good`); },
+            onBroken: () => broken.push(`player ${snapshot.you}`),
             timers,
         });
         const player: Player = {
@@ -215,6 +216,7 @@ async function openRoom(seed: number) {
     }
 
     async function expectInStep(when: string): Promise<void> {
+        expect(broken, `fell out of step for good, ${when}`).toEqual([]);
         const { socket, snapshot } = await connect();
         const table = snapshot.groups.map(([id, x, y, rotation, pieces]) => ({ id, x, y, rotation, pieces }));
         for (const { color, state, sync } of players) {
