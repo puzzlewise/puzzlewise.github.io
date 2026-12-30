@@ -9,6 +9,7 @@ import { SelectionManager } from './selection-manager.js';
 import { RotationFocus } from './rotation-focus.js';
 import type { Renderer } from '../renderer/types.js';
 import type { GameState, PieceGroup } from '../model/types.js';
+import { removeGroup } from '../model/helpers.js';
 import { createTableEdits } from './table-edits.js';
 import { readGroupTransforms, type TableEdit } from '../game/table-edit.js';
 import { makeCenteredGroup, makeGameState, makeMatedPiecePair, makeRectPiece } from '../test-helpers/fixtures.js';
@@ -1261,7 +1262,7 @@ describe('setupInteraction — groups the player cannot grab', () => {
         const idsIn = (edit: TableEdit) => (edit.kind === 'hold' ? edit.groupIds : edit.groups.map(({ id }) => id));
         return {
             container, renderer, selectionManager, rotationFocus, edits, onDrop, interaction,
-            heldByOthers, press, moveTo, release, startDrag, xOf, idsIn,
+            state, heldByOthers, press, moveTo, release, startDrag, xOf, idsIn,
         };
     }
 
@@ -1406,6 +1407,27 @@ describe('setupInteraction — groups the player cannot grab', () => {
         expect([xOf(8), xOf(9)]).toEqual([200, 300]);
         const commits = edits.filter(({ kind }) => kind === 'commit');
         expect(commits.map(idsIn)).toEqual([[8, 9]]);
+    });
+
+    it.each([
+        ['the pointer goes up', ({ release }: ReturnType<typeof setup>) => release(350)],
+        ['the drag is canceled', ({ container }: ReturnType<typeof setup>) => container.fire('pointercancel', fakePointerEvent())],
+        ['the room refuses the groups', ({ interaction }: ReturnType<typeof setup>) => interaction.dropGroups([7, 8])],
+    ])('shows no group as dragged once %s after the group under the pointer was merged into another', (_name, finish) => {
+        const s = setup({ selected: [7, 8] });
+        const shown = new Set<number>();
+        vi.mocked(s.renderer.setGroupDragging).mockImplementation((id, on) => {
+            if (on) shown.add(id);
+            else shown.delete(id);
+        });
+        s.startDrag();
+        expect([...shown]).toEqual([7, 8]);
+
+        removeGroup(s.state, 7);
+        s.selectionManager.handleMerge(7, 9);
+        finish(s);
+
+        expect([...shown]).toEqual([]);
     });
 
     it('deselects lost groups, and passes over unknown ones, with no drag in progress', () => {
