@@ -6,7 +6,7 @@ import type { Renderer } from '../types.js';
 import { markPuzzleTable } from '../puzzle-table.js';
 import { TransitionController, type ViewportValue } from './animation.js';
 import { createDebugOverlay, type DebugOverlay } from './debug-overlay.js';
-import { addDebugStrokes, assembleIndices, drawPasses, silhouetteIndices } from './draw-list.js';
+import { addDebugStrokes, assembleIndices, drawPasses, type DrawRun, silhouetteIndices } from './draw-list.js';
 import { GeometryStore } from './geometry-store.js';
 import {
     type AtlasPlan,
@@ -125,6 +125,7 @@ interface GlResources {
     transformRows: number;
     clipTexture: WebGLTexture | null;
     indexCount: number;
+    drawRuns: DrawRun[];
     haloPrograms: HaloPrograms | null;
     halos: HaloAtlas | null;
     haloLayout: number;
@@ -499,6 +500,7 @@ export class WebGlRenderer implements Renderer {
             transformRows: 0,
             clipTexture: null,
             indexCount: 0,
+            drawRuns: [],
             haloPrograms: null,
             halos: null,
             haloLayout: -1,
@@ -597,7 +599,7 @@ export class WebGlRenderer implements Renderer {
             const haloIndices = halos
                 ? (groupId: number) => halos.slots.slotsOf(groupId).map((index) => store.haloIndices(index))
                 : undefined;
-            const indices = assembleIndices(game.scene, store, passes, this.indexScratch, haloIndices);
+            const indices = assembleIndices(game.scene, store, passes, this.indexScratch, haloIndices, res.drawRuns);
             if (indices.buffer !== this.indexScratch?.buffer) this.indexScratch = indices;
             gl.bindVertexArray(res.vao);
             gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.DYNAMIC_DRAW);
@@ -813,13 +815,18 @@ export class WebGlRenderer implements Renderer {
         if (!game || res.indexCount === 0 || !res.transformTexture) return;
 
         const { state } = game;
-        const { program, uniforms: u } = this.pieceProgram(gl, res, game.scene);
-        const appearance = this.appearance;
+        const { plainProgram, drawRuns } = res;
+        const heldProgram = game.scene.hasHeldGroups() ? this.heldProgram(gl, res) : null;
         const uv = this.photo
             ? sliceUv(state.imageSize, { width: this.photo.naturalWidth, height: this.photo.naturalHeight })
             : { scale: { x: 1, y: 1 }, offset: { x: 0, y: 0 } };
+        const innerOnly = drawPasses(this.appearance, game.strokesReady).strokesOver;
 
-        gl.useProgram(program);
+        const prepare = ({ program, uniforms }: PieceProgram): void => {
+            gl.useProgram(program);
+            this.setFrameUniforms(gl, uniforms, state, uv, innerOnly);
+        };
+
         gl.enable(gl.BLEND);
         gl.blendEquation(gl.FUNC_ADD);
         gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -831,6 +838,26 @@ export class WebGlRenderer implements Renderer {
         gl.bindTexture(gl.TEXTURE_2D_ARRAY, res.halos?.texture ?? res.emptyHaloTexture);
         gl.activeTexture(gl.TEXTURE0 + CLIP_TEXTURE_UNIT);
         gl.bindTexture(gl.TEXTURE_2D, res.clipTexture);
+
+        gl.bindVertexArray(res.vao);
+        if (heldProgram) {
+            if (drawRuns.some((run) => !run.heldShader)) prepare(plainProgram);
+            if (drawRuns.some((run) => run.heldShader)) prepare(heldProgram);
+            for (const { heldShader, start, count } of drawRuns) {
+                gl.useProgram((heldShader ? heldProgram : plainProgram).program);
+                gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_INT, start * Uint32Array.BYTES_PER_ELEMENT);
+            }
+        } else {
+            prepare(plainProgram);
+            gl.drawElements(gl.TRIANGLES, res.indexCount, gl.UNSIGNED_INT, 0);
+        }
+        gl.bindVertexArray(null);
+    }
+
+    private setFrameUniforms(
+        gl: WebGL2RenderingContext, u: UniformLocations, state: GameState, uv: { scale: Point; offset: Point }, innerOnly: boolean,
+    ): void {
+        const appearance = this.appearance;
         gl.uniform1f(u.scale, this.viewport.scale);
         gl.uniform2f(u.offset, this.viewport.offsetX, this.viewport.offsetY);
         gl.uniform2f(u.viewportSize, this.cssSize.width, this.cssSize.height);
@@ -843,16 +870,11 @@ export class WebGlRenderer implements Renderer {
         gl.uniform4f(u.outlineColor, ...appearance.outlineColor);
         gl.uniform1f(u.halfWidth, OUTLINE_HALF_WIDTH);
         gl.uniform1i(u.constantWidth, appearance.constantWidth ? 1 : 0);
-        gl.uniform1i(u.innerOnly, drawPasses(appearance, game.strokesReady).strokesOver ? 1 : 0);
+        gl.uniform1i(u.innerOnly, innerOnly ? 1 : 0);
         gl.uniform1i(u.debugPieces, appearance.debugPieces ? 1 : 0);
-
-        gl.bindVertexArray(res.vao);
-        gl.drawElements(gl.TRIANGLES, res.indexCount, gl.UNSIGNED_INT, 0);
-        gl.bindVertexArray(null);
     }
 
-    private pieceProgram(gl: WebGL2RenderingContext, res: GlResources, scene: Scene): PieceProgram {
-        if (!scene.hasHeldGroups()) return res.plainProgram;
+    private heldProgram(gl: WebGL2RenderingContext, res: GlResources): PieceProgram | null {
         if (!res.heldProgram && !res.heldProgramFailed) {
             try {
                 res.heldProgram = createPieceProgram(gl, HELD_VS, HELD_FS);
@@ -863,7 +885,7 @@ export class WebGlRenderer implements Renderer {
                 console.error('Held-outline shaders failed to build; drawing without held outlines', error, error.log);
             }
         }
-        return res.heldProgram ?? res.plainProgram;
+        return res.heldProgram;
     }
 }
 

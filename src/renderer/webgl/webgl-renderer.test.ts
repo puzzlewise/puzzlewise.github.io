@@ -9,6 +9,7 @@ import type { RendererAppearance } from '../appearance.js';
 import { FakeFrameHost } from '../../test-helpers/fake-frame-host.js';
 import { combOutline, makeGameState, makeOutlinePiece, makeRectPiece } from '../../test-helpers/fixtures.js';
 import { CONTEXT_RESTORE_TIMEOUT_MS } from './context-loss.js';
+import { MAX_DRAW_RUNS } from './draw-list.js';
 import { ShaderBuildError } from './gl-context.js';
 import { ATLAS_LAYER_SIZE, ATLAS_LEVELS, AtlasTooLargeError, ShelfPacker } from './halo-atlas-plan.js';
 import { CLIP_TEXTURE_UNIT, HALO_TEXTURE_UNIT, HELD_FS, HELD_VS, KIND_DEBUG_STROKE, KIND_FILL, KIND_HALO, KIND_MATELESS, MAIN_ATTRIBUTES, MAIN_FS, MAIN_UNIFORMS, MAIN_VERTEX_FLOATS, MAIN_VS, PHOTO_TEXTURE_UNIT, SILHOUETTE_FS, TRANSFORM_TEXTURE_UNIT } from './shaders.js';
@@ -72,8 +73,12 @@ function group(id: number, x: number): PieceGroup {
 }
 
 function twoPieceGame(): GameState {
-    const pieces = [makeRectPiece({ id: 0, col: 0 }), makeRectPiece({ id: 1, col: 1 })];
-    return makeGameState({ pieces, groups: [group(0, 0), group(1, 200)], imageUrl: null });
+    return rowGame(2);
+}
+
+function rowGame(count: number): GameState {
+    const pieces = Array.from({ length: count }, (_, id) => makeRectPiece({ id, col: id }));
+    return makeGameState({ pieces, groups: pieces.map(({ id }) => group(id, id * 200)), imageUrl: null });
 }
 
 function setup(options: Partial<WebGlRendererOptions> = {}, fails?: (source: string) => boolean) {
@@ -320,13 +325,16 @@ describe('WebGlRenderer', () => {
             matelessEdges: false,
         };
 
-        function drawnGame() {
+        type Calls = ReturnType<typeof fakeGl>['calls'];
+        const lastFrame = (calls: Calls) => calls.slice(calls.findLastIndex((c) => c.name === 'clear'));
+
+        function drawnGame(game = twoPieceGame()) {
             const context = setup();
-            const game = twoPieceGame();
             context.renderer.setAppearance(NO_EDGES);
             context.renderer.renderState(game);
             context.host.runFrame();
-            const indexCount = () => context.fake.calls.findLast((c) => c.name === 'drawElements')!.args[1] as number;
+            const indexCount = () => lastFrame(context.fake.calls)
+                .reduce((sum, c) => sum + (c.name === 'drawElements' ? c.args[1] as number : 0), 0);
             const heldColor = (slot: number) => {
                 const upload = context.fake.calls.findLast((c) => c.name === 'texSubImage2D' && c.args[8] instanceof Float32Array
                     && c.args[8].length === game.pieces.length * TRANSFORM_STRIDE)!;
@@ -352,7 +360,7 @@ describe('WebGlRenderer', () => {
             expect(heldColor(1)[0]).toBeLessThan(0);
         });
 
-        test('add no draw call and no vertex upload', () => {
+        test('add one draw call per run and no vertex upload', () => {
             const { host, fake, renderer, drawFrames } = drawnGame();
             const vertexUploads = () => fake.calls.filter((c) => c.name === 'bufferData' && c.args[1] instanceof Float32Array).length;
             const draws = drawFrames().length;
@@ -361,7 +369,7 @@ describe('WebGlRenderer', () => {
             renderer.setGroupHeld(1, '#ff0000');
             host.runFrame();
 
-            expect(drawFrames().length).toBe(draws + 1);
+            expect(drawFrames().length).toBe(draws + 2);
             expect(vertexUploads()).toBe(uploads);
         });
 
@@ -379,23 +387,27 @@ describe('WebGlRenderer', () => {
         });
 
         describe('switch the shader program', () => {
-            type Calls = ReturnType<typeof fakeGl>['calls'];
             const PLAIN = [MAIN_VS, MAIN_FS];
             const HELD = [HELD_VS, HELD_FS];
             const sourcesOf = (calls: Calls, program: unknown) => calls
                 .filter((c) => c.name === 'attachShader' && c.args[0] === program)
                 .map((c) => calls.find((s) => s.name === 'shaderSource' && s.args[0] === c.args[1])!.args[1]);
-            const drawnWith = (calls: Calls) => {
-                const draw = calls.findLastIndex((c) => c.name === 'drawElements');
-                return sourcesOf(calls, calls.slice(0, draw).findLast((c) => c.name === 'useProgram')!.args[0]);
+            const draws = (calls: Calls) => {
+                let program: unknown;
+                return lastFrame(calls).flatMap((c) => {
+                    if (c.name === 'useProgram') program = c.args[0];
+                    if (c.name !== 'drawElements') return [];
+                    return [{ program, count: c.args[1] as number, offset: c.args[3] as number }];
+                });
             };
+            const drawnWith = (calls: Calls) => draws(calls).map(({ program }) => sourcesOf(calls, program));
             const compiles = (calls: Calls, source: string) => calls.filter((c) => c.name === 'shaderSource' && c.args[1] === source).length;
 
-            function heldGame() {
-                const context = drawnGame();
+            function heldGame(pieces = 2) {
+                const context = drawnGame(rowGame(pieces));
                 context.renderer.setGroupHeld(1, '#ff0000');
                 context.host.runFrame();
-                expect(drawnWith(context.fake.calls)).toEqual(HELD);
+                expect(drawnWith(context.fake.calls)).toEqual(pieces > 2 ? [PLAIN, HELD, PLAIN] : [PLAIN, HELD]);
                 return context;
             }
 
@@ -406,7 +418,7 @@ describe('WebGlRenderer', () => {
                 renderer.setViewportTransform(2, 30, 40);
                 host.runFrame();
 
-                expect(drawnWith(fake.calls)).toEqual(PLAIN);
+                expect(drawnWith(fake.calls)).toEqual([PLAIN]);
                 expect(compiles(fake.calls, HELD_VS)).toBe(0);
                 expect(compiles(fake.calls, HELD_FS)).toBe(0);
             });
@@ -418,24 +430,144 @@ describe('WebGlRenderer', () => {
                 renderer.setGroupHeld(0, '#00ff00');
                 host.runFrame();
 
-                expect(drawnWith(fake.calls)).toEqual(HELD);
+                expect(drawnWith(fake.calls)).toEqual([HELD, PLAIN]);
                 expect(compiles(fake.calls, HELD_FS)).toBe(1);
                 expect(compiles(fake.calls, MAIN_FS)).toBe(1);
             });
 
-            test('with every uniform of the held program set through its own locations', () => {
-                const { fake } = heldGame();
-                const draw = fake.calls.findLastIndex((c) => c.name === 'drawElements');
-                const program = fake.calls.slice(0, draw).findLast((c) => c.name === 'useProgram')!.args[0];
-                const valuesOf = (name: string) => {
-                    const location = fake.calls.find((c) => c.name === 'getUniformLocation' && c.args[0] === program && c.args[1] === name)!.result;
-                    return fake.calls.slice(0, draw).findLast((c) => c.name.startsWith('uniform') && c.args[0] === location)?.args.slice(1);
+            test('with every uniform of each program in use set once per frame through its own locations', () => {
+                const { host, fake, renderer } = heldGame(4);
+                renderer.setGroupHeld(3, '#00ff00');
+                renderer.setViewportTransform(2, 30, 40);
+                host.runFrame();
+
+                const frame = lastFrame(fake.calls);
+                const drawn = draws(fake.calls).map(({ program }) => program);
+                expect(drawn).toEqual([drawn[0], drawn[1], drawn[0], drawn[1]]);
+                const samplers = {
+                    [MAIN_UNIFORMS.transforms]: TRANSFORM_TEXTURE_UNIT,
+                    [MAIN_UNIFORMS.photo]: PHOTO_TEXTURE_UNIT,
+                    [MAIN_UNIFORMS.halo]: HALO_TEXTURE_UNIT,
+                    [MAIN_UNIFORMS.clips]: CLIP_TEXTURE_UNIT,
                 };
-                for (const name of Object.values(MAIN_UNIFORMS)) expect(valuesOf(name), name).toBeDefined();
-                expect(valuesOf(MAIN_UNIFORMS.transforms)).toEqual([TRANSFORM_TEXTURE_UNIT]);
-                expect(valuesOf(MAIN_UNIFORMS.photo)).toEqual([PHOTO_TEXTURE_UNIT]);
-                expect(valuesOf(MAIN_UNIFORMS.halo)).toEqual([HALO_TEXTURE_UNIT]);
-                expect(valuesOf(MAIN_UNIFORMS.clips)).toEqual([CLIP_TEXTURE_UNIT]);
+                const settings = drawn.slice(0, 2).map((program) => {
+                    const firstDraw = frame.findIndex((c, i) => c.name === 'drawElements'
+                        && frame.slice(0, i).findLast((p) => p.name === 'useProgram')!.args[0] === program);
+                    return Object.values(MAIN_UNIFORMS).map((name) => {
+                        const location = fake.calls.find((c) => c.name === 'getUniformLocation' && c.args[0] === program && c.args[1] === name)!.result;
+                        const setAt = (calls: Calls) => calls.filter((c) => c.name.startsWith('uniform') && c.args[0] === location);
+                        if (name in samplers) {
+                            expect(setAt(fake.calls).map((c) => c.args[1]), name).toEqual([samplers[name as keyof typeof samplers]]);
+                            return null;
+                        }
+                        expect(setAt(frame), name).toHaveLength(1);
+                        expect(setAt(frame.slice(0, firstDraw)), name).toHaveLength(1);
+                        return setAt(frame)[0].args.slice(1);
+                    });
+                });
+                expect(settings[1]).toEqual(settings[0]);
+            });
+
+            test('without touching the plain one when every group is held', () => {
+                const { host, fake, renderer } = heldGame();
+                renderer.setGroupHeld(0, '#00ff00');
+                host.runFrame();
+
+                expect(drawnWith(fake.calls)).toEqual([HELD]);
+                const used = lastFrame(fake.calls).filter((c) => c.name === 'useProgram').map((c) => c.args[0]);
+                expect(new Set(used).size).toBe(1);
+            });
+
+            describe('per run of the draw order', () => {
+                function runs(calls: Calls, vertices: Float32Array) {
+                    const mainVao = calls.findLast((c) => c.name === 'bindVertexArray' && c.args[0] !== null)!.args[0];
+                    const indices = calls.findLast((c, i) => c.name === 'bufferData' && c.args[1] instanceof Uint32Array
+                        && calls[i - 1].name === 'bindVertexArray' && calls[i - 1].args[0] === mainVao)!.args[1] as Uint32Array;
+                    let end = 0;
+                    const covered = draws(calls).map(({ program, count, offset }) => {
+                        expect(offset).toBe(end * 4);
+                        end += count;
+                        const attribute = (i: number, name: 'slot' | 'kind') =>
+                            vertices[i * MAIN_VERTEX_FLOATS + MAIN_ATTRIBUTES[name].offsetFloats];
+                        const pieces = Array.from(indices.subarray(offset / 4, end))
+                            .filter((i) => attribute(i, 'kind') !== KIND_HALO)
+                            .map((i) => attribute(i, 'slot'));
+                        const kind = String(sourcesOf(calls, program)) === String(HELD) ? 'held' : 'plain';
+                        return `${kind} ${pieces.filter((piece, i) => piece !== pieces[i - 1]).join(' ')}`;
+                    });
+                    expect(end).toBe(indices.length);
+                    return covered;
+                }
+
+                function gameWith(count: number, held: number[]) {
+                    const context = drawnGame(rowGame(count));
+                    for (const id of held) context.renderer.setGroupHeld(id, '#ff0000');
+                    context.host.runFrame();
+                    return { ...context, runs: () => runs(context.fake.calls, context.renderer['game']!.store.vertices()) };
+                }
+
+                test.each([
+                    ['in the middle', [1], ['plain 0', 'held 1', 'plain 2 3 4']],
+                    ['on top', [4], ['plain 0 1 2 3', 'held 4']],
+                    ['at the bottom', [0], ['held 0', 'plain 1 2 3 4']],
+                    ['next to each other', [1, 2], ['plain 0', 'held 1 2', 'plain 3 4']],
+                    ['apart', [1, 3], ['plain 0', 'held 1', 'plain 2', 'held 3', 'plain 4']],
+                    ['nowhere', [], ['plain 0 1 2 3 4']],
+                ])('with held groups %s', (_where, held, expected) => {
+                    expect(gameWith(5, held).runs()).toEqual(expected);
+                });
+
+                test.each(['none', 'shadow', 'outline'] as const)('with piece edges set to %s', (outline) => {
+                    const { host, renderer, runs: drawn } = gameWith(3, [1]);
+                    renderer.setAppearance({ ...NO_EDGES, outline });
+                    renderer.setGroupSelected(0, true);
+                    renderer.setGroupDragging(2, true);
+                    while (host.pendingFrames() > 0) host.runFrame();
+                    expect(drawn()).toEqual(['plain 0', 'held 1', 'plain 2']);
+                });
+
+                test('up to the cap, and with one held-program draw above it', () => {
+                    const odd = (count: number) => Array.from({ length: count }, (_, i) => i).filter((i) => i % 2 === 1);
+                    expect(gameWith(MAX_DRAW_RUNS, odd(MAX_DRAW_RUNS)).runs()).toHaveLength(MAX_DRAW_RUNS);
+                    const above = MAX_DRAW_RUNS + 1;
+                    expect(gameWith(above, odd(above)).runs()).toEqual([`held ${Array.from({ length: above }, (_, i) => i).join(' ')}`]);
+                });
+
+                test('following a raise and a hold that moves to another group', () => {
+                    const { host, renderer, runs: drawn } = gameWith(4, [1]);
+                    renderer.bringGroupToFront(1);
+                    host.runFrame();
+                    expect(drawn()).toEqual(['plain 0 2 3', 'held 1']);
+
+                    renderer.setGroupHeld(1, null);
+                    renderer.setGroupHeld(2, '#00ff00');
+                    host.runFrame();
+                    expect(drawn()).toEqual(['plain 0', 'held 2', 'plain 3 1']);
+                });
+
+                test('following a merge into the held group and the removal of a held group', () => {
+                    const { host, renderer, game, runs: drawn } = gameWith(4, [1, 3]);
+                    const merge = (into: number, from: number[], rest: number[]) => {
+                        const pieces = new Map([into, ...from].map((id) => [id, { x: id * 100, y: 0 }]));
+                        const groups = [{ ...group(into, 0), pieces }, ...rest.map((id) => group(id, id * 200))];
+                        host.runTask(() => renderer.renderState(makeGameState({ pieces: game.pieces, groups, imageUrl: null })));
+                    };
+                    merge(1, [2], [0, 3]);
+                    expect(drawn()).toEqual(['plain 0', expect.stringMatching(/^held 1 2 [12 ]+ 3$/)]);
+                    merge(0, [1, 2, 3], []);
+                    expect(drawn()).toHaveLength(1);
+                    expect(drawn()[0]).toMatch(/^plain /);
+                });
+
+                test('unchanged by frames that only move the view', () => {
+                    const { host, fake, renderer, runs: drawn } = gameWith(3, [1]);
+                    const uploads = () => fake.calls.filter((c) => c.name === 'bufferData').length;
+                    const before = uploads();
+                    renderer.setViewportTransform(2, 30, 40);
+                    host.runFrame();
+                    expect(drawn()).toEqual(['plain 0', 'held 1', 'plain 2']);
+                    expect(uploads()).toBe(before);
+                });
             });
 
             test('back only when the last hold ends', () => {
@@ -443,11 +575,11 @@ describe('WebGlRenderer', () => {
                 renderer.setGroupHeld(0, '#00ff00');
                 renderer.setGroupHeld(1, null);
                 host.runFrame();
-                expect(drawnWith(fake.calls)).toEqual(HELD);
+                expect(drawnWith(fake.calls)).toEqual([HELD, PLAIN]);
 
                 renderer.setGroupHeld(0, null);
                 host.runFrame();
-                expect(drawnWith(fake.calls)).toEqual(PLAIN);
+                expect(drawnWith(fake.calls)).toEqual([PLAIN]);
             });
 
             test('back when the held group is merged away', () => {
@@ -455,7 +587,7 @@ describe('WebGlRenderer', () => {
                 const merged = { ...group(0, 0), pieces: new Map([[0, { x: 0, y: 0 }], [1, { x: 100, y: 0 }]]) };
                 host.runTask(() => renderer.renderState(makeGameState({ pieces: game.pieces, groups: [merged], imageUrl: null })));
 
-                expect(drawnWith(fake.calls)).toEqual(PLAIN);
+                expect(drawnWith(fake.calls)).toEqual([PLAIN]);
             });
 
             test('back when the scene is rebuilt for another game', () => {
@@ -465,7 +597,7 @@ describe('WebGlRenderer', () => {
                 host.runFrame();
 
                 expect(renderer['game']!.scene).not.toBe(scene);
-                expect(drawnWith(fake.calls)).toEqual(PLAIN);
+                expect(drawnWith(fake.calls)).toEqual([PLAIN]);
             });
 
             test('compiling both again in a restored context while a group is held, and only the plain one otherwise', () => {
@@ -477,14 +609,14 @@ describe('WebGlRenderer', () => {
                 };
 
                 loseAndRestore();
-                expect(drawnWith(fake.calls)).toEqual(HELD);
+                expect(drawnWith(fake.calls)).toEqual([PLAIN, HELD]);
                 expect(compiles(fake.calls, MAIN_FS)).toBe(2);
                 expect(compiles(fake.calls, HELD_FS)).toBe(2);
 
                 renderer.setGroupHeld(1, null);
                 host.runFrame();
                 loseAndRestore();
-                expect(drawnWith(fake.calls)).toEqual(PLAIN);
+                expect(drawnWith(fake.calls)).toEqual([PLAIN]);
                 expect(compiles(fake.calls, MAIN_FS)).toBe(3);
                 expect(compiles(fake.calls, HELD_FS)).toBe(2);
             });
@@ -498,7 +630,7 @@ describe('WebGlRenderer', () => {
                 renderer.setGroupHeld(0, '#00ff00');
                 host.runFrame();
 
-                expect(drawnWith(fake.calls)).toEqual(PLAIN);
+                expect(drawnWith(fake.calls)).toEqual([PLAIN]);
                 expect(compiles(fake.calls, HELD_FS)).toBe(1);
                 expect(logged).toHaveBeenCalledTimes(1);
             });
@@ -852,7 +984,8 @@ describe('WebGlRenderer', () => {
                 const before = fake.calls.slice(0, fake.calls.indexOf(draw));
                 const use = before.findLastIndex((c) => c.name === 'useProgram');
                 expect(before[use].args[0]).toBe(main);
-                const set = before.slice(use).map((c) => c.name);
+                const start = before.findLastIndex((c) => c.name === 'bindFramebuffer' && c.args[1] === null);
+                const set = before.slice(start).map((c) => c.name);
                 expect(set).toEqual(expect.arrayContaining(['enable', 'blendEquation', 'blendFunc']));
                 const target = before.findLast((c) => c.name === 'bindFramebuffer' && c.args[0] === FRAMEBUFFER);
                 expect(target?.args[1]).toBeNull();

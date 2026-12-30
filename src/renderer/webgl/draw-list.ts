@@ -18,6 +18,14 @@ export interface DrawOrder {
     isHeld(groupId: number): boolean;
 }
 
+export interface DrawRun {
+    heldShader: boolean;
+    start: number;
+    count: number;
+}
+
+export const MAX_DRAW_RUNS = 8;
+
 export function drawPasses(
     appearance: Pick<RendererAppearance, 'outline' | 'innerOutline'>
         & Partial<Pick<RendererAppearance, 'debugPieces' | 'matelessEdges' | 'constantWidth'>>,
@@ -86,7 +94,9 @@ export function assembleIndices(
     passes: DrawPasses,
     scratch?: Uint32Array,
     halos?: (groupId: number) => readonly Uint32Array[],
+    runs: DrawRun[] = [],
 ): Uint32Array {
+    runs.length = 0;
     const result: Uint32Array[] = [];
     const outerEdges: number[] = [];
     const pushStroke = (edgeId: number): void => {
@@ -125,11 +135,13 @@ export function assembleIndices(
 
     for (const groupId of order.orderedGroupIds()) {
         const layout = order.groupLayout(groupId);
-        const held = passes.fringe && order.isHeld(groupId);
+        const firstPart = result.length;
+        const isHeld = order.isHeld(groupId);
+        const heldReplacesStroke = passes.fringe && isHeld;
         if (halos) result.push(...halos(groupId));
         if (needsEdges) outerEdgesOf(order, store, groupId, outerEdges);
         else outerEdges.length = 0;
-        if (passes.strokesUnder || held) {
+        if (passes.strokesUnder || heldReplacesStroke) {
             for (const edgeId of outerEdges) pushStroke(edgeId);
         }
         for (const { id } of layout) {
@@ -144,10 +156,22 @@ export function assembleIndices(
         }
         if (passes.debugStrokes) pushCopies(KIND_DEBUG_STROKE, layout);
         if (passes.mateless) pushCopies(KIND_MATELESS, layout);
-        if (passes.strokesOver && !held) {
+        if (passes.strokesOver && !heldReplacesStroke) {
             for (const edgeId of outerEdges) pushInnerStroke(edgeId);
         }
+        let count = 0;
+        for (let i = firstPart; i < result.length; i++) count += result[i].length;
+        extendRuns(runs, isHeld, count);
     }
 
-    return concatenate(result, scratch);
+    const indices = concatenate(result, scratch);
+    if (runs.length > MAX_DRAW_RUNS) runs.splice(0, runs.length, { heldShader: true, start: 0, count: indices.length });
+    return indices;
+}
+
+function extendRuns(runs: DrawRun[], heldShader: boolean, count: number): void {
+    if (count === 0) return;
+    const last = runs.at(-1);
+    if (last?.heldShader === heldShader) last.count += count;
+    else runs.push({ heldShader, start: last ? last.start + last.count : 0, count });
 }
