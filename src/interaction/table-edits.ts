@@ -1,3 +1,4 @@
+import { tryGetGroup } from '../model/helpers.js';
 import type { GameState } from '../model/types.js';
 import type { Renderer } from '../renderer/types.js';
 import { applyTableEdit, readGroupTransforms, type GroupMerge, type TableEdit } from '../game/table-edit.js';
@@ -37,6 +38,7 @@ export function createTableEdits(deps: {
         commit(groupIds, change) {
             const state = getState();
             if (!state) return;
+            const released = groupIds.filter((id) => tryGetGroup(state, id));
             const raised: number[] = [];
             let merges: readonly GroupMerge[];
             commitRaises = raised;
@@ -50,7 +52,7 @@ export function createTableEdits(deps: {
                 groups: readGroupTransforms(state, groupIds),
                 merges,
                 raised,
-                released: groupIds,
+                released,
             });
         },
 
