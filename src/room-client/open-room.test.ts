@@ -10,8 +10,10 @@ import type { GameState } from '../model/types.js';
 import { digestMateGraph } from '../rooms/mate-graph.js';
 import { CLOSE, type CreateRequest, type ServerMessage, type WireGroup } from '../rooms/protocol.js';
 import { createFakeRenderer, type FakeRenderer } from '../test-helpers/fake-renderer.js';
+import { FakeFrames } from '../test-helpers/fake-frames.js';
 import { FakeSocket } from '../test-helpers/fake-socket.js';
 import { FakeTimers } from '../test-helpers/fake-timers.js';
+import { MOVE_INTERVAL_MS } from './move-throttle.js';
 import { openRoom } from './open-room.js';
 import { PLAYER_COLORS } from './player-colors.js';
 import { createRequestOf } from './room-game.js';
@@ -27,6 +29,7 @@ const OTHER = 0;
 describe('openRoom', () => {
     let request: CreateRequest;
     let socket: FakeSocket;
+    let frames: FakeFrames;
     let current: GameState | undefined;
     let renderer: FakeRenderer;
     let tableEdits: TableEdits;
@@ -46,6 +49,7 @@ describe('openRoom', () => {
         );
         request = createRequestOf(sender, sender.groups.map(({ id }) => id));
         socket = new FakeSocket();
+        frames = new FakeFrames();
         current = undefined;
         calls = [];
         controller = new AbortController();
@@ -88,6 +92,8 @@ describe('openRoom', () => {
         return openRoom(INVITE, new URL('https://rooms.example/'), deps, controller.signal, {
             createSocket: () => socket as unknown as WebSocket,
             timers: new FakeTimers(),
+            now: frames.now,
+            requestFrame: frames.requestFrame,
         });
     }
 
@@ -308,6 +314,166 @@ describe('openRoom', () => {
             expect(onRefused.mock.calls).toEqual([[[0]]]);
             expect(current!.groupsById.get(0)!.position).toEqual({ x: 11, y: 12 });
             expect(socket.sent).toHaveLength(sent);
+        });
+    });
+
+    describe('pieces another player moves', () => {
+        const HALF = MOVE_INTERVAL_MS / 2;
+
+        beforeEach(async () => {
+            await openedRoom({ holds: [[0, OTHER], [1, OTHER]] });
+            for (const id of [0, 1]) put(id, 0);
+        });
+
+        function put(id: number, x: number): void {
+            current!.groupsById.get(id)!.position = { x, y: 0 };
+        }
+
+        function xOf(id: number): number {
+            return current!.groupsById.get(id)!.position.x;
+        }
+
+        function move(...ids: number[]): void {
+            send({ t: 'move', groups: ids.map((id) => [id, 100, 0, 0]) });
+        }
+
+        it('glide to where they are, all in one render per frame', () => {
+            move(0, 1);
+            expect([xOf(0), xOf(1)]).toEqual([0, 0]);
+            calls = [];
+
+            frames.advance(HALF);
+            expect([xOf(0), xOf(1)]).toEqual([50, 50]);
+            expect(calls).toEqual(['render']);
+
+            frames.advance(HALF);
+            expect([xOf(0), xOf(1)]).toEqual([100, 100]);
+            expect(frames.size).toBe(0);
+        });
+
+        it('stay where they were put down', () => {
+            move(1);
+            frames.advance(HALF);
+
+            send(placedBy(OTHER, 1, 321));
+            expect(xOf(1)).toBe(321);
+            frames.advance(HALF);
+
+            expect(xOf(1)).toBe(321);
+        });
+
+        it('reach their exact place as soon as they are released, even when the release does not place them', () => {
+            const seen: number[] = [];
+            onRemoteChange.mockImplementation(() => { seen.push(xOf(1)); });
+            move(1);
+            frames.advance(HALF);
+
+            send({ t: 'commit', by: OTHER, groups: [], merges: [], raised: [0], released: [0, 1] });
+
+            expect(seen).toEqual([0, 100]);
+            expect(frames.size).toBe(1);
+            frames.advance(HALF);
+            expect(xOf(1)).toBe(100);
+            expect(frames.size).toBe(0);
+        });
+
+        it('keep gliding while another group is released', () => {
+            move(0, 1);
+            frames.advance(HALF);
+
+            send(placedBy(OTHER, 0, 321));
+            expect(xOf(1)).toBe(50);
+            frames.advance(HALF);
+
+            expect([xOf(0), xOf(1)]).toEqual([321, 100]);
+        });
+
+        it('are forgotten when they are merged away', () => {
+            move(0, 1);
+
+            send({ t: 'commit', by: OTHER, groups: [[1, 5, 5, 0]], merges: [[0, 1]], raised: [], released: [0, 1] });
+            frames.advance(HALF);
+
+            expect(current!.groups.map(({ id }) => id)).toEqual([1]);
+            expect(xOf(1)).toBe(5);
+            expect(frames.size).toBe(0);
+        });
+
+        it('stay where a new table puts them', () => {
+            move(0, 1);
+            frames.advance(HALF);
+            const [first, second] = request.groups;
+
+            sendSnapshot({ holds: [[0, OTHER], [1, OTHER]] });
+            frames.advance(HALF);
+
+            expect([xOf(0), xOf(1)]).toEqual([first[1], second[1]]);
+            expect(frames.size).toBe(0);
+        });
+
+        it("stay where the player's own change puts them", () => {
+            move(1);
+            frames.advance(HALF);
+
+            tableEdits.move([1], () => put(1, 9));
+            frames.advance(HALF);
+
+            expect(xOf(1)).toBe(9);
+        });
+
+        it('stop when the player grabs them', () => {
+            move(1);
+            frames.advance(HALF);
+
+            tableEdits.hold([1], { raise: false });
+            frames.advance(HALF);
+
+            expect(xOf(1)).toBe(50);
+        });
+
+        it('stay where the room says they are when it refuses them to the player', () => {
+            tableEdits.hold([1], { raise: false });
+            move(1);
+            frames.advance(HALF);
+
+            send({ t: 'ack', n: 1, skipped: [[1, 77, 0, 0]] });
+            expect(xOf(1)).toBe(77);
+            frames.advance(HALF);
+
+            expect(xOf(1)).toBe(77);
+        });
+
+        it("stay where the player's accepted change puts them", () => {
+            tableEdits.commit([1], () => {
+                put(1, 9);
+                return [];
+            });
+            move(1);
+            frames.advance(HALF);
+
+            send({ t: 'ack', n: 1, skipped: [] });
+            expect(xOf(1)).toBe(9);
+            frames.advance(HALF);
+
+            expect(xOf(1)).toBe(9);
+        });
+
+        it.each([
+            ['is left', () => controller.abort()],
+            ['is lost', () => socket.closeWith(1006)],
+        ])('stop when the room %s', (_how, end) => {
+            const state = current!;
+            move(1);
+            frames.advance(HALF);
+            const { x } = state.groupsById.get(1)!.position;
+            end();
+            calls = [];
+
+            frames.advance(HALF);
+
+            expect(state.groupsById.get(1)!.position.x).toBe(x);
+            expect(calls).toEqual([]);
+            expect(frames.size).toBe(0);
         });
     });
 

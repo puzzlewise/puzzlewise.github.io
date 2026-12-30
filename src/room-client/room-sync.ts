@@ -329,7 +329,7 @@ function changesTable(edit: TableEdit): boolean {
     return edit.groups.length > 0 || (edit.kind === 'commit' && edit.merges.length > 0);
 }
 
-function toWire({ id, x, y, rotation }: GroupTransform): WireTransform {
+export function toWire({ id, x, y, rotation }: GroupTransform): WireTransform {
     return [id, x, y, rotation];
 }
 
