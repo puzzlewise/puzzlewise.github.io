@@ -203,7 +203,7 @@ export function startRoomSync({
             return;
         }
 
-        refuse(skipped.map(([id]) => id));
+        refuse(skipped.map(([id]) => id).filter((id) => !isBeingGrabbed(id)));
         const isSettled = (id: number): boolean =>
             !held.has(id) && !unanswered.some((later) => placesOrAbsorbs(later, id));
 
@@ -236,9 +236,7 @@ export function startRoomSync({
         you = snapshot.you;
         unanswered = unanswered.filter((message) => message.n > snapshot.acked);
         const ours = new Set(snapshot.holds.filter(([, color]) => color === you).map(([id]) => id));
-        refuse([...held].filter(
-            (id) => !ours.has(id) && !unanswered.some((message) => message.t === 'grab' && message.groups.includes(id)),
-        ));
+        refuse([...held].filter((id) => !ours.has(id) && !isBeingGrabbed(id)));
 
         const kept = readGroupTransforms(state, [...ours]);
         if (!applyRoomTable(state, snapshot.groups)) {
@@ -279,6 +277,10 @@ export function startRoomSync({
     function requestSnapshot(): void {
         awaitingSnapshot = true;
         connection.send({ t: 'ready' });
+    }
+
+    function isBeingGrabbed(groupId: number): boolean {
+        return unanswered.some((message) => message.t === 'grab' && message.groups.includes(groupId));
     }
 
     function refuse(groupIds: readonly number[]): void {
