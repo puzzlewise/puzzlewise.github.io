@@ -27,7 +27,7 @@ describe('the room client island', () => {
         expect(importers(OUTSIDE, /\bimport\s*\(\s*['"][^'"]*room-client\//g)).toEqual(['/src/app/bootstrap.ts']);
     });
 
-    it('takes only the shared rules from the room server', () => {
+    it('takes only the shared rules from the room server, its own tests aside', () => {
         expect(importers(INSIDE, /['"][^'"]*rooms\/(?:server|testing)\//g)).toEqual([]);
     });
 });
