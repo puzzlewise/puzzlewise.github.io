@@ -12,6 +12,7 @@ export interface FakeRenderer extends Renderer {
     animateGroupRotation: Mock<Renderer['animateGroupRotation']>;
     setGroupDragging: Mock<Renderer['setGroupDragging']>;
     setGroupSelected: Mock<Renderer['setGroupSelected']>;
+    setGroupHeld: Mock<Renderer['setGroupHeld']>;
     setAppearance: Mock<Renderer['setAppearance']>;
     pieceIdAtPoint: Mock<Renderer['pieceIdAtPoint']>;
     photoSettled: Mock<Renderer['photoSettled']>;
@@ -31,6 +32,7 @@ export function createFakeRenderer(): FakeRenderer {
         animateGroupRotation: vi.fn(() => Promise.resolve()),
         setGroupDragging: vi.fn(),
         setGroupSelected: vi.fn(),
+        setGroupHeld: vi.fn(),
         setAppearance: vi.fn(),
         pieceIdAtPoint: vi.fn<Renderer['pieceIdAtPoint']>(() => null),
         photoSettled: vi.fn(() => new Promise<'loaded' | 'failed'>(() => {})),

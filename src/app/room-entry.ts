@@ -10,13 +10,15 @@ export interface OpenRoomDeps {
     container: HTMLElement;
     session: Pick<GameSession, 'install' | 'uninstall'>;
     tableEdits: TableEdits;
-    renderer: Pick<Renderer, 'renderState' | 'setGroupOrder'>;
+    renderer: Pick<Renderer, 'renderState' | 'setGroupOrder' | 'setGroupHeld'>;
     flushSoloSave(): void;
     fitView(state: GameState): void;
     onRemoteChange(
         state: GameState,
         change: { merged: boolean; removedGroupIds: readonly number[] },
     ): void;
+    onHeldByOthers(groupIds: readonly number[]): void;
+    onRefused(groupIds: readonly number[]): void;
     onRoomClosed(): void;
 }
 
@@ -48,12 +50,14 @@ export interface RoomEntryDeps {
 export interface RoomEntry {
     tryOpen(inviteHash: string): Promise<boolean>;
     inRoom(): boolean;
+    heldByOthers(groupId: number): boolean;
     leave(): boolean;
 }
 
 interface Visit {
     controller: AbortController;
     installed: boolean;
+    handle: RoomHandle | null;
 }
 
 export function createRoomEntry(
@@ -95,7 +99,7 @@ export function createRoomEntry(
     async function enter(openRoom: OpenRoom, invite: RoomInvite, base: URL): Promise<boolean> {
         endVisit();
         cancelSoloStarts();
-        const own: Visit = { controller: new AbortController(), installed: false };
+        const own: Visit = { controller: new AbortController(), installed: false, handle: null };
         visit = own;
 
         const handle = await openRoom(invite, base, {
@@ -113,6 +117,7 @@ export function createRoomEntry(
             },
         }, own.controller.signal);
 
+        own.handle = handle;
         if (handle || visit !== own) return true;
         visit = null;
         ensureOwnPuzzle();
@@ -134,5 +139,10 @@ export function createRoomEntry(
         return true;
     }
 
-    return { tryOpen, inRoom: () => visit?.installed ?? false, leave };
+    return {
+        tryOpen,
+        inRoom: () => visit?.installed ?? false,
+        heldByOthers: (groupId) => visit?.handle?.heldByOthers(groupId) ?? false,
+        leave,
+    };
 }

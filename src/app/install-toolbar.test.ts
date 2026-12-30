@@ -175,6 +175,22 @@ describe('installToolbar', () => {
         expect(save).toHaveBeenCalledOnce();
     });
 
+    it('leaves groups the player cannot grab out of a gather, and does nothing when that is all of them', () => {
+        const state = makeMatedPairState(0, { x: 300, y: 0 });
+        const heldByOthers = new Set([10]);
+        const fitView = vi.fn();
+        installToolbar(deps({ session: makeSession(state), fitView, canGrab: (id) => !heldByOthers.has(id) }));
+        const gather = container.querySelector<HTMLButtonElement>('.gather-pieces-button')!;
+
+        gather.click();
+        expect(edits).toEqual([expect.objectContaining({ kind: 'commit', released: [11] })]);
+
+        heldByOthers.add(11);
+        gather.click();
+        expect(edits).toHaveLength(1);
+        expect(fitView).toHaveBeenCalledOnce();
+    });
+
     it('opens the help modal from the help button', () => {
         installToolbar(deps());
 

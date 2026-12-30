@@ -1,6 +1,7 @@
 import type { GameState, Piece, Point, Size } from '../../model/types.js';
 import { solvedPiecePosition } from '../../model/helpers.js';
 import type { RendererAppearance } from '../appearance.js';
+import { parseCssColor } from '../css-color.js';
 import type { Renderer } from '../types.js';
 import { markPuzzleTable } from '../puzzle-table.js';
 import { TransitionController, type ViewportValue } from './animation.js';
@@ -280,6 +281,11 @@ export class WebGlRenderer implements Renderer {
 
     setGroupSelected(groupId: number, selected: boolean): void {
         this.setGroupFlag(groupId, (scene) => scene.setSelected(groupId, selected));
+    }
+
+    setGroupHeld(groupId: number, color: string | null): void {
+        if (!this.game?.scene.setHeld(groupId, color === null ? null : parseCssColor(color))) return;
+        this.markDirty({ indices: true, transforms: true, frame: true });
     }
 
     setAppearance(appearance: RendererAppearance): void {

@@ -131,7 +131,7 @@ describe('createRotationUi', () => {
         container.remove();
     });
 
-    function make() {
+    function make({ canGrab }: { canGrab?: (groupId: number) => boolean } = {}) {
         const tableEdits = createTableEdits({ getState: () => state, renderer });
         tableEdits.setListener((edit) => edits.push(edit));
         return createRotationUi({
@@ -144,6 +144,7 @@ describe('createRotationUi', () => {
             applyMerge,
             onCompleted,
             tableEdits,
+            canGrab,
         });
     }
 
@@ -694,6 +695,117 @@ describe('createRotationUi', () => {
             handleOptions().onRotateStart(4242);
 
             expect(edits).toEqual([]);
+        });
+    });
+
+    describe('groups the player cannot grab', () => {
+        function mateableState(): GameState {
+            const { piece0, piece1 } = makeMatedPiecePair();
+            return makeGameState({
+                pieces: [piece0, piece1],
+                groups: [
+                    makeCenteredGroup(10, 0, { x: 50, y: 50 }),
+                    makeCenteredGroup(11, 1, { x: 175, y: 50 }, 15),
+                ],
+                rotationMode: 'free',
+            });
+        }
+
+        function endRotationWhenFocusClears(groupId: number): void {
+            rotationFocus.setFocus(groupId);
+            rotationFocus.onChange((focused) => {
+                if (focused === null) handleOptions().onRotateEnd(groupId);
+            });
+        }
+
+        it('are turned by neither the buttons nor the handle', () => {
+            make({ canGrab: () => false });
+
+            buttonsOptions().onRotate(9, 'cw');
+
+            expect(handleOptions().onRotateStart(9)).toBeNull();
+            expect(getGroup(state!, 9).rotation).toBe(0);
+            expect(edits).toEqual([]);
+            expect(save).not.toHaveBeenCalled();
+        });
+
+        it('neither attract nor merge with a group that is turned', () => {
+            state = mateableState();
+            make({ canGrab: (id) => id !== 10 });
+
+            handleOptions().onRotateStart(11);
+            handleOptions().onRotate(11, -15);
+            handleOptions().onCommit(11);
+
+            expect(getWorldPosition({ x: 50, y: 50 }, 1, getGroup(state, 11)).x).toBeCloseTo(175);
+            expect(snapStart).not.toHaveBeenCalled();
+            expect(applyMerge).not.toHaveBeenCalled();
+            expect(edits.at(-1)).toMatchObject({ kind: 'commit', merges: [] });
+        });
+
+        it('do not attract a turned group that has another mate in range', () => {
+            const { piece0, piece1 } = makeMatedPiecePair();
+            piece1.edges[1] = { ...piece1.edges[1], matePieceId: 6, mateEdgeId: 63 };
+            const piece6 = makePiece({ id: 6, edges: [
+                { id: 60, matePieceId: -1, mateEdgeId: -1, path: '', start: { x: 0, y: 0 }, end: { x: 100, y: 0 } },
+                { id: 61, matePieceId: -1, mateEdgeId: -1, path: '', start: { x: 100, y: 0 }, end: { x: 100, y: 100 } },
+                { id: 62, matePieceId: -1, mateEdgeId: -1, path: '', start: { x: 100, y: 100 }, end: { x: 0, y: 100 } },
+                { id: 63, matePieceId: 1, mateEdgeId: 14, path: '', start: { x: 0, y: 100 }, end: { x: 0, y: 0 } },
+            ] });
+            state = makeGameState({
+                pieces: [piece0, piece1, piece6],
+                groups: [
+                    makeCenteredGroup(10, 0, { x: 50, y: 50 }),
+                    makeCenteredGroup(11, 1, { x: 175, y: 50 }, 15),
+                    makeCenteredGroup(12, 6, { x: 305, y: 50 }),
+                ],
+                rotationMode: 'free',
+            });
+            make({ canGrab: (id) => id !== 10 });
+
+            handleOptions().onRotateStart(11);
+            handleOptions().onRotate(11, -5);
+
+            expect(snapStart).toHaveBeenCalledWith(11, 1);
+            expect(getWorldPosition({ x: 50, y: 50 }, 1, getGroup(state, 11)).x).toBeGreaterThan(175);
+        });
+
+        it('stop following the handle without a commit when they are lost', () => {
+            const ui = make();
+            endRotationWhenFocusClears(9);
+            handleOptions().onRotateStart(9);
+            handleOptions().onRotate(9, 12);
+
+            ui.dropGroups([9]);
+
+            expect(rotationFocus.focusedGroupId).toBeNull();
+            expect(edits.map(({ kind }) => kind)).toEqual(['hold', 'move']);
+        });
+
+        it('leave a rotation of another group alone when they are lost', () => {
+            const ui = make();
+            endRotationWhenFocusClears(9);
+            handleOptions().onRotateStart(9);
+
+            ui.dropGroups([4242]);
+            expect(rotationFocus.focusedGroupId).toBe(9);
+            handleOptions().onRotateEnd(9);
+
+            expect(edits.map(({ kind }) => kind)).toEqual(['hold', 'commit']);
+        });
+
+        it('lose the focus when another player takes them, unless they are being turned', () => {
+            const ui = make();
+            rotationFocus.setFocus(9);
+            handleOptions().onRotateStart(9);
+            ui.unfocusIdleGroups([9]);
+            expect(rotationFocus.focusedGroupId).toBe(9);
+
+            handleOptions().onRotateEnd(9);
+            ui.unfocusIdleGroups([4242]);
+            expect(rotationFocus.focusedGroupId).toBe(9);
+            ui.unfocusIdleGroups([9]);
+            expect(rotationFocus.focusedGroupId).toBeNull();
         });
     });
 });

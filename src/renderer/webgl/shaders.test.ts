@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { CLIP_MAX_POINTS, CLIP_SEGMENT_EPSILON, CLIP_TEXTURE_WIDTH } from './corner-clip.js';
 import { CLIP_DEPTH_EXTENTS, CLIP_LIMIT_EXTENTS } from './inner-tails.js';
 import { GeometryStore } from './geometry-store.js';
+import { TRANSFORM_HELD_COLOR } from './scene.js';
 import * as shaders from './shaders.js';
 import { buildStrokeMesh } from './stroke-mesh.js';
 import { makeRectPiece } from '../../test-helpers/fixtures.js';
@@ -100,5 +101,23 @@ describe('shaders', () => {
     test('the fragment shader passes each clip tag to outsideCorner as the texel offset GeometryStore stores, and cuts at the extent it draws while the records reach as far as the largest one', () => {
         expect(shaders.MAIN_FS).toContain('outsideCorner(int(v_clip.x + 0.5), v_imagePosition, extent)');
         expect(shaders.MAIN_FS).toContain('outsideCorner(int(v_clip.y + 0.5), v_imagePosition, extent)');
+    });
+
+    test('both stages widen a held stroke by the same factor of the outline width, so its coverage fits its geometry', () => {
+        const factor = shaders.glslFloat(shaders.HELD_WIDTH_FACTOR);
+        expect(shaders.HELD_WIDTH_FACTOR).toBe(2.5);
+        expect(shaders.MAIN_VS).toContain(`if (held) extent += (${factor} - 1.0) * outlineHalfWidth();`);
+        expect(shaders.MAIN_FS).toContain(`if (held) halfWidth *= ${factor};`);
+    });
+
+    test('a held group ignores the inside-outline setting, because its stroke lies under its fills', () => {
+        expect(shaders.MAIN_FS).toContain(`bool innerOnly = ${shaders.MAIN_UNIFORMS.innerOnly} && !held;`);
+        expect(shaders.MAIN_FS.split(shaders.MAIN_UNIFORMS.innerOnly)).toHaveLength(3);
+    });
+
+    test('the vertex shader reads the held color from the transform components the scene stores it in', () => {
+        const { transforms } = shaders.MAIN_UNIFORMS;
+        expect(TRANSFORM_HELD_COLOR).toBe(5);
+        expect(shaders.MAIN_VS).toMatch(new RegExp(`heldColorAt\\(int slot\\) \\{[^}]*\\+ 1;[^}]*texelFetch\\(${transforms}[^}]*\\.yzw;`));
     });
 });

@@ -12,6 +12,7 @@ export function pickManualRotationPivot(
     state: GameState,
     group: PieceGroup,
     tolerancePx: number,
+    canSnapTo: (groupId: number) => boolean = () => true,
 ): ManualRotationPivot | null {
     if (state.rotationMode !== 'free') return null;
     if (!Number.isFinite(tolerancePx) || tolerancePx <= 0) return null;
@@ -19,6 +20,7 @@ export function pickManualRotationPivot(
     let bestDistance = Infinity;
     let bestPiece: Piece | null = null;
     for (const candidate of getBorderEdges(group, state)) {
+        if (!canSnapTo(candidate.mateGroup.id)) continue;
         const m = measureEdgeAlignment(
             candidate.piece, candidate.edge, group,
             candidate.matePiece, candidate.mateEdge, candidate.mateGroup,

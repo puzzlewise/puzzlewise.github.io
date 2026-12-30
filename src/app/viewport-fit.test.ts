@@ -98,6 +98,35 @@ describe('gatherAndZoomToFit', () => {
     });
 });
 
+describe('gatherAndZoomToFit with groups the player cannot grab', () => {
+    const fitWith = (state: GameState, canGrab: (groupId: number) => boolean) => {
+        const viewportTransform = new ViewportTransform();
+        gatherAndZoomToFit(state, {
+            container: document.createElement('div'),
+            renderer: createFakeRenderer(),
+            viewportTransform,
+            applyTransform: vi.fn(),
+            renderCurrent: vi.fn(),
+            canGrab,
+        });
+        return viewportTransform.getState();
+    };
+
+    it('leaves them where they are', () => {
+        const state = makeMultiGroupState();
+        const [held, free] = state.groups.map(({ position }) => ({ ...position }));
+
+        fitWith(state, (id) => id !== 0);
+
+        expect(state.groupsById.get(0)!.position).toEqual(held);
+        expect(state.groupsById.get(1)!.position).not.toEqual(free);
+    });
+
+    it('keeps the view when there is nothing to gather', () => {
+        expect(fitWith(makeMultiGroupState(), () => false)).toEqual(new ViewportTransform().getState());
+    });
+});
+
 describe('zoomToFitCompletedPuzzle', () => {
     let container: HTMLElement;
     let renderer: FakeRenderer;

@@ -87,8 +87,9 @@ export function processDrop(
     state: GameState,
     tolerancePx: number,
     rotationToleranceDeg: number,
+    canMerge: (groupId: number) => boolean = () => true,
 ): MergeResult | null {
-    if (shouldSuppressMerge(movedGroupId, state)) {
+    if (!canMerge(movedGroupId) || shouldSuppressMerge(movedGroupId, state)) {
         return null;
     }
 
@@ -96,7 +97,8 @@ export function processDrop(
     const merges: GroupMerge[] = [];
 
     for (let depth = 0; depth < MAX_CASCADE_DEPTH; depth++) {
-        const candidates = detectMerges(currentGroupId, state, tolerancePx, rotationToleranceDeg);
+        const candidates = detectMerges(currentGroupId, state, tolerancePx, rotationToleranceDeg)
+            .filter(({ targetGroup }) => canMerge(targetGroup.id));
 
         if (candidates.length === 0) {
             break;

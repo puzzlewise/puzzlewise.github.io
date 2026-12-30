@@ -16,6 +16,7 @@ export interface ViewportFitDeps {
     viewportTransform: ViewportTransform;
     applyTransform: () => void;
     renderCurrent: () => void;
+    canGrab?: (groupId: number) => boolean;
 }
 
 export function gatherAndZoomToFit(
@@ -23,20 +24,22 @@ export function gatherAndZoomToFit(
     deps: ViewportFitDeps,
     selectedGroupIds: ReadonlySet<number> = new Set(),
 ): void {
-    const { container, viewportTransform, applyTransform } = deps;
+    const { container, viewportTransform, applyTransform, canGrab = () => true } = deps;
+    const groups = state.groups.filter(({ id }) => canGrab(id));
+    if (groups.length === 0 && state.groups.length > 0) return;
     const screenWidth = container.clientWidth || window.innerWidth;
     const screenHeight = container.clientHeight || window.innerHeight;
     const aspectRatio = screenWidth / screenHeight;
 
     const { positions, layoutBounds } = computeSplitGatheredPositions(
-        state.groups,
+        groups,
         selectedGroupIds,
         aspectRatio,
         state.piecesById,
         splitGatherGutter(state.imageSize, state.pieces.length),
     );
 
-    applyGatheredPositions(state.groups, positions);
+    applyGatheredPositions(groups, positions);
 
     viewportTransform.setState(viewShowing(layoutBounds, screenWidth, screenHeight));
     applyTransform();

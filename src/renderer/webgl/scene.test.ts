@@ -1,5 +1,5 @@
 import { describe, test, expect } from 'vitest';
-import { Scene } from './scene.js';
+import { Scene, TRANSFORM_HELD_COLOR, TRANSFORM_STRIDE } from './scene.js';
 import { buildPieceFill } from './piece-mesh.js';
 import { mergeGroups } from '../../game/group-merging.js';
 import { removeGroup, replaceGroups } from '../../model/helpers.js';
@@ -363,5 +363,51 @@ describe('Scene', () => {
         scene.sync(state);
         expect(scene.groupRotation(11)).toBe(90);
         expect(scene.groupRotation(999)).toBeUndefined();
+    });
+
+    describe('groups another player holds', () => {
+        const heldColorOf = (scene: Scene, state: GameState, pieceId: number): number[] => {
+            const base = state.pieces.findIndex(({ id }) => id === pieceId) * TRANSFORM_STRIDE + TRANSFORM_HELD_COLOR;
+            return [...scene.pieceTransforms().subarray(base, base + 3)];
+        };
+
+        test('carry their color to every piece until it is cleared', () => {
+            const state = pairState();
+            const scene = makeScene(state);
+            expect(heldColorOf(scene, state, 0)[0]).toBeLessThan(0);
+
+            expect(scene.setHeld(10, [1, 0.5, 0, 1])).toBe(true);
+            expect(scene.isHeld(10)).toBe(true);
+            expect(heldColorOf(scene, state, 0)).toEqual([1, 0.5, 0]);
+            expect(heldColorOf(scene, state, 1)[0]).toBeLessThan(0);
+
+            expect(scene.setHeld(10, null)).toBe(true);
+            expect(scene.isHeld(10)).toBe(false);
+            expect(heldColorOf(scene, state, 0)[0]).toBeLessThan(0);
+        });
+
+        test('report only real changes, and none for an unknown group', () => {
+            const scene = makeScene(pairState());
+
+            expect(scene.setHeld(10, null)).toBe(false);
+            expect(scene.setHeld(10, [1, 0, 0, 1])).toBe(true);
+            expect(scene.setHeld(10, [1, 0, 0, 1])).toBe(false);
+            expect(scene.setHeld(10, [0, 1, 0, 1])).toBe(true);
+            expect(scene.setHeld(99, [1, 0, 0, 1])).toBe(false);
+            expect(scene.isHeld(99)).toBe(false);
+        });
+
+        test('are forgotten when the group is gone, even if its id comes back', () => {
+            const state = pairState();
+            const scene = makeScene(state);
+            scene.setHeld(11, [1, 0, 0, 1]);
+            const groups = state.groups;
+            replaceGroups(state, groups.slice(0, 1));
+            scene.sync(state);
+            replaceGroups(state, groups);
+            scene.sync(state);
+
+            expect(scene.isHeld(11)).toBe(false);
+        });
     });
 });

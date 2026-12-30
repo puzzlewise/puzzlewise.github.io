@@ -313,7 +313,7 @@ export function startRoomSync({
     };
 }
 
-function holdsOfOthers(holds: readonly WireHold[], you: number): Map<number, number> {
+export function holdsOfOthers(holds: readonly WireHold[], you: number): Map<number, number> {
     return new Map(holds.filter(([, color]) => color !== you));
 }
 

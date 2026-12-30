@@ -12,6 +12,6 @@ export type { AutoPanCallbacks } from './auto-pan.js';
 export { PointerRouter } from './pointer-router.js';
 export type { PointerRouterOptions, ClassifyTarget } from './pointer-router.js';
 export { setupInteraction } from './setup-interaction.js';
-export type { InteractionSetupOptions } from './setup-interaction.js';
+export type { Interaction, InteractionSetupOptions } from './setup-interaction.js';
 export { SnapProximityRotationController } from './snap-proximity-rotation-controller.js';
 export type { SnapProximityRotationOptions } from './snap-proximity-rotation-controller.js';

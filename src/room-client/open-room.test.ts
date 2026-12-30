@@ -13,6 +13,7 @@ import { createFakeRenderer, type FakeRenderer } from '../test-helpers/fake-rend
 import { FakeSocket } from '../test-helpers/fake-socket.js';
 import { FakeTimers } from '../test-helpers/fake-timers.js';
 import { openRoom } from './open-room.js';
+import { PLAYER_COLORS } from './player-colors.js';
 import { createRequestOf } from './room-game.js';
 
 vi.mock('../ui/toast.js', () => ({ showToast: vi.fn() }));
@@ -32,6 +33,8 @@ describe('openRoom', () => {
     let calls: string[];
     let controller: AbortController;
     let onRemoteChange: Mock<OpenRoomDeps['onRemoteChange']>;
+    let onHeldByOthers: Mock<OpenRoomDeps['onHeldByOthers']>;
+    let onRefused: Mock<OpenRoomDeps['onRefused']>;
     let onRoomClosed: Mock<OpenRoomDeps['onRoomClosed']>;
     let deps: OpenRoomDeps;
 
@@ -51,6 +54,8 @@ describe('openRoom', () => {
         renderer.setGroupOrder.mockImplementation((order) => { calls.push(`order ${order.join()}`); });
         tableEdits = createTableEdits({ getState: () => current, renderer });
         onRemoteChange = vi.fn();
+        onHeldByOthers = vi.fn();
+        onRefused = vi.fn();
         onRoomClosed = vi.fn();
         deps = {
             container: document.createElement('div'),
@@ -69,6 +74,8 @@ describe('openRoom', () => {
             flushSoloSave: () => { calls.push('flush'); },
             fitView: () => { calls.push('fit'); },
             onRemoteChange,
+            onHeldByOthers,
+            onRefused,
             onRoomClosed,
         };
     });
@@ -109,11 +116,11 @@ describe('openRoom', () => {
         return [[id, x, y, rotation, [0, 1]]];
     }
 
-    async function openedRoom() {
+    async function openedRoom(snapshot: Parameters<typeof sendSnapshot>[0] = {}) {
         const opening = join();
         socket.open();
         sendDefinition();
-        sendSnapshot();
+        sendSnapshot(snapshot);
         const handle = await opening;
         expect(handle).not.toBeNull();
         return handle!;
@@ -255,6 +262,53 @@ describe('openRoom', () => {
         sendSnapshot({ order: [0, 1] });
 
         expect(calls).toEqual(['render', 'order 0,1', 'changed']);
+    });
+
+    describe('pieces other players hold', () => {
+        const heldCalls = () => renderer.setGroupHeld.mock.calls;
+
+        it('are outlined in the color of their holder from the start, the own ones not', async () => {
+            await openedRoom({ holds: [[0, ME], [1, OTHER]] });
+
+            expect(heldCalls()).toEqual([[1, PLAYER_COLORS[OTHER]]]);
+            expect(renderer.setGroupHeld.mock.invocationCallOrder[0])
+                .toBeGreaterThan(renderer.setGroupOrder.mock.invocationCallOrder[0]);
+            expect(onHeldByOthers.mock.calls).toEqual([[[1]]]);
+        });
+
+        it('are outlined when grabbed and cleared when released', async () => {
+            await openedRoom();
+            expect(heldCalls()).toEqual([]);
+
+            send({ t: 'grab', by: OTHER, groups: [1], raised: [] });
+            expect(heldCalls()).toEqual([[1, PLAYER_COLORS[OTHER]]]);
+            expect(onHeldByOthers).toHaveBeenLastCalledWith([1]);
+
+            send(placedBy(OTHER, 1, 321));
+            expect(heldCalls().slice(1)).toEqual([[1, null]]);
+        });
+
+        it('are outlined again after a new table was rendered', async () => {
+            await openedRoom({ holds: [[1, OTHER]] });
+            calls = [];
+            renderer.setGroupHeld.mockImplementation((id, color) => { calls.push(`held ${id} ${color}`); });
+
+            sendSnapshot({ holds: [[1, OTHER]] });
+
+            expect(calls).toEqual(['render', 'order 1,0', `held 1 ${PLAYER_COLORS[OTHER]}`]);
+        });
+
+        it('are passed on when the room refuses them to the player', async () => {
+            await openedRoom();
+            tableEdits.hold([0], { raise: true });
+            const sent = socket.sent.length;
+
+            send({ t: 'ack', n: 1, skipped: [[0, 11, 12, 0]] });
+
+            expect(onRefused.mock.calls).toEqual([[[0]]]);
+            expect(current!.groupsById.get(0)!.position).toEqual({ x: 11, y: 12 });
+            expect(socket.sent).toHaveLength(sent);
+        });
     });
 
     it('leaves the room once when the connection ends, and ignores everything after that', async () => {

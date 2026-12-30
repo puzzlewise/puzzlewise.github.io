@@ -43,6 +43,15 @@ describe('pickManualRotationPivot', () => {
         },
     );
 
+    it('passes over a mate that may not be snapped to', () => {
+        const { state } = makeTwoMatedEndsRow(1);
+        const group = getGroup(state, 11);
+        const closestMate = getBorderEdges(group, state).find(({ piece }) => piece.id === 1)!.mateGroup.id;
+
+        expect(pickManualRotationPivot(state, group, TOLERANCE_PX, (id) => id !== closestMate)!.pieceId).toBe(5);
+        expect(pickManualRotationPivot(state, group, TOLERANCE_PX, () => false)).toBeNull();
+    });
+
     it('returns null outside free-rotation mode', () => {
         const { state, movedGroup } = makeWideRowScenario(8);
         state.rotationMode = 'quarter-turn';
