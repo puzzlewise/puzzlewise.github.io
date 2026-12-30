@@ -377,6 +377,17 @@ describe('openRoom', () => {
             expect(frames.size).toBe(0);
         });
 
+        it('are shown at their exact place when their holder leaves without a release', () => {
+            move(1);
+            frames.advance(HALF);
+            calls = [];
+            renderer.renderState.mockImplementation(() => { calls.push(`render ${xOf(1)}`); });
+
+            send({ t: 'left', color: OTHER });
+
+            expect(calls).toEqual(['render 100']);
+        });
+
         it('keep gliding while another group is released', () => {
             move(0, 1);
             frames.advance(HALF);
