@@ -202,6 +202,16 @@ describe('startRoomSync', () => {
             ]);
         });
 
+        it('places every held group in a commit, as the server releases them all', () => {
+            edits.hold([1, 2], { raise: false });
+            place(2, 40);
+            drop(1, 60);
+
+            expect(sent.at(-1)).toEqual({
+                t: 'commit', n: 2, groups: [[1, 60, 0, 0], [2, 40, 0, 0]], merges: [], raised: [],
+            });
+        });
+
         it('drops a waiting move of a group that was merged away', () => {
             const mate = mateOf(0);
             drag(1, 1);
@@ -412,6 +422,28 @@ describe('startRoomSync', () => {
             expect(onRefused).not.toHaveBeenCalled();
         });
 
+        it('tells the room where a granted group is, which a change that crossed the grab may have moved', () => {
+            drop(1, 60);
+            edits.hold([1, 2], { raise: false });
+            commitBy(OTHER, { groups: [[1, 111, 0, 0]] });
+            sync.receive({ t: 'ack', n: 1, skipped: [] });
+            sent.length = 0;
+
+            sync.receive({ t: 'ack', n: 2, skipped: [[2, 11, 12, 0]] });
+
+            expect(sent).toEqual([{ t: 'move', groups: [[1, 111, 0, 0]] }]);
+        });
+
+        it('says nothing about a granted group that was put down since', () => {
+            edits.hold([1], { raise: false });
+            drop(1, 60);
+            sent.length = 0;
+
+            sync.receive({ t: 'ack', n: 1, skipped: [] });
+
+            expect(sent).toEqual([]);
+        });
+
         it('restores an acknowledged commit over another that crossed it', () => {
             edits.commit([1], () => {
                 place(1, 222);
@@ -561,6 +593,15 @@ describe('startRoomSync', () => {
             expect(sync.heldByOthers(1)).toBe(false);
             expect(onRefused).not.toHaveBeenCalled();
             expect(holding).toEqual([true]);
+        });
+
+        it('tells the room where the groups it left alone are', () => {
+            edits.hold([1], { raise: false });
+            place(1, 60);
+
+            sync.receive(snapshot({ acked: 1, holds: [[1, ME]] }));
+
+            expect(sent.slice(1)).toEqual([{ t: 'move', groups: [[1, 60, 0, 0]] }]);
         });
 
         it('gives up the groups the server does not say are ours', () => {
