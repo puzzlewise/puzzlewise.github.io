@@ -461,6 +461,27 @@ describe('startRoomSync', () => {
             expect(onRefused.mock.calls).toEqual([[[1]]]);
         });
 
+        it.each<[string, WireTransform[], number[][], boolean[]]>([
+            ['granted', [], [], [true, false, true]],
+            ['refused', [[1, 13, 14, 0]], [[1]], [true, false, true, false]],
+        ])('lets a later grab that is %s decide a group an earlier one lost', (_name, skipped, refused, held) => {
+            edits.hold([1], { raise: false });
+            drop(1, 20);
+            edits.hold([1], { raise: false });
+            drag(1, 30);
+
+            sync.receive({ t: 'ack', n: 1, skipped: [[1, 11, 12, 0]] });
+            sync.receive({ t: 'ack', n: 2, skipped: [[1, 11, 12, 0]] });
+            expect(at(1)).toEqual([1, 30, 0, 0]);
+            expect(onRefused).not.toHaveBeenCalled();
+
+            sync.receive({ t: 'ack', n: 3, skipped });
+
+            expect(at(1)).toEqual(skipped[0] ?? [1, 30, 0, 0]);
+            expect(onRefused.mock.calls).toEqual(refused.map((ids) => [ids]));
+            expect(holding).toEqual(held);
+        });
+
         it('restores the survivor of a later unanswered merge, which that merge does not place', () => {
             const mate = mateOf(0);
             drop(mate, 222);
