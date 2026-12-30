@@ -1,7 +1,7 @@
 import { shareInitOptions } from '../app/share-payload-to-init.js';
 import { createNewGameAsync } from '../game/index.js';
 import { computeMergedOffsets, mateDigest } from '../game/reconstruct-groups.js';
-import { localToWorld, replaceGroups } from '../model/helpers.js';
+import { localToWorld, replaceGroups, tryGetGroup } from '../model/helpers.js';
 import type { GameState, ImageAttribution, PieceGroup, Size } from '../model/types.js';
 import { mateGraphOf } from '../rooms/mate-graph.js';
 import { PROTOCOL_VERSION, type CreateRequest, type WireGroup } from '../rooms/protocol.js';
@@ -36,7 +36,10 @@ export function createRequestOf(state: GameState, order: readonly number[]): Cre
         definition: roomDefinitionOf(state),
         mates: mateGraphOf(state.pieces),
         groups: state.groups.map(toWireGroup),
-        order: [...order],
+        order: order.flatMap((id) => {
+            const group = tryGetGroup(state, id);
+            return group ? [anchorOf(group)] : [];
+        }),
     };
 }
 
@@ -61,34 +64,39 @@ export async function buildRoomGame(
 }
 
 export function applyRoomTable(state: GameState, groups: readonly WireGroup[]): boolean {
-    const received = new Map<number, PieceGroup>();
+    const received: PieceGroup[] = [];
     const placed = new Set<number>();
     for (const [id, x, y, rotation, pieceIds] of groups) {
-        if (received.has(id)) return false;
+        if (!pieceIds.includes(id)) return false;
         for (const pieceId of pieceIds) {
             if (placed.has(pieceId)) return false;
             placed.add(pieceId);
         }
-        const pieces = computeMergedOffsets(state.pieces, ascending(pieceIds));
+        const others = pieceIds.filter((pieceId) => pieceId !== id).sort(ascending);
+        const pieces = computeMergedOffsets(state.pieces, [id, ...others]);
         if (!pieces) return false;
-        received.set(id, { id, pieces, position: { x, y }, rotation });
+        received.push({ id, pieces, position: { x, y }, rotation });
     }
     if (placed.size !== state.pieces.length) return false;
 
-    replaceGroups(state, [...received.values()]);
+    replaceGroups(state, received);
 
     return true;
 }
 
 function toWireGroup(group: PieceGroup): WireGroup {
-    const pieceIds = ascending(group.pieces.keys());
-    const { x, y } = localToWorld(group.pieces.get(pieceIds[0])!, group);
+    const anchor = anchorOf(group);
+    const { x, y } = localToWorld(group.pieces.get(anchor)!, group);
 
-    return [group.id, x, y, group.rotation, pieceIds];
+    return [anchor, x, y, group.rotation, [...group.pieces.keys()].sort(ascending)];
 }
 
-function ascending(ids: Iterable<number>): number[] {
-    return [...ids].sort((a, b) => a - b);
+function anchorOf(group: PieceGroup): number {
+    return Math.min(...group.pieces.keys());
+}
+
+function ascending(a: number, b: number): number {
+    return a - b;
 }
 
 function toAttribution(a: NonNullable<SharePayload['a']>): ImageAttribution {

@@ -3,12 +3,15 @@ import { applyProgress } from '../game/reconstruct-groups.js';
 import { absorbGroup } from '../game/absorb-group.js';
 import { createNewGame, GenerationCanceledError, type InitOptions } from '../game/index.js';
 import { rotateGroup } from '../game/rotate-group.js';
+import { applyTableEdit, readGroupTransforms } from '../game/table-edit.js';
 import { getBorderEdges, getWorldPosition, moveGroup } from '../model/helpers.js';
 import type { GameState, PieceGroup, Point } from '../model/types.js';
 import { preloadTracedTabGenerator } from '../puzzle/topology/traced-tab-loader.js';
-import { digestMateGraph } from '../rooms/mate-graph.js';
+import { digestMateGraph, indexMates } from '../rooms/mate-graph.js';
 import { parseCreateRequest } from '../rooms/parse.js';
 import type { CreateRequest, WireGroup } from '../rooms/protocol.js';
+import { applyCommit } from '../rooms/room-rules.js';
+import { parseTable, tableToWire } from '../rooms/room-table.js';
 import { decodePayload, encodePayload, gameStateToPayload } from '../sharing/index.js';
 import { applyRoomTable, buildRoomGame, createRequestOf, roomDefinitionOf } from './room-game.js';
 
@@ -34,11 +37,24 @@ describe('createRequestOf', () => {
         expect(parsed).toMatchObject({ ok: true });
     });
 
-    it('keeps the stacking order it is given', () => {
+    it('names each group and the stacking order after the lowest piece in the group', () => {
         const state = smallGame();
-        const order = orderOf(state).reverse();
+        applyProgress(state, { m: [[1, 2]] });
+        const joined = state.pieceToGroup.get(1)!;
+        expect(joined.id).not.toBe(1);
 
-        expect(createRequestOf(state, order).order).toEqual(order);
+        const request = createRequestOf(state, [joined.id, 5, 4, 3, 0]);
+
+        expect(request.groups.map(([id, , , , pieces]) => [id, pieces])).toEqual([
+            [0, [0]], [3, [3]], [4, [4]], [5, [5]], [1, [1, 2]],
+        ]);
+        expect(request.order).toEqual([1, 5, 4, 3, 0]);
+    });
+
+    it('leaves groups that are not on the table out of the stacking order', () => {
+        const state = smallGame();
+
+        expect(createRequestOf(state, [5, 99, 4, 3, 2, 1, 0]).order).toEqual([5, 4, 3, 2, 1, 0]);
     });
 });
 
@@ -53,9 +69,9 @@ describe('a table sent through a room', () => {
         const receiver = await receive(request);
 
         expect(parseCreateRequest(JSON.stringify(request))).toMatchObject({ ok: true });
-        expect(orderOf(receiver)).toEqual(orderOf(sender));
+        expect(orderOf(receiver)).toEqual(sender.groups.map(wireIdOf));
         for (const group of sender.groups) {
-            const received = receiver.groupsById.get(group.id)!;
+            const received = receiver.groupsById.get(wireIdOf(group))!;
             expectSamePoint(received.position, group.position);
             expect(received.rotation).toBeCloseTo(group.rotation, 6);
         }
@@ -79,11 +95,12 @@ describe('applyRoomTable', () => {
     const REFUSED: [string, (groups: WireGroup[]) => WireGroup[]][] = [
         ['no groups', () => []],
         ['a missing piece', (groups) => groups.slice(1)],
-        ['a piece in two groups', (groups) => [...groups, [99, 0, 0, 0, [0]]]],
+        ['a piece in two groups', (groups) => withPieces(groups, 1, [0, 1])],
         ['a piece twice in one group', (groups) => withPieces(groups, 0, [0, 0])],
         ['an unknown piece', (groups) => [...groups, [99, 0, 0, 0, [99]]]],
         ['a group without pieces', (groups) => [...groups, [99, 0, 0, 0, []]]],
         ['two groups with one id', (groups) => groups.map(([, ...rest], i) => [i === 1 ? 0 : i, ...rest])],
+        ['groups named after pieces they do not hold', (groups) => withPieces(withPieces(groups, 0, [1]), 1, [0])],
         ['two joined pieces that are not mates', (groups) => withPieces(groups.filter(([id]) => id !== 5), 0, [0, 5])],
     ];
 
@@ -109,6 +126,34 @@ describe('applyRoomTable', () => {
         expect(applyRoomTable(b, withPieces(rest, 0, [1, 0]))).toBe(true);
 
         expectSameTable(b, a);
+    });
+});
+
+describe('a merge made in a room', () => {
+    it.each([
+        { from: 0, into: 1 },
+        { from: 1, into: 0 },
+    ])('shows the same table to a player who joins after $from joined $into', async ({ from, into }) => {
+        const creator = newGame({ cutStyle: 'classic', rotationMode: 'free' }, { cols: 3, rows: 2 });
+        const request = createRequestOf(creator, orderOf(creator));
+        const mates = indexMates(request.mates);
+        const table = parseTable(request.groups, request.order, mates)!;
+        const player = await receive(request);
+        const groups = readGroupTransforms(player, [from, into]);
+        const merges = [{ from, into }];
+
+        expect(applyTableEdit(player, { kind: 'commit', groups, merges, raised: [], released: [from] })).toBe(true);
+        expect(applyCommit(table, mates, new Map(), 0, {
+            t: 'commit',
+            n: 1,
+            groups: groups.map(({ id, x, y, rotation }) => [id, x, y, rotation]),
+            merges: merges.map((merge) => [merge.from, merge.into]),
+            raised: [],
+        })).not.toBeNull();
+        const late = await receive({ ...request, ...tableToWire(table) });
+
+        expect(late.groupsById.get(into)!.pieces.size).toBe(2);
+        expectSameTable(late, player);
     });
 });
 
@@ -192,6 +237,10 @@ function orderOf(state: GameState): number[] {
     return state.groups.map((g) => g.id);
 }
 
+function wireIdOf(group: PieceGroup): number {
+    return Math.min(...group.pieces.keys());
+}
+
 function withPieces(groups: WireGroup[], groupId: number, pieces: number[]): WireGroup[] {
     return groups.map(([id, x, y, rotation, own]) => [id, x, y, rotation, id === groupId ? pieces : own]);
 }
@@ -227,7 +276,8 @@ async function receive(request: CreateRequest): Promise<GameState> {
 function expectSameTable(actual: GameState, expected: GameState): void {
     expect(actual.groups).toHaveLength(expected.groups.length);
     for (const group of expected.groups) {
-        const received = actual.groupsById.get(group.id)!;
+        const [anyPiece] = group.pieces.keys();
+        const received = actual.pieceToGroup.get(anyPiece)!;
         expect(received.pieces.size).toBe(group.pieces.size);
         for (const pieceId of group.pieces.keys()) {
             for (const point of [{ x: 0, y: 0 }, { x: 100, y: 0 }]) {
