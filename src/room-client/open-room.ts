@@ -112,7 +112,7 @@ export async function openRoom(
             return null;
         }
 
-        return game.state;
+        return game;
     }
 
     function enter(state: GameState, { order, acked, holds, players, you }: Incoming<'snapshot'>): RoomSync {

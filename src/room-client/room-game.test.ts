@@ -178,7 +178,7 @@ describe('buildRoomGame', () => {
             credit: [{ text: 'Photo: ' }, { text: 'Ada', href: 'https://example.com/ada', role: 'photographer' }],
         };
 
-        const { state } = await build(createRequestOf(sender, orderOf(sender)));
+        const state = await build(createRequestOf(sender, orderOf(sender)));
 
         expect(state.imageUrl).toBe(sender.imageUrl);
         expect(state.attribution).toEqual(sender.attribution);
@@ -188,7 +188,7 @@ describe('buildRoomGame', () => {
         const sender = smallGame();
         sender.imageUrl = imageUrl;
 
-        const { state } = await build(createRequestOf(sender, orderOf(sender)));
+        const state = await build(createRequestOf(sender, orderOf(sender)));
 
         expect(state.imageUrl).toBeNull();
     });
@@ -199,7 +199,7 @@ describe('buildRoomGame', () => {
         const definition = encodePayload(gameStateToPayload(sender, { includeProgress: true }));
         expect(decodePayload(definition)!.pr).toBeDefined();
 
-        const { state } = await build({ ...createRequestOf(sender, orderOf(sender)), definition });
+        const state = await build({ ...createRequestOf(sender, orderOf(sender)), definition });
 
         expect(state.groups.every((g) => g.pieces.size === 1)).toBe(true);
     });
@@ -267,7 +267,7 @@ async function build(request: CreateRequest) {
 }
 
 async function receive(request: CreateRequest): Promise<GameState> {
-    const { state } = await build(request);
+    const state = await build(request);
     expect(applyRoomTable(state, request.groups)).toBe(true);
 
     return state;
