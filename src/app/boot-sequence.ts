@@ -28,7 +28,7 @@ import {
     imageCategoryPreferenceExists,
 } from '../game/image-categories.js';
 import { track } from '../analytics/index.js';
-import { diagnostics } from '../diagnostics.js';
+import { reportRoom } from './room-report.js';
 
 export interface BootSequenceDeps {
     container: HTMLElement;
@@ -127,7 +127,7 @@ async function openedRoom({ tryOpenRoom }: BootSequenceDeps): Promise<boolean> {
     try {
         return await tryOpenRoom?.() ?? false;
     } catch (error) {
-        diagnostics.warn('[rooms] could not open the room at boot', error);
+        reportRoom('failed', 'boot', error);
         return false;
     }
 }

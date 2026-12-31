@@ -14,11 +14,13 @@ import { FakeFrames } from '../test-helpers/fake-frames.js';
 import { FakeSocket } from '../test-helpers/fake-socket.js';
 import { FakeTimers } from '../test-helpers/fake-timers.js';
 import { MOVE_INTERVAL_MS } from './move-throttle.js';
+import { reportRoom } from '../app/room-report.js';
 import { openRoom } from './open-room.js';
 import { PLAYER_COLORS } from './player-colors.js';
 import { createRequestOf } from './room-game.js';
 
 vi.mock('../ui/toast.js', () => ({ showToast: vi.fn() }));
+vi.mock('../app/room-report.js', () => ({ reportRoom: vi.fn() }));
 
 import { showToast } from '../ui/toast.js';
 
@@ -45,6 +47,7 @@ describe('openRoom', () => {
 
     beforeEach(() => {
         vi.mocked(showToast).mockClear();
+        vi.mocked(reportRoom).mockClear();
         const sender = createNewGame(
             'blank', { width: 600, height: 400 }, { width: 800, height: 600 }, { cols: 2, rows: 1 },
             { cutStyle: 'classic', seed: 20261230 },
@@ -559,6 +562,50 @@ describe('openRoom', () => {
         expect(onRoomClosed).toHaveBeenCalledOnce();
         expect(onRemoteChange).not.toHaveBeenCalled();
         expect(showToast).toHaveBeenCalledExactlyOnceWith('Lost the connection to the room');
+    });
+
+    it.each([
+        ['the room is gone', async () => socket.closeWith(CLOSE.gone), 'gone'],
+        ['the server cannot be reached', async () => socket.closeWith(1006), 'lost', 1006],
+        ['a message cannot be read', async () => socket.message('not json'), 'unreadable'],
+        ['the cut differs', async () => sendDefinition({ digest: digestMateGraph([]) }), 'cut-differs'],
+        ['the definition is unreadable', async () => sendDefinition({ definition: 'nonsense' }), 'definition'],
+        ['the table does not fit the puzzle', () => answerJoin({ groups: [request.groups[0]] }), 'snapshot'],
+    ])('records why it could not join: %s', async (_name, happen, reason, detail?: number) => {
+        const opening = join();
+        await happen();
+        await opening;
+
+        expect(reportRoom).toHaveBeenCalledExactlyOnceWith('closed', reason, detail);
+    });
+
+    it.each([
+        ['the connection is lost', () => socket.closeWith(1006), 'lost', 1006],
+        ['the table cannot be brought back in step', () => sendSnapshot({ groups: [request.groups[0]] }), 'out-of-step snapshot'],
+    ])('records why a room ended: %s', async (_name, happen, reason, detail?: number) => {
+        await openedRoom();
+
+        happen();
+
+        expect(reportRoom).toHaveBeenCalledExactlyOnceWith('closed', reason, detail);
+    });
+
+    it('records the error when entering the room throws', async () => {
+        const error = new Error('boom');
+        deps.fitView = () => { throw error; };
+        const opening = join();
+        await answerJoin();
+        await opening;
+
+        expect(reportRoom).toHaveBeenCalledExactlyOnceWith('closed', 'error', error);
+    });
+
+    it('records nothing when the player leaves', async () => {
+        const handle = await openedRoom();
+
+        handle.close();
+
+        expect(reportRoom).not.toHaveBeenCalled();
     });
 
     it('leaves the room when the table cannot be brought back in step', async () => {
