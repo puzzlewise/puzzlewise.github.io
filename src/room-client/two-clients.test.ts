@@ -10,7 +10,8 @@ import { createRoom } from '../rooms/testing/room-test-client.js';
 import { createFakeRenderer } from '../test-helpers/fake-renderer.js';
 import { openRoomConnection, type RoomConnection } from './connection.js';
 import { applyRoomTable, buildRoomGame, createRequestOf } from './room-game.js';
-import { startRoomSync, type RoomSync } from './room-sync.js';
+import { startGlidingSync } from './gliding-sync.js';
+import type { RoomSync } from './room-sync.js';
 
 const ORIGIN = 'http://localhost:5173';
 const VIEWPORT = { width: 800, height: 600 };
@@ -154,7 +155,7 @@ describe('players in a room on a real room server', { timeout: TEST_TIMEOUT_MS }
 
         const edits = createTableEdits({ getState: () => state, renderer: createFakeRenderer() });
         const refused: number[][] = [];
-        const started = startRoomSync({
+        const started = startGlidingSync({
             state,
             tableEdits: edits,
             connection,
@@ -165,6 +166,8 @@ describe('players in a room on a real room server', { timeout: TEST_TIMEOUT_MS }
             onPlayers: () => {},
             onRefused: (ids) => refused.push([...ids]),
             onBroken: () => ends.push('broken'),
+            requestFrame: (callback) => { setTimeout(callback, 0); },
+            render: () => {},
         });
         for (const message of waiting.splice(0)) started.receive(message);
         sync = started;

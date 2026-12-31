@@ -10,9 +10,11 @@ import { STALE_HOLD_MS, type ClientMessage, type ServerMessage } from '../rooms/
 import { RoomCore } from '../rooms/server/room-core.js';
 import { FakeRoomHost, type FakeSocket } from '../rooms/testing/fake-room-host.js';
 import { createFakeRenderer } from '../test-helpers/fake-renderer.js';
+import { FakeFrames } from '../test-helpers/fake-frames.js';
 import { FakeTimers } from '../test-helpers/fake-timers.js';
 import { applyRoomTable, createRequestOf } from './room-game.js';
-import { startRoomSync, type RoomSync } from './room-sync.js';
+import { startGlidingSync } from './gliding-sync.js';
+import type { RoomSync } from './room-sync.js';
 
 const INVITE = { room: '0123456789abcdef', key: 'ab'.repeat(16) };
 const SEEDS = [...Array.from({ length: 200 }, (_, index) => index + 1), 9084, 18663, 7168];
@@ -28,6 +30,7 @@ interface Player {
     edits: TableEdits;
     sync: RoomSync;
     timers: FakeTimers;
+    frames: FakeFrames;
     outgoing: ClientMessage[];
     incoming: ServerMessage[];
     dragged: number[];
@@ -78,8 +81,9 @@ async function openRoom(seed: number) {
         expect(applyRoomTable(state, snapshot.groups)).toBe(true);
         const edits = createTableEdits({ getState: () => state, renderer: createFakeRenderer() });
         const timers = new FakeTimers();
+        const frames = new FakeFrames();
         const outgoing: ClientMessage[] = [];
-        const sync = startRoomSync({
+        const sync = startGlidingSync({
             state,
             tableEdits: edits,
             connection: { send: (message) => outgoing.push(structuredClone(message)), setHolding: () => {} },
@@ -91,9 +95,12 @@ async function openRoom(seed: number) {
             onRefused: (ids) => { player.dragged = player.dragged.filter((id) => !ids.includes(id)); },
             onBroken: () => broken.push(`player ${snapshot.you}`),
             timers,
+            now: frames.now,
+            requestFrame: frames.requestFrame,
+            render: () => {},
         });
         const player: Player = {
-            socket, color: snapshot.you, state, edits, sync, timers, outgoing, incoming: [], dragged: [],
+            socket, color: snapshot.you, state, edits, sync, timers, frames, outgoing, incoming: [], dragged: [],
         };
 
         return player;
@@ -117,7 +124,10 @@ async function openRoom(seed: number) {
 
     function pass(ms: number): void {
         host.advance(ms);
-        for (const { timers } of players) timers.advance(ms);
+        for (const { timers, frames } of players) {
+            timers.advance(ms);
+            frames.advance(ms);
+        }
     }
 
     function act(): void {
@@ -212,7 +222,7 @@ async function openRoom(seed: number) {
                 while (player.outgoing.length > 0) deliverToServer(player);
             }
             for (const player of players) while (player.incoming.length > 0) deliverToPlayer(player);
-        } while (players.some(({ outgoing, timers }) => outgoing.length > 0 || timers.size > 0));
+        } while (players.some(({ outgoing, timers, frames }) => outgoing.length > 0 || timers.size > 0 || frames.size > 0));
     }
 
     async function expectInStep(when: string): Promise<void> {
