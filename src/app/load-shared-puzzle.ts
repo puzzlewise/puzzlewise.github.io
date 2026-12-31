@@ -1,12 +1,11 @@
 import type { GameState } from '../model/types.js';
-import { decodeShareCredit, type SharePayload } from '../sharing/index.js';
-import { isDataUrl } from '../sharing/safe-url.js';
+import type { SharePayload } from '../sharing/index.js';
 import { showLoadingOverlay, hideLoadingOverlay, yieldForPaint, showToast } from '../ui/index.js';
 import { createNewGameAsync, GenerationCanceledError } from '../game/index.js';
 import { applyProgress } from '../game/reconstruct-groups.js';
 import { track } from '../analytics/index.js';
 import type { NewGameData, ReplacedGameData } from '../analytics/index.js';
-import { shareInitOptions } from './share-payload-to-init.js';
+import { shareAttribution, shareInitOptions, sharePuzzleShape } from './share-payload-to-init.js';
 import { buildSharedGameData } from './new-game-payload.js';
 import { buildPieceCountMismatchData } from './piece-count-mismatch-payload.js';
 import type { PieceCountMismatch } from '../puzzle/topology/generator.js';
@@ -42,11 +41,7 @@ export async function loadSharedPuzzle(
         deps.hasPlayableGame() ? { onCancel: () => controller.abort() } : {},
     );
     try {
-        const imageSize = { width: payload.is[0], height: payload.is[1] };
-
-        const imageUrl = payload.i === 'blank' || isDataUrl(payload.i)
-            ? null
-            : payload.i;
+        const { imageUrl, imageSize, grid } = sharePuzzleShape(payload);
 
         const viewport = {
             width: deps.container.clientWidth || window.innerWidth,
@@ -60,7 +55,7 @@ export async function loadSharedPuzzle(
             imageUrl,
             imageSize,
             viewport,
-            { cols: payload.g[0], rows: payload.g[1] },
+            grid,
             {
                 ...shareInitOptions(payload),
                 onPieceCountMismatch: (m) => { pieceCountMismatch = m; },
@@ -70,15 +65,8 @@ export async function loadSharedPuzzle(
 
         if (superseded?.aborted) return;
 
-        if (payload.a) {
-            state.attribution = {
-                photographerName: payload.a.n,
-                photographerUrl: payload.a.u,
-                photoUrl: payload.a.p,
-            };
-            const credit = decodeShareCredit(payload.a.c);
-            if (credit !== undefined) state.attribution.credit = credit;
-        }
+        const attribution = shareAttribution(payload);
+        if (attribution) state.attribution = attribution;
 
         let progressRefused: NewGameData['progressRefused'];
         if (payload.pr) {

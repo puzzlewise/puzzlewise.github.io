@@ -4,7 +4,7 @@ import { applyProgress } from '../game/reconstruct-groups.js';
 import type { GameState } from '../model/types.js';
 import { preloadTracedTabGenerator } from '../puzzle/topology/traced-tab-loader.js';
 import { decodePayload, encodePayload, gameStateToPayload, type SharePayload } from '../sharing/index.js';
-import { shareInitOptions } from './share-payload-to-init.js';
+import { shareAttribution, shareInitOptions, sharePuzzleShape } from './share-payload-to-init.js';
 
 function payload(overrides: Partial<SharePayload> = {}): SharePayload {
     return {
@@ -114,5 +114,44 @@ describe('a link shared with progress', () => {
         expect(applyProgress(receiver, link!.pr!)).toBe('applied');
         expect(joined(receiver)).toContainEqual(expect.arrayContaining(pair));
         expect(joined(receiver)).toEqual(joined(sender));
+    });
+});
+
+describe('sharePuzzleShape', () => {
+    it('unpacks the picture, its size and the grid', () => {
+        expect(sharePuzzleShape(payload())).toEqual({
+            imageUrl: 'https://images.unsplash.com/photo-123?w=1080',
+            imageSize: { width: 1080, height: 720 },
+            grid: { cols: 8, rows: 6 },
+        });
+    });
+
+    it.each(['blank', 'data:image/png;base64,AAAA'])('gives no picture for %s', (i) => {
+        expect(sharePuzzleShape(payload({ i })).imageUrl).toBeNull();
+    });
+});
+
+describe('shareAttribution', () => {
+    const a = { n: 'Ada', u: 'https://unsplash.com/@ada', p: 'https://unsplash.com/photos/1' };
+
+    it('gives nothing for a payload without a photo credit', () => {
+        expect(shareAttribution(payload())).toBeUndefined();
+    });
+
+    it('maps the photographer and the photo', () => {
+        expect(shareAttribution(payload({ a }))).toEqual({
+            photographerName: 'Ada',
+            photographerUrl: 'https://unsplash.com/@ada',
+            photoUrl: 'https://unsplash.com/photos/1',
+        });
+    });
+
+    it('carries a credit line the payload holds', () => {
+        const c = [{ t: 'Photo: ' }, { t: 'Ada', h: 'https://unsplash.com/@ada', r: 'g' as const }];
+
+        expect(shareAttribution(payload({ a: { ...a, c } }))?.credit).toEqual([
+            { text: 'Photo: ' },
+            { text: 'Ada', href: 'https://unsplash.com/@ada', role: 'photographer' },
+        ]);
     });
 });
