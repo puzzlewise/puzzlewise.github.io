@@ -22,8 +22,9 @@ export function createSaveCoordinator(deps: {
     selectionManager: SelectionManager;
     viewportTransform: ViewportTransform;
     now?: () => number;
+    paused?: () => boolean;
 }): SaveCoordinator {
-    const { selectionManager, viewportTransform, now = Date.now } = deps;
+    const { selectionManager, viewportTransform, now = Date.now, paused = () => false } = deps;
 
     let lastSaveFailedToastAt = -Infinity;
     function notifySaveFailed(op: 'progress' | 'new-puzzle', state: GameState): void {
@@ -59,10 +60,12 @@ export function createSaveCoordinator(deps: {
 
     return {
         autoSave(state: GameState): void {
+            if (paused()) return;
             debouncedSave.save(state, selectionManager.selectedGroupIds, viewportTransform.getState());
         },
 
         persistNewPuzzle(state: GameState): boolean {
+            if (paused()) return false;
             const result = saveNewPuzzle(
                 state,
                 selectionManager.selectedGroupIds,
@@ -87,6 +90,7 @@ export function createSaveCoordinator(deps: {
         },
 
         cancel(): void {
+            if (paused()) return;
             debouncedSave.cancel();
         },
     };

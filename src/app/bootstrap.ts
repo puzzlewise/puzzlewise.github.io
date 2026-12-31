@@ -110,11 +110,13 @@ export function bootstrap(
         if (state) saveSolo(state);
     }
 
-    const saveCoordinator = createSaveCoordinator({ selectionManager, viewportTransform });
+    const saveCoordinator = createSaveCoordinator({
+        selectionManager,
+        viewportTransform,
+        paused: () => roomEntry.inRoom(),
+    });
 
-    const saveSolo = (state: GameState): void => {
-        if (!roomEntry.inRoom()) saveCoordinator.autoSave(state);
-    };
+    const saveSolo = (state: GameState): void => saveCoordinator.autoSave(state);
 
     const tableEdits = createTableEdits({ getState: () => session.current(), renderer });
 
@@ -180,9 +182,7 @@ export function bootstrap(
         rotationFocus,
         onInstalled: createOnInstalled(rotationUi.syncVisibility),
         save: saveSolo,
-        cancelPendingSave: () => {
-            if (!roomEntry.inRoom()) saveCoordinator.cancel();
-        },
+        cancelPendingSave: () => saveCoordinator.cancel(),
         applyMerge,
         onCompleted: onPuzzleCompleted,
         onViewportChanged,
@@ -302,7 +302,6 @@ export function bootstrap(
         },
         fitView,
         persistNewPuzzle: (state) => {
-            if (roomEntry.inRoom()) return;
             if (saveCoordinator.persistNewPuzzle(state)) {
                 savedNewPuzzle = state;
                 clearGameContext();
