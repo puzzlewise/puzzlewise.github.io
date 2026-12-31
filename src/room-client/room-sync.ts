@@ -1,3 +1,4 @@
+import { reportRoom, type SyncFailure } from '../app/room-report.js';
 import { diagnostics } from '../diagnostics.js';
 import { readGroupTransforms, type GroupTransform, type TableEdit } from '../game/table-edit.js';
 import type { TableEdits } from '../interaction/table-edits.js';
@@ -24,7 +25,7 @@ export interface RoomSyncDeps {
     onHolds(holds: ReadonlyMap<number, number>): void;
     onPlayers(players: readonly number[], you: number): void;
     onRefused(groups: readonly number[]): void;
-    onBroken(): void;
+    onBroken(cause: SyncFailure, error?: unknown): void;
     moveRemote(transform: WireTransform): void;
     timers?: Timers;
 }
@@ -72,14 +73,14 @@ export function startRoomSync({
             action();
         } catch (error) {
             diagnostics.warn('[rooms] could not keep the table in step', error);
-            giveUp();
+            giveUp('error', error);
         }
     }
 
-    function giveUp(): void {
+    function giveUp(cause: SyncFailure, error?: unknown): void {
         if (stopped) return;
         stop();
-        onBroken();
+        onBroken(cause, error);
     }
 
     function stop(): void {
@@ -170,7 +171,7 @@ export function startRoomSync({
 
     function receiveMove({ groups }: Incoming<'move'>): void {
         if (!groups.every(([id]) => tryGetGroup(state, id))) {
-            resyncAfterFailure();
+            resyncAfterFailure('move');
             return;
         }
         for (const transform of groups) moveRemote(transform);
@@ -255,7 +256,7 @@ export function startRoomSync({
 
         const kept = readGroupTransforms(state, [...ours]);
         if (!applyRoomTable(state, snapshot.groups)) {
-            giveUp();
+            giveUp('snapshot');
             return;
         }
         const keptOnTable = kept.filter(({ id }) => tryGetGroup(state, id));
@@ -273,7 +274,7 @@ export function startRoomSync({
 
     function apply(edit: TableEdit): boolean {
         if (!tableEdits.applyRemote(edit)) {
-            resyncAfterFailure();
+            resyncAfterFailure(edit.kind);
             return false;
         }
         if (changesTable(edit)) failedBefore = false;
@@ -281,12 +282,13 @@ export function startRoomSync({
         return true;
     }
 
-    function resyncAfterFailure(): void {
+    function resyncAfterFailure(cause: SyncFailure): void {
         if (failedBefore) {
-            giveUp();
+            giveUp(cause);
             return;
         }
         failedBefore = true;
+        reportRoom('resync', cause);
         requestSnapshot();
     }
 

@@ -4,6 +4,7 @@
 
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { makeGameState } from '../test-helpers/fixtures.js';
+import { reportRoom } from './room-report.js';
 import { createRoomEntry, type OpenRoom, type OpenRoomDeps, type RoomCode, type RoomEntry, type RoomEntryDeps } from './room-entry.js';
 
 vi.mock('../ui/toast.js', () => ({ showToast: vi.fn() }));
@@ -13,6 +14,8 @@ import { showToast } from '../ui/toast.js';
 const HASH = '#r=0123456789abcdef.0123456789abcdef0123456789abcdef';
 const INVITE = { room: '0123456789abcdef', key: '0123456789abcdef0123456789abcdef' };
 const BASE = new URL('https://rooms.example/');
+
+vi.mock('./room-report.js', () => ({ reportRoom: vi.fn() }));
 
 describe('createRoomEntry', () => {
     let openRoom: Mock<OpenRoom>;
@@ -26,6 +29,7 @@ describe('createRoomEntry', () => {
 
     beforeEach(() => {
         vi.mocked(showToast).mockClear();
+        vi.mocked(reportRoom).mockClear();
         calls = [];
         openRoom = vi.fn<OpenRoom>(async (_invite, _base, deps) => {
             deps.flushSoloSave();
@@ -87,6 +91,7 @@ describe('createRoomEntry', () => {
         expect(await entry.tryOpen(HASH)).toBe(false);
 
         expect(showToast).toHaveBeenCalledExactlyOnceWith("Couldn't join the room");
+        expect(reportRoom).toHaveBeenCalledExactlyOnceWith('closed', 'code', new Error('offline'));
     });
 
     it("is in the room from the moment its game replaces the player's own until it closes", async () => {

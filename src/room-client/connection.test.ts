@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { diagnostics } from '../diagnostics.js';
 import {
     CLOSE_REASON,
     HOLDING_PING_INTERVAL_MS,
@@ -125,13 +124,13 @@ describe('openRoomConnection', () => {
         expect(onMessage).toHaveBeenCalledExactlyOnceWith(joined);
     });
 
-    it.each([['not json'], [new ArrayBuffer(1)]])('ends as invalid on an unparsable message (%s)', (data) => {
+    it.each([['not json'], [new ArrayBuffer(1)]])('ends as unreadable on an unparsable message (%s)', (data) => {
         const { socket, timers, onMessage, onEnd } = setup();
         socket.open();
 
         socket.message(data);
 
-        expect(onEnd).toHaveBeenCalledExactlyOnceWith('invalid');
+        expect(onEnd).toHaveBeenCalledExactlyOnceWith('unreadable');
         expect(onMessage).not.toHaveBeenCalled();
         expect(socket.closed).toBe(true);
         expect(timers.size).toBe(0);
@@ -147,28 +146,29 @@ describe('openRoomConnection', () => {
         expect(timers.size).toBe(0);
     });
 
-    it('maps any other close to lost', () => {
+    it('maps any other close to lost, with its code', () => {
         const { socket, onEnd } = setup();
 
         socket.closeWith(1006);
 
-        expect(onEnd).toHaveBeenCalledExactlyOnceWith('lost');
+        expect(onEnd).toHaveBeenCalledExactlyOnceWith('lost', 1006);
     });
 
-    it('maps an error to lost', () => {
+    it('waits for the close that follows an error, so the close code is kept', () => {
         const { socket, onEnd } = setup();
 
         socket.fail();
+        expect(onEnd).not.toHaveBeenCalled();
+        socket.closeWith(1006);
 
-        expect(onEnd).toHaveBeenCalledExactlyOnceWith('lost');
-        expect(socket.closed).toBe(true);
+        expect(onEnd).toHaveBeenCalledExactlyOnceWith('lost', 1006);
     });
 
     it('ends only once and delivers nothing afterwards', () => {
         const { connection, socket, onMessage, onEnd } = setup();
         socket.open();
 
-        socket.fail();
+        socket.message('not json');
         socket.closeWith(4404);
         socket.message(JSON.stringify(joined));
         connection.send(move);
@@ -220,8 +220,8 @@ describe('openRoomConnection', () => {
         expect(socket.sent).toEqual([READY, JSON.stringify(move), READY]);
     });
 
-    it('ends as invalid when onMessage throws, warning without the URL', () => {
-        const warn = vi.spyOn(diagnostics, 'warn').mockImplementation(() => {});
+    it('ends as invalid when onMessage throws, naming the error in a deployed build too', () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
         const failure = new Error('cannot apply');
         const { socket, onEnd } = setup({
             onMessage: () => {
@@ -234,12 +234,11 @@ describe('openRoomConnection', () => {
 
         expect(onEnd).toHaveBeenCalledExactlyOnceWith('invalid');
         expect(socket.closed).toBe(true);
-        expect(warn).toHaveBeenCalledExactlyOnceWith(expect.any(String), failure);
-        expect(String(warn.mock.calls[0])).not.toContain(invite.key);
+        expect(warn).toHaveBeenCalledExactlyOnceWith('[rooms] failed: message (Error: cannot apply)');
     });
 
-    it('does not throw when onEnd throws', () => {
-        const warn = vi.spyOn(diagnostics, 'warn').mockImplementation(() => {});
+    it('does not throw when onEnd throws, and names the error', () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
         const { socket } = setup({
             onEnd: () => {
                 throw new Error('cannot leave');
@@ -248,11 +247,11 @@ describe('openRoomConnection', () => {
 
         expect(() => socket.closeWith(1006)).not.toThrow();
 
-        expect(warn).toHaveBeenCalledTimes(1);
+        expect(warn).toHaveBeenCalledExactlyOnceWith('[rooms] failed: leave (Error: cannot leave)');
     });
 
     it('ends as lost, after returning, when the socket cannot be created', () => {
-        const warn = vi.spyOn(diagnostics, 'warn').mockImplementation(() => {});
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
         const { connection, timers, onEnd } = setup({
             createSocket: (url) => {
                 throw new SyntaxError(`bad socket url ${url}`);

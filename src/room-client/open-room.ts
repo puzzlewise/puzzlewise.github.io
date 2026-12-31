@@ -1,4 +1,5 @@
 import type { OpenRoomDeps, RoomHandle } from '../app/room-entry.js';
+import { reportRoom, type RoomClosure } from '../app/room-report.js';
 import { diagnostics } from '../diagnostics.js';
 import { checkAndMarkWin } from '../game/index.js';
 import type { GameState } from '../model/types.js';
@@ -49,7 +50,7 @@ export async function openRoom(
         base,
         invite,
         onMessage: receive,
-        onEnd: (end) => fail(installed ? CONNECTION_LOST : REFUSALS[end] ?? COULD_NOT_JOIN),
+        onEnd: (end, closeCode) => fail(installed ? CONNECTION_LOST : REFUSALS[end] ?? COULD_NOT_JOIN, end, closeCode),
     });
     signal.addEventListener('abort', close);
 
@@ -63,7 +64,7 @@ export async function openRoom(
         const snapshot = await table;
         if (!snapshot || isClosed()) return null;
         if (!applyRoomTable(state, snapshot.groups)) {
-            fail(COULD_NOT_JOIN);
+            fail(COULD_NOT_JOIN, 'snapshot');
             return null;
         }
         checkAndMarkWin(state);
@@ -73,7 +74,7 @@ export async function openRoom(
         return { heldByOthers: (groupId) => running.heldByOthers(groupId), close };
     } catch (error) {
         if (!isClosed()) diagnostics.warn('[rooms] could not open the room', error);
-        fail(COULD_NOT_JOIN);
+        fail(COULD_NOT_JOIN, 'error', error);
         return null;
     }
 
@@ -102,11 +103,11 @@ export async function openRoom(
             signal: closing.signal,
         });
         if (game === 'cut-differs') {
-            fail(CUT_DIFFERS);
+            fail(CUT_DIFFERS, 'cut-differs');
             return null;
         }
         if (game === 'unreadable') {
-            fail(COULD_NOT_JOIN);
+            fail(COULD_NOT_JOIN, 'definition');
             return null;
         }
 
@@ -132,7 +133,7 @@ export async function openRoom(
                 deps.onRefused(groupIds);
                 renderer.renderState(state);
             },
-            onBroken: () => fail(CONNECTION_LOST),
+            onBroken: (cause, error) => fail(CONNECTION_LOST, `out-of-step ${cause}`, error),
             timers: transport.timers,
             now: transport.now,
             requestFrame: (callback) => { deps.requestFrame(callback); },
@@ -156,8 +157,9 @@ export async function openRoom(
         deps.onHeldByOthers(outlined);
     }
 
-    function fail(toast: string): void {
+    function fail(toast: string, reason: RoomClosure, detail?: unknown): void {
         if (isClosed()) return;
+        reportRoom('closed', reason, detail);
         close();
         if (installed) session.uninstall();
         showToast(toast);

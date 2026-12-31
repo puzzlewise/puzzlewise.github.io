@@ -8,7 +8,10 @@ import type { ClientMessage, ServerMessage, WireGroup, WireTransform } from '../
 import { createFakeRenderer, type FakeRenderer } from '../test-helpers/fake-renderer.js';
 import { FakeTimers } from '../test-helpers/fake-timers.js';
 import { MOVE_INTERVAL_MS } from './move-throttle.js';
+import { reportRoom } from '../app/room-report.js';
 import { startRoomSync, type RoomSync, type RoomSyncDeps } from './room-sync.js';
+
+vi.mock('../app/room-report.js', () => ({ reportRoom: vi.fn() }));
 
 const ME = 0;
 const OTHER = 1;
@@ -50,6 +53,7 @@ describe('startRoomSync', () => {
         onPlayers = vi.fn();
         onRefused = vi.fn();
         onBroken = vi.fn();
+        vi.mocked(reportRoom).mockClear();
         sync = startRoomSync({
             state,
             tableEdits: edits,
@@ -231,7 +235,7 @@ describe('startRoomSync', () => {
             start({ connection: { send: () => { throw new Error('no'); }, setHolding: () => {} } });
 
             expect(() => drop(1, 5)).not.toThrow();
-            expect(onBroken).toHaveBeenCalledTimes(1);
+            expect(onBroken).toHaveBeenCalledExactlyOnceWith('error', new Error('no'));
         });
 
         it('ends the room instead of throwing when a delayed move cannot be sent', () => {
@@ -679,7 +683,7 @@ describe('startRoomSync', () => {
         it('ends the room when the groups do not cover the puzzle', () => {
             sync.receive(snapshot({ groups: [[0, 0, 0, 0, [0]]] }));
 
-            expect(onBroken).toHaveBeenCalledTimes(1);
+            expect(onBroken).toHaveBeenCalledExactlyOnceWith('snapshot', undefined);
             expect(setOrder).not.toHaveBeenCalled();
         });
     });
@@ -740,10 +744,12 @@ describe('startRoomSync', () => {
             expect(onBroken).not.toHaveBeenCalled();
 
             sync.receive(UNKNOWN_MOVE);
+            expect(reportRoom).toHaveBeenCalledExactlyOnceWith('resync', 'move');
             sync.receive(snapshot());
             sync.receive(UNKNOWN_MOVE);
 
-            expect(onBroken).toHaveBeenCalledTimes(1);
+            expect(onBroken).toHaveBeenCalledExactlyOnceWith('move', undefined);
+            expect(reportRoom).toHaveBeenCalledOnce();
             expect(readies()).toBe(1);
         });
 

@@ -145,9 +145,12 @@ describe('runBootSequence', () => {
 
     it('goes on to the saved game and hides the overlay when opening a room throws', async () => {
         saveNewPuzzle(makeSavedGameState(), [0]);
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
         await runBootSequence(deps({ tryOpenRoom: vi.fn(async () => { throw new Error('room boom'); }) }));
         expect(install).toHaveBeenCalledOnce();
         expect(hideLoadingOverlay).toHaveBeenCalled();
+        expect(warn).toHaveBeenCalledExactlyOnceWith('[rooms] failed: boot (Error: room boom)');
+        warn.mockRestore();
     });
 
     it('starts a fresh puzzle when there is no save', async () => {

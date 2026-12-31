@@ -3,9 +3,9 @@ import type { TableEdits } from '../interaction/table-edits.js';
 import type { GameState } from '../model/types.js';
 import type { Renderer } from '../renderer/index.js';
 import type { RoomInvite } from '../rooms/protocol.js';
-import { diagnostics } from '../diagnostics.js';
 import { showToast } from '../ui/index.js';
 import type { GameSession } from './game-session.js';
+import { reportRoom } from './room-report.js';
 
 export interface OpenRoomDeps {
     container: HTMLElement;
@@ -76,7 +76,7 @@ export function createRoomEntry(
         try {
             code = await loadRoomCode();
         } catch (error) {
-            diagnostics.warn('[rooms] could not load the room code', error);
+            reportRoom('closed', 'code', error);
         }
         loading -= 1;
         if (departures !== departuresBefore) return true;

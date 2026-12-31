@@ -1,4 +1,4 @@
-import { diagnostics } from '../diagnostics.js';
+import { reportRoom, type RoomEnd } from '../app/room-report.js';
 import {
     HOLDING_PING_INTERVAL_MS,
     PING,
@@ -12,7 +12,7 @@ import {
 } from '../rooms/protocol.js';
 import { parseServerMessage } from './server-message.js';
 
-export type RoomEnd = 'gone' | 'full' | 'update' | 'closed-today' | 'too-fast' | 'invalid' | 'timeout' | 'lost';
+export type { RoomEnd };
 
 const END_OF_CLOSE: Readonly<Record<CloseCode, RoomEnd>> = {
     4400: 'invalid',
@@ -39,7 +39,7 @@ export interface ConnectionDeps {
     base: URL;
     invite: RoomInvite;
     onMessage(message: ServerMessage): void;
-    onEnd(end: RoomEnd): void;
+    onEnd(end: RoomEnd, closeCode?: number): void;
     createSocket?: (url: string) => WebSocket;
     timers?: Timers;
 }
@@ -82,13 +82,13 @@ export function openRoomConnection({
         socket?.close();
     }
 
-    function end(reason: RoomEnd): void {
+    function end(...reason: [RoomEnd, closeCode?: number]): void {
         if (done) return;
         close();
         try {
-            onEnd(reason);
+            onEnd(...reason);
         } catch (error) {
-            diagnostics.warn('[rooms] could not leave the room', error);
+            reportRoom('failed', 'leave', error);
         }
     }
 
@@ -96,13 +96,13 @@ export function openRoomConnection({
         if (done || data === PONG) return;
         const message = typeof data === 'string' ? parseServerMessage(data) : null;
         if (!message) {
-            end('invalid');
+            end('unreadable');
             return;
         }
         try {
             onMessage(message);
         } catch (error) {
-            diagnostics.warn('[rooms] could not apply a server message', error);
+            reportRoom('failed', 'message', error);
             end('invalid');
         }
     }
@@ -115,8 +115,10 @@ export function openRoomConnection({
             tick();
         });
         target.addEventListener('message', (event) => receive(event.data));
-        target.addEventListener('close', (event) => end(END_OF_CLOSE[event.code as CloseCode] ?? 'lost'));
-        target.addEventListener('error', () => end('lost'));
+        target.addEventListener('close', ({ code }) => {
+            if (code in END_OF_CLOSE) end(END_OF_CLOSE[code as CloseCode]);
+            else end('lost', code);
+        });
     }
 
     const url = new URL(`/rooms/${invite.room}/socket`, base);
