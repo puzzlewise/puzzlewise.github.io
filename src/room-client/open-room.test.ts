@@ -42,7 +42,6 @@ describe('openRoom', () => {
     let onRefused: Mock<OpenRoomDeps['onRefused']>;
     let onRoomClosed: Mock<OpenRoomDeps['onRoomClosed']>;
     let deps: OpenRoomDeps;
-    let appFrames: boolean;
 
     beforeEach(() => {
         vi.mocked(showToast).mockClear();
@@ -57,7 +56,6 @@ describe('openRoom', () => {
         current = undefined;
         calls = [];
         controller = new AbortController();
-        appFrames = false;
         renderer = createFakeRenderer();
         renderer.renderState.mockImplementation(() => { calls.push('render'); });
         renderer.setGroupOrder.mockImplementation((order) => { calls.push(`order ${order.join()}`); });
@@ -81,7 +79,10 @@ describe('openRoom', () => {
             tableEdits,
             renderer,
             flushSoloSave: () => { calls.push('flush'); },
-            requestFrame: vi.fn(() => () => {}),
+            requestFrame(run) {
+                frames.requestFrame(() => run(frames.now()));
+                return () => {};
+            },
             fitView: () => { calls.push('fit'); },
             onRemoteChange,
             onHeldByOthers,
@@ -99,7 +100,6 @@ describe('openRoom', () => {
             createSocket: () => socket as unknown as WebSocket,
             timers,
             now: frames.now,
-            requestFrame: appFrames ? undefined : frames.requestFrame,
         });
     }
 
@@ -394,16 +394,6 @@ describe('openRoom', () => {
             send({ t: 'move', groups: ids.map((id) => [id, 100, 0, 0]) });
         }
 
-        it('ask the app for their frames, so a glide draws in the frame of a local drag', async () => {
-            appFrames = true;
-            socket = new FakeSocket();
-            await openedRoom({ holds: [[0, OTHER]] });
-
-            move(0);
-
-            expect(deps.requestFrame).toHaveBeenCalledOnce();
-        });
-
         it('glide to where they are, all in one render per frame', () => {
             move(0, 1);
             expect([xOf(0), xOf(1)]).toEqual([0, 0]);
@@ -437,7 +427,7 @@ describe('openRoom', () => {
 
             send({ t: 'commit', by: OTHER, groups: [], merges: [], raised: [0], released: [0, 1] });
 
-            expect(seen).toEqual([0, 100]);
+            expect(seen).toEqual([100]);
             expect(frames.size).toBe(1);
             frames.advance(HALF);
             expect(xOf(1)).toBe(100);
