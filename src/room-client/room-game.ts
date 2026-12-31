@@ -5,18 +5,13 @@ import { localToWorld, replaceGroups, tryGetGroup } from '../model/helpers.js';
 import type { GameState, PieceGroup, Size } from '../model/types.js';
 import { mateGraphOf } from '../rooms/mate-graph.js';
 import { PROTOCOL_VERSION, type CreateRequest, type WireGroup } from '../rooms/protocol.js';
-import { decodePayload, encodePayload, gameStateToPayload, type SharePayload } from '../sharing/index.js';
+import { decodePayload, encodePayload, gameStateToPayload } from '../sharing/index.js';
 
 export interface RoomGameInput {
     definition: string;
     digest: string;
     viewport: Size;
     signal?: AbortSignal;
-}
-
-export interface RoomGame {
-    state: GameState;
-    payload: SharePayload;
 }
 
 export function roomDefinitionOf(state: GameState): string {
@@ -38,7 +33,7 @@ export function createRequestOf(state: GameState, order: readonly number[]): Cre
 
 export async function buildRoomGame(
     { definition, digest, viewport, signal }: RoomGameInput,
-): Promise<RoomGame | 'unreadable' | 'cut-differs'> {
+): Promise<GameState | 'unreadable' | 'cut-differs'> {
     const payload = decodePayload(definition);
     if (!payload) return 'unreadable';
 
@@ -48,7 +43,7 @@ export async function buildRoomGame(
     const attribution = shareAttribution(payload);
     if (attribution) state.attribution = attribution;
 
-    return { state, payload };
+    return state;
 }
 
 export function applyRoomTable(state: GameState, groups: readonly WireGroup[]): boolean {

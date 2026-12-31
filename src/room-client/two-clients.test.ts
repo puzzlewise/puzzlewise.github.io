@@ -144,9 +144,8 @@ describe('players in a room on a real room server', { timeout: TEST_TIMEOUT_MS }
 
         await vi.waitFor(() => expect(waiting.map(({ t }) => t)).toEqual(['definition']), WAIT);
         const { definition, digest } = waiting.shift() as Incoming<'definition'>;
-        const game = await buildRoomGame({ definition, digest, viewport: VIEWPORT });
-        if (typeof game === 'string') throw new Error(game);
-        const { state } = game;
+        const state = await buildRoomGame({ definition, digest, viewport: VIEWPORT });
+        if (typeof state === 'string') throw new Error(state);
         expect(waiting).toEqual([]);
         connection.send({ t: 'ready' });
         await vi.waitFor(() => expect(waiting.map(({ t }) => t)).toContain('snapshot'), WAIT);
