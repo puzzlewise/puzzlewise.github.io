@@ -1,18 +1,11 @@
-import { shareInitOptions } from '../app/share-payload-to-init.js';
+import { shareAttribution, shareInitOptions, sharePuzzleShape } from '../app/share-payload-to-init.js';
 import { createNewGameAsync } from '../game/index.js';
 import { computeMergedOffsets, mateDigest } from '../game/reconstruct-groups.js';
 import { localToWorld, replaceGroups, tryGetGroup } from '../model/helpers.js';
-import type { GameState, ImageAttribution, PieceGroup, Size } from '../model/types.js';
+import type { GameState, PieceGroup, Size } from '../model/types.js';
 import { mateGraphOf } from '../rooms/mate-graph.js';
 import { PROTOCOL_VERSION, type CreateRequest, type WireGroup } from '../rooms/protocol.js';
-import {
-    decodePayload,
-    decodeShareCredit,
-    encodePayload,
-    gameStateToPayload,
-    type SharePayload,
-} from '../sharing/index.js';
-import { isDataUrl } from '../sharing/safe-url.js';
+import { decodePayload, encodePayload, gameStateToPayload, type SharePayload } from '../sharing/index.js';
 
 export interface RoomGameInput {
     definition: string;
@@ -49,16 +42,11 @@ export async function buildRoomGame(
     const payload = decodePayload(definition);
     if (!payload) return 'unreadable';
 
-    const { state } = await createNewGameAsync(
-        payload.i === 'blank' || isDataUrl(payload.i) ? null : payload.i,
-        { width: payload.is[0], height: payload.is[1] },
-        viewport,
-        { cols: payload.g[0], rows: payload.g[1] },
-        shareInitOptions(payload),
-        signal,
-    );
+    const { imageUrl, imageSize, grid } = sharePuzzleShape(payload);
+    const { state } = await createNewGameAsync(imageUrl, imageSize, viewport, grid, shareInitOptions(payload), signal);
     if (mateDigest(state.pieces) !== digest) return 'cut-differs';
-    if (payload.a) state.attribution = toAttribution(payload.a);
+    const attribution = shareAttribution(payload);
+    if (attribution) state.attribution = attribution;
 
     return { state, payload };
 }
@@ -97,15 +85,4 @@ function anchorOf(group: PieceGroup): number {
 
 function ascending(a: number, b: number): number {
     return a - b;
-}
-
-function toAttribution(a: NonNullable<SharePayload['a']>): ImageAttribution {
-    const credit = decodeShareCredit(a.c);
-
-    return {
-        photographerName: a.n,
-        photographerUrl: a.u,
-        photoUrl: a.p,
-        ...(credit && { credit }),
-    };
 }
