@@ -188,6 +188,67 @@ describe('setupInteraction', () => {
         expect(onDrop).toHaveBeenCalledWith(7);
     });
 
+    it('asks the given frame requester to draw a drag', () => {
+        const container = createFakeContainer();
+        const renderer = createFakeRenderer(() => 3);
+        const state = makeState([makeGroup(7, [3])]);
+        const onStateChanged = vi.fn();
+        const requested: Array<(now: number) => void> = [];
+
+        setupInteraction({
+            container: container as unknown as HTMLElement,
+            renderer,
+            viewportTransform: new ViewportTransform(),
+            getState: () => state,
+            onStateChanged,
+            onDrop: vi.fn(),
+            onViewportChanged: vi.fn(),
+            requestFrame: (run) => {
+                requested.push(run);
+                return () => {};
+            },
+        });
+
+        const tableTarget = container as unknown as EventTarget;
+        container.fire('pointerdown', fakePointerEvent({ target: tableTarget, pointerId: 1, clientX: 100, clientY: 100 }));
+        onStateChanged.mockClear();
+        container.fire('pointermove', fakePointerEvent({ pointerId: 1, clientX: 120, clientY: 100 }));
+
+        expect(requested).toHaveLength(1);
+        expect(onStateChanged).not.toHaveBeenCalled();
+        requested[0](0);
+        expect(onStateChanged).toHaveBeenCalledOnce();
+    });
+
+    it('asks the given frame requester for the frames of an edge auto-pan', () => {
+        const container = createFakeContainer();
+        const state = makeState([makeGroup(7, [3])]);
+        const requested: Array<(now: number) => void> = [];
+
+        setupInteraction({
+            container: container as unknown as HTMLElement,
+            renderer: createFakeRenderer(() => 3),
+            viewportTransform: new ViewportTransform(),
+            getState: () => state,
+            onStateChanged: vi.fn(),
+            onDrop: vi.fn(),
+            onViewportChanged: vi.fn(),
+            panViewport: vi.fn(),
+            requestFrame: (run) => {
+                requested.push(run);
+                return () => {};
+            },
+        });
+
+        const tableTarget = container as unknown as EventTarget;
+        container.fire('pointerdown', fakePointerEvent({ target: tableTarget, pointerId: 1, clientX: 100, clientY: 100 }));
+        vi.mocked(globalThis.requestAnimationFrame).mockClear();
+        container.fire('pointermove', fakePointerEvent({ pointerId: 1, clientX: 5, clientY: 100 }));
+
+        expect(requested).toHaveLength(2);
+        expect(globalThis.requestAnimationFrame).not.toHaveBeenCalled();
+    });
+
     it('a near-miss background press grabs a nearby piece via the probe', () => {
         const container = createFakeContainer();
         const renderer = createFakeRenderer();

@@ -1,4 +1,5 @@
 import type { Point } from '../model/types.js';
+import { ownFrame, type RequestFrame } from './frame-coalescer.js';
 
 export const EDGE_ZONE_PX = 50;
 
@@ -45,13 +46,15 @@ export interface AutoPanCallbacks {
 
 export class AutoPanController {
     private callbacks: AutoPanCallbacks;
-    private animFrameId: number | null = null;
+    private requestFrame: RequestFrame;
+    private cancelFrame: (() => void) | null = null;
     private lastTimestamp: number | null = null;
     private currentPointer: Point | null = null;
     private activeGroupId: number | null = null;
 
-    constructor(callbacks: AutoPanCallbacks) {
+    constructor(callbacks: AutoPanCallbacks, requestFrame: RequestFrame = ownFrame) {
         this.callbacks = callbacks;
+        this.requestFrame = requestFrame;
     }
 
     start(groupId: number): void {
@@ -62,9 +65,9 @@ export class AutoPanController {
     updatePointer(pointer: Point): void {
         this.currentPointer = pointer;
 
-        if (this.animFrameId === null && this.activeGroupId !== null) {
+        if (this.cancelFrame === null && this.activeGroupId !== null) {
             this.lastTimestamp = null;
-            this.animFrameId = requestAnimationFrame(this.tick);
+            this.cancelFrame = this.requestFrame(this.tick);
         }
     }
 
@@ -73,10 +76,8 @@ export class AutoPanController {
         this.currentPointer = null;
         this.lastTimestamp = null;
 
-        if (this.animFrameId !== null) {
-            cancelAnimationFrame(this.animFrameId);
-            this.animFrameId = null;
-        }
+        this.cancelFrame?.();
+        this.cancelFrame = null;
     }
 
     isActive(): boolean {
@@ -84,7 +85,7 @@ export class AutoPanController {
     }
 
     private tick = (timestamp: number): void => {
-        this.animFrameId = null;
+        this.cancelFrame = null;
 
         if (this.activeGroupId === null || this.currentPointer === null) {
             return;
@@ -124,6 +125,6 @@ export class AutoPanController {
         }
 
         this.lastTimestamp = timestamp;
-        this.animFrameId = requestAnimationFrame(this.tick);
+        this.cancelFrame = this.requestFrame(this.tick);
     };
 }

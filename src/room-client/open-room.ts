@@ -155,7 +155,7 @@ export async function openRoom(
     function glideOver(state: GameState): Glide {
         return createGlide({
             now: transport.now,
-            requestFrame: transport.requestFrame,
+            requestFrame: transport.requestFrame ?? ((callback) => { deps.requestFrame(callback); }),
             read: (id) => readGroupTransforms(state, [id]).map(toWire)[0],
             apply: (id, x, y, rotation) => tableEdits.applyRemote({ kind: 'move', groups: [{ id, x, y, rotation }] }),
             render: () => renderer.renderState(state),

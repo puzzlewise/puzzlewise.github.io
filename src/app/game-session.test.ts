@@ -630,6 +630,14 @@ describe('createGameSession', () => {
         expect(selectionManager.hasSelection).toBe(false);
     });
 
+    it('hands its frame requester on to the interaction', () => {
+        const requestFrame = () => () => {};
+        const session = make({ requestFrame });
+        session.install(makeGameState());
+
+        expect(lastInteractionOptions().requestFrame).toBe(requestFrame);
+    });
+
     describe('groups the player cannot grab', () => {
         it('are neither merged with nor offered for grabbing', () => {
             const canGrab = (id: number) => id !== 10;

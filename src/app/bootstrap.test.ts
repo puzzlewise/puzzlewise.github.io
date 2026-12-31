@@ -33,6 +33,11 @@ vi.mock('./rotation-ui.js', async (importOriginal) => {
     };
 });
 
+vi.mock('./room-entry.js', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('./room-entry.js')>();
+    return { ...actual, createRoomEntry: vi.fn(actual.createRoomEntry) };
+});
+
 vi.mock('./game-session.js', async (importOriginal) => {
     const actual = await importOriginal<typeof import('./game-session.js')>();
     return { ...actual, createGameSession: vi.fn(actual.createGameSession) };
@@ -165,6 +170,7 @@ import { createRotationUi } from './rotation-ui.js';
 import { createCompletionPresenter } from './completion-presenter.js';
 import { zoomToFitCompletedPuzzle } from './viewport-fit.js';
 import { createGameSession, type GameSession } from './game-session.js';
+import { createRoomEntry } from './room-entry.js';
 import { createTableEdits } from '../interaction/table-edits.js';
 import type { TableEdit } from '../game/table-edit.js';
 import { createShareLinkLoader } from './share-link-loader.js';
@@ -386,6 +392,16 @@ describe('bootstrap', () => {
         });
 
         expect(seen).toEqual([expect.objectContaining({ kind: 'commit', raised: [2], released: [0] })]);
+    });
+
+    it('gives the session, the rotation UI and a room the same frame requester, so all draw in one frame', () => {
+        bootstrap(root);
+
+        const sessionDeps = vi.mocked(createGameSession).mock.calls[0][0];
+        const { roomDeps } = vi.mocked(createRoomEntry).mock.calls[0][0];
+        expect(sessionDeps.requestFrame).toBeTypeOf('function');
+        expect(roomDeps.requestFrame).toBe(sessionDeps.requestFrame);
+        expect(vi.mocked(createRotationUi).mock.calls[0][0].requestFrame).toBe(sessionDeps.requestFrame);
     });
 
     it('hands the rotation UI the same TableEdits as the session', () => {

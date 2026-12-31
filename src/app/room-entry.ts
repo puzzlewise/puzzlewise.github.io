@@ -1,3 +1,4 @@
+import type { RequestFrame } from '../interaction/frame-coalescer.js';
 import type { TableEdits } from '../interaction/table-edits.js';
 import type { GameState } from '../model/types.js';
 import type { Renderer } from '../renderer/index.js';
@@ -12,6 +13,7 @@ export interface OpenRoomDeps {
     tableEdits: TableEdits;
     renderer: Pick<Renderer, 'renderState' | 'setGroupOrder' | 'setGroupHeld'>;
     flushSoloSave(): void;
+    requestFrame: RequestFrame;
     fitView(state: GameState): void;
     onRemoteChange(
         state: GameState,

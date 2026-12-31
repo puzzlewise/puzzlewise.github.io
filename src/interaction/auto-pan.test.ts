@@ -142,6 +142,20 @@ describe('AutoPanController', () => {
         expect(requestAnimationFrame).toHaveBeenCalled();
     });
 
+    it('asks a given frame requester instead, and takes the request back on stop()', () => {
+        const takeBack = vi.fn();
+        const requestFrame = vi.fn(() => takeBack);
+        controller = new AutoPanController(callbacks, requestFrame);
+
+        controller.start(42);
+        controller.updatePointer({ x: 5, y: 400 });
+        expect(requestFrame).toHaveBeenCalledOnce();
+        expect(requestAnimationFrame).not.toHaveBeenCalled();
+
+        controller.stop();
+        expect(takeBack).toHaveBeenCalledOnce();
+    });
+
     it('does not request animation frame without start()', () => {
         controller.updatePointer({ x: 5, y: 400 });
         expect(requestAnimationFrame).not.toHaveBeenCalled();

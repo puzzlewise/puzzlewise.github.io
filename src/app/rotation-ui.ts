@@ -3,7 +3,7 @@ import type { MergeResult } from '../game/group-merging.js';
 import type { Renderer } from '../renderer/index.js';
 import type { ViewportTransform, RotationFocus } from '../interaction/index.js';
 import { createRotateButtons, createRotateHandle } from '../ui/index.js';
-import { createFrameCoalescer } from '../interaction/frame-coalescer.js';
+import { createFrameCoalescer, type RequestFrame } from '../interaction/frame-coalescer.js';
 import { SnapProximityPositionController } from '../interaction/snap-proximity-position-controller.js';
 import { rotateGroup } from '../game/rotate-group.js';
 import { pickManualRotationPivot } from '../game/rotation-pivot.js';
@@ -33,6 +33,7 @@ export function createRotationUi(deps: {
     onCompleted: (state: GameState) => void;
     tableEdits: TableEdits;
     canGrab?: (groupId: number) => boolean;
+    requestFrame?: RequestFrame;
 }): RotationUi {
     const {
         container,
@@ -45,6 +46,7 @@ export function createRotationUi(deps: {
         onCompleted,
         tableEdits,
         canGrab = () => true,
+        requestFrame,
     } = deps;
 
     function getFocusedGroupScreenBounds(
@@ -98,7 +100,7 @@ export function createRotationUi(deps: {
         const state = getState();
         if (!state) return;
         renderer.renderState(state);
-    });
+    }, requestFrame);
 
     const rotateHandle = createRotateHandle({
         container,
