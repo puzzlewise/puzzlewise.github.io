@@ -16,7 +16,7 @@ import { MarqueeController, groupScreenRect } from './marquee-controller.js';
 import type { ScreenRect } from './marquee-controller.js';
 import { loadOffsetDragPreference, loadMarqueeContainPreference } from '../ui/index.js';
 import { SnapProximityRotationController } from './snap-proximity-rotation-controller.js';
-import { createFrameCoalescer } from './frame-coalescer.js';
+import { createFrameCoalescer, type RequestFrame } from './frame-coalescer.js';
 import { readGroupTransforms } from '../game/table-edit.js';
 import type { SnapTolerances } from '../game/snap-proximity-context.js';
 import { createTableEdits, type TableEdits } from './table-edits.js';
@@ -36,6 +36,7 @@ export interface InteractionSetupOptions {
     getSnapTolerances?: () => SnapTolerances;
     tableEdits?: TableEdits;
     canGrab?: (groupId: number) => boolean;
+    requestFrame?: RequestFrame;
 }
 
 export interface Interaction {
@@ -53,11 +54,12 @@ export function setupInteraction(options: InteractionSetupOptions): Interaction 
         rotationFocus, getSnapTolerances,
         tableEdits = createTableEdits({ getState, renderer }),
         canGrab = () => true,
+        requestFrame,
     } = options;
 
     const deltaToWorld = screenDeltaToWorld ?? ((d: Point) => d);
 
-    const dragRender = createFrameCoalescer(onStateChanged);
+    const dragRender = createFrameCoalescer(onStateChanged, requestFrame);
     const renderNow = (): void => {
         dragRender.cancel();
         onStateChanged();
@@ -95,7 +97,7 @@ export function setupInteraction(options: InteractionSetupOptions): Interaction 
                 width: window.visualViewport?.width ?? window.innerWidth,
                 height: window.visualViewport?.height ?? window.innerHeight,
             }),
-        })
+        }, requestFrame)
         : null;
 
     const dragController = new DragController(

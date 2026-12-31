@@ -41,6 +41,7 @@ describe('createRoomEntry', () => {
             tableEdits: {} as OpenRoomDeps['tableEdits'],
             renderer: {} as OpenRoomDeps['renderer'],
             flushSoloSave: vi.fn(record('flush')),
+            requestFrame: () => () => {},
             fitView: vi.fn(),
             onRemoteChange: vi.fn(),
             onHeldByOthers: vi.fn(),

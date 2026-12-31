@@ -31,6 +31,7 @@ import { createSaveCoordinator } from './save-coordinator.js';
 import { applyMergeResult, followAbsorbedGroups } from './merge-result.js';
 import { createGameSession } from './game-session.js';
 import { createTableEdits } from '../interaction/table-edits.js';
+import { createFrameBatch } from '../interaction/frame-coalescer.js';
 import { createRotationUi, type RotationUi } from './rotation-ui.js';
 import { installBackgroundColor } from './install-background-color.js';
 import { installGlobalHandlers } from './global-handlers.js';
@@ -91,6 +92,7 @@ export function bootstrap(
     }
 
     const canGrab = (groupId: number): boolean => !roomEntry.heldByOthers(groupId);
+    const requestFrame = createFrameBatch();
 
     const viewportFitDeps: ViewportFitDeps = {
         container: root,
@@ -151,6 +153,7 @@ export function bootstrap(
         onCompleted: onPuzzleCompleted,
         tableEdits,
         canGrab,
+        requestFrame,
     });
 
     function createOnInstalled(
@@ -189,6 +192,7 @@ export function bootstrap(
         applyTransform: applyViewportTransform,
         tableEdits,
         canGrab,
+        requestFrame,
     });
 
     let soloIntent = new AbortController();
@@ -203,6 +207,7 @@ export function bootstrap(
             tableEdits,
             renderer,
             flushSoloSave: () => saveCoordinator.flush(),
+            requestFrame,
             fitView: (state) => zoomToFitTable(state, viewportFitDeps),
             onRemoteChange(state, { merged }) {
                 if (merged) {

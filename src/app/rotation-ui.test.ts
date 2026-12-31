@@ -131,7 +131,7 @@ describe('createRotationUi', () => {
         container.remove();
     });
 
-    function make({ canGrab }: { canGrab?: (groupId: number) => boolean } = {}) {
+    function make({ canGrab, requestFrame }: Pick<Parameters<typeof createRotationUi>[0], 'canGrab' | 'requestFrame'> = {}) {
         const tableEdits = createTableEdits({ getState: () => state, renderer });
         tableEdits.setListener((edit) => edits.push(edit));
         return createRotationUi({
@@ -145,6 +145,7 @@ describe('createRotationUi', () => {
             onCompleted,
             tableEdits,
             canGrab,
+            requestFrame,
         });
     }
 
@@ -273,6 +274,23 @@ describe('createRotationUi', () => {
             expect(state!.groupsById.get(9)!.rotation).toBe(12);
             expect(renderer.renderState).toHaveBeenCalledWith(state);
             expect(save).not.toHaveBeenCalled();
+        });
+
+        it('asks a given frame requester to render a handle move', () => {
+            const requested: Array<(now: number) => void> = [];
+            make({
+                requestFrame: (run) => {
+                    requested.push(run);
+                    return () => {};
+                },
+            });
+
+            handleOptions().onRotate(9, 5);
+            expect(requested).toHaveLength(1);
+            expect(renderer.renderState).not.toHaveBeenCalled();
+
+            requested[0](0);
+            expect(renderer.renderState).toHaveBeenCalledTimes(1);
         });
 
         it('renders several handle moves in one frame once, on that frame', () => {

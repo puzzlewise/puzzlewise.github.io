@@ -9,6 +9,7 @@ import type { Renderer } from '../renderer/index.js';
 import { diagnostics } from '../diagnostics.js';
 import { activeSnapTolerances } from './snap-tolerances.js';
 import type { TableEdits } from '../interaction/table-edits.js';
+import type { RequestFrame } from '../interaction/frame-coalescer.js';
 
 export interface GameSession {
     current(): GameState | undefined;
@@ -39,6 +40,7 @@ export function createGameSession(deps: {
     applyTransform: () => void;
     tableEdits: TableEdits;
     canGrab?: (groupId: number) => boolean;
+    requestFrame?: RequestFrame;
 }): GameSession {
     const {
         container,
@@ -55,6 +57,7 @@ export function createGameSession(deps: {
         applyTransform,
         tableEdits,
         canGrab = () => true,
+        requestFrame,
     } = deps;
 
     let installed: GameState | undefined;
@@ -137,6 +140,7 @@ export function createGameSession(deps: {
                 rotationFocus,
                 tableEdits,
                 canGrab,
+                requestFrame,
             });
         },
 
