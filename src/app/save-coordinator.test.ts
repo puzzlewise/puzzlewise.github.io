@@ -73,6 +73,42 @@ describe('createSaveCoordinator', () => {
         });
     }
 
+    describe('while paused', () => {
+        let coordinator: ReturnType<typeof createSaveCoordinator>;
+
+        beforeEach(() => {
+            coordinator = createSaveCoordinator({
+                selectionManager: new SelectionManager(),
+                viewportTransform: new ViewportTransform(),
+                paused: () => true,
+            });
+        });
+
+        it('saves nothing', () => {
+            coordinator.autoSave(makeGameState());
+
+            expect(save).not.toHaveBeenCalled();
+        });
+
+        it('stores no new puzzle and says so', () => {
+            expect(coordinator.persistNewPuzzle(makeGameState())).toBe(false);
+            expect(saveNewPuzzle).not.toHaveBeenCalled();
+            expect(showToast).not.toHaveBeenCalled();
+        });
+
+        it('leaves a save that was already waiting', () => {
+            coordinator.cancel();
+
+            expect(cancel).not.toHaveBeenCalled();
+        });
+
+        it('still writes out a save that was already waiting', () => {
+            coordinator.flush();
+
+            expect(flush).toHaveBeenCalledTimes(1);
+        });
+    });
+
     it('flushes pending saves on pagehide', () => {
         make();
         window.dispatchEvent(new Event('pagehide'));
