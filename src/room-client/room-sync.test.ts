@@ -64,6 +64,9 @@ describe('startRoomSync', () => {
             onPlayers,
             onRefused,
             onBroken,
+            moveRemote([id, x, y, rotation]) {
+                edits.applyRemote({ kind: 'move', groups: [{ id, x, y, rotation }] });
+            },
             timers,
             ...overrides,
         });
@@ -253,7 +256,7 @@ describe('startRoomSync', () => {
             expect(at(1)).toEqual([1, 50, 51, 0]);
             expect(renderer.bringGroupToFront.mock.calls).toEqual([[1], [2]]);
             expect(onChanged.mock.calls).toEqual(
-                Array.from({ length: 3 }, () => [{ merged: false, removedGroupIds: [] }]),
+                Array.from({ length: 2 }, () => [{ merged: false, removedGroupIds: [] }]),
             );
             expect(sent).toEqual([]);
         });
@@ -267,7 +270,7 @@ describe('startRoomSync', () => {
             expect(onChanged.mock.calls).toEqual([[{ merged: true, removedGroupIds: [0] }]]);
         });
 
-        it('hands moves to moveRemote when there is one, and nothing else', () => {
+        it('hands moves to moveRemote, and nothing else', () => {
             const moveRemote = vi.fn();
             start({ moveRemote });
             const before = at(1);
@@ -275,7 +278,7 @@ describe('startRoomSync', () => {
             sync.receive({ t: 'move', groups: [[1, 40, 41, 0], [2, 5, 5, 0]] });
             expect(moveRemote.mock.calls).toEqual([[[1, 40, 41, 0]], [[2, 5, 5, 0]]]);
             expect(at(1)).toEqual(before);
-            expect(onChanged).toHaveBeenCalledTimes(1);
+            expect(onChanged).not.toHaveBeenCalled();
 
             commitBy(OTHER, { groups: [[1, 50, 51, 0]] });
             expect(at(1)).toEqual([1, 50, 51, 0]);
@@ -757,7 +760,7 @@ describe('startRoomSync', () => {
         it('ends the room when a callback throws', () => {
             onChanged.mockImplementation(() => { throw new Error('no'); });
 
-            expect(() => sync.receive({ t: 'move', groups: [[1, 1, 1, 0]] })).not.toThrow();
+            expect(() => sync.receive({ t: 'grab', by: OTHER, groups: [1], raised: [] })).not.toThrow();
             expect(onBroken).toHaveBeenCalledTimes(1);
         });
     });

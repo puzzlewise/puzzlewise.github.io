@@ -25,7 +25,7 @@ export interface RoomSyncDeps {
     onPlayers(players: readonly number[], you: number): void;
     onRefused(groups: readonly number[]): void;
     onBroken(): void;
-    moveRemote?(transform: WireTransform): void;
+    moveRemote(transform: WireTransform): void;
     timers?: Timers;
 }
 
@@ -169,17 +169,12 @@ export function startRoomSync({
     }
 
     function receiveMove({ groups }: Incoming<'move'>): void {
-        if (moveRemote) {
-            if (!groups.every(([id]) => tryGetGroup(state, id))) {
-                resyncAfterFailure();
-                return;
-            }
-            for (const transform of groups) moveRemote(transform);
-            if (groups.length > 0) failedBefore = false;
-        } else if (!apply({ kind: 'move', groups: groups.map(fromWire) })) {
+        if (!groups.every(([id]) => tryGetGroup(state, id))) {
+            resyncAfterFailure();
             return;
         }
-        onChanged({ merged: false, removedGroupIds: [] });
+        for (const transform of groups) moveRemote(transform);
+        if (groups.length > 0) failedBefore = false;
     }
 
     function receiveCommit({ groups, merges, raised, released }: Incoming<'commit'>): void {
