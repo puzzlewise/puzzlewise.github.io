@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi, type M
 import { makeGameState } from '../test-helpers/fixtures.js';
 import { reportRoom } from './room-report.js';
 import {
-    createRoomEntry, type CreateFailure, type OpenRoom, type OpenRoomDeps, type RoomCode, type RoomEntry,
+    createRoomEntry, type CreateFailure, type CreateResult, type OpenRoom, type OpenRoomDeps, type RoomCode, type RoomEntry,
     type RoomEntryDeps, type RoomStatus,
 } from './room-entry.js';
 import { readRoomRecord, rememberRoom, markShowing, ROOM_RECORD_KEY } from './room-record.js';
@@ -537,6 +537,53 @@ describe('createRoomEntry', () => {
             expect(openRoom).toHaveBeenCalledTimes(opened);
             expect(ownPuzzleMoved).not.toHaveBeenCalled();
             expect(readRoomRecord()?.invite).not.toEqual(OTHER_INVITE);
+        });
+    });
+
+    describe('canceling a create', () => {
+        let arrive: () => void;
+
+        function cancel(): void {
+            document.querySelector<HTMLButtonElement>('.loading-overlay__cancel')!.click();
+        }
+
+        async function expectNothingHappened(creating: Promise<unknown>): Promise<void> {
+            expect(overlayText()).toBeNull();
+            arrive();
+
+            expect(await creating).toBeNull();
+            expect(openRoom).not.toHaveBeenCalled();
+            expect(calls).toEqual([]);
+            expect(readRoomRecord()).toBeNull();
+            expect(showToast).not.toHaveBeenCalled();
+            expect(overlayText()).toBeNull();
+        }
+
+        it('works while the room code loads, and then asks for no room', async () => {
+            loadRoomCode.mockImplementation(() => new Promise((resolve) => {
+                arrive = () => resolve(code);
+            }));
+            const creating = entry.create();
+
+            cancel();
+
+            await expectNothingHappened(creating);
+            expect(code.createRoom).not.toHaveBeenCalled();
+        });
+
+        it.each<[string, CreateResult]>([
+            ['a room', { invite: INVITE }],
+            ['a refusal', { failed: 'unreachable' }],
+        ])('works while the server has yet to answer with %s', async (_name, answer) => {
+            vi.mocked(code.createRoom).mockImplementation(() => new Promise((resolve) => {
+                arrive = () => resolve(answer);
+            }));
+            const creating = entry.create();
+            await vi.waitFor(() => expect(code.createRoom).toHaveBeenCalled());
+
+            cancel();
+
+            await expectNothingHappened(creating);
         });
     });
 

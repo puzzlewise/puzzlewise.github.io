@@ -167,10 +167,10 @@ export function createRoomEntry({
         giveUpCreating();
         const own = new AbortController();
         creating = own;
-        showLoadingOverlay('Creating room…');
+        showLoadingOverlay('Creating room…', { onCancel: giveUpCreating });
 
-        const created = await requestRoom(table, base);
-        if (own.signal.aborted) return null;
+        const created = await requestRoom(table, base, own.signal);
+        if (!created || own.signal.aborted) return null;
         creating = null;
         if (!('invite' in created)) {
             hideLoadingOverlay();
@@ -188,7 +188,8 @@ export function createRoomEntry({
     async function requestRoom(
         { state, order }: NonNullable<ReturnType<RoomEntryDeps['ownTable']>>,
         server: URL,
-    ): Promise<{ openRoom: OpenRoom; invite: RoomInvite } | { toast: string }> {
+        signal: AbortSignal,
+    ): Promise<{ openRoom: OpenRoom; invite: RoomInvite } | { toast: string } | null> {
         let code: RoomCode;
         try {
             code = await loadRoomCode();
@@ -196,6 +197,7 @@ export function createRoomEntry({
             reportRoom('failed', 'create', error);
             return { toast: COULD_NOT_CREATE };
         }
+        if (signal.aborted) return null;
         const created = await code.createRoom(state, order, server);
 
         return 'invite' in created

@@ -1885,6 +1885,30 @@ describe('bootstrap', () => {
             expect(loadSavedGame()).toMatchObject({ status: 'ok', state: { seed: 79 } });
         });
 
+        it('keeps the own puzzle on screen and saved when creating a room is canceled', async () => {
+            const own = await bootFromSave();
+            const saved = [STORAGE_KEY, PROGRESS_KEY].map((key) => localStorage.getItem(key));
+            let answer = (): void => {};
+            const fetchRoom = vi.fn(() => new Promise<Response>((resolve) => {
+                answer = () => resolve(Response.json(INVITE, { status: 201 }));
+            }));
+            const realFetch = globalThis.fetch;
+            vi.stubGlobal('fetch', fetchRoom);
+            onTestFinished(() => { globalThis.fetch = realFetch; });
+            const creating = createdRoomEntry().create();
+            await vi.waitFor(() => expect(fetchRoom).toHaveBeenCalled());
+
+            document.querySelector<HTMLButtonElement>('.loading-overlay__cancel')!.click();
+            answer();
+
+            expect(await creating).toBeNull();
+            expect(createdSession().current()).toBe(own);
+            expect(createdSession().hasPlayableGame()).toBe(true);
+            expect([STORAGE_KEY, PROGRESS_KEY].map((key) => localStorage.getItem(key))).toEqual(saved);
+            expect(readRoomRecord()).toBeNull();
+            expect(sockets).toEqual([]);
+        });
+
         it("keeps a copy of the room's puzzle as the own one, and saves it from then on", async () => {
             await bootFromSave();
             followInvite();
