@@ -21,6 +21,7 @@ import { loadSharedPuzzle, type LoadSharedPuzzleDeps } from './load-shared-puzzl
 import { createShareLinkLoader } from './share-link-loader.js';
 import { runBootSequence, type BootSequenceDeps } from './boot-sequence.js';
 import { createRoomEntry } from './room-entry.js';
+import { roomsBaseUrl } from './rooms-config.js';
 import { takeInviteHash } from './invite-hash.js';
 import { createPuzzleImageLoadTracker } from './puzzle-image-load.js';
 import { reportPuzzleCreditOpened } from './puzzle-credit.js';
@@ -201,6 +202,7 @@ export function bootstrap(
 
     const roomEntry = createRoomEntry({
         loadRoomCode,
+        base: roomsBaseUrl(),
         roomDeps: {
             container: root,
             session,
@@ -343,7 +345,6 @@ export function bootstrap(
             startOutsideRoom((superseded) =>
                 loadSharedPuzzle(payload, savedState, { ...sharedDeps, superseded }, 'repro')),
         solve,
-        createRoom: async () => (await loadRoomCode()).createRoom(session.current(), renderer.groupOrder()),
     });
 
     const backgroundColor = installToolbar({

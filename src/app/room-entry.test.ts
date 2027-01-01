@@ -36,7 +36,7 @@ describe('createRoomEntry', () => {
             deps.session.install(makeGameState());
             return { heldByOthers: () => false, close: () => {} };
         });
-        code = { openRoom, parseInvite: () => INVITE, roomsBaseUrl: () => BASE };
+        code = { openRoom, parseInvite: () => INVITE, createRoom: vi.fn() };
         loadRoomCode = vi.fn(async () => code);
         const record = (name: string) => () => { calls.push(`${name}:${entry.inRoom()}`); };
         roomDeps = {
@@ -53,7 +53,7 @@ describe('createRoomEntry', () => {
         };
         cancelSoloStarts = vi.fn(record('cancel'));
         ensureOwnPuzzle = vi.fn(record('own'));
-        entry = createRoomEntry({ loadRoomCode, roomDeps, cancelSoloStarts, ensureOwnPuzzle });
+        entry = createRoomEntry({ loadRoomCode, base: BASE, roomDeps, cancelSoloStarts, ensureOwnPuzzle });
     });
 
     it('opens the room the invite names', async () => {
@@ -75,14 +75,13 @@ describe('createRoomEntry', () => {
         expect(entry.inRoom()).toBe(true);
     });
 
-    it.each([['a readable', INVITE], ['an unreadable', null]])('says so when the build has no room server address, given %s invite', async (_name, invite) => {
-        code.roomsBaseUrl = () => null;
-        code.parseInvite = () => invite;
+    it('says so when the build has no room server address, without loading the room code', async () => {
+        entry = createRoomEntry({ loadRoomCode, base: null, roomDeps, cancelSoloStarts, ensureOwnPuzzle });
 
         expect(await entry.tryOpen(HASH)).toBe(false);
 
         expect(showToast).toHaveBeenCalledExactlyOnceWith('This version cannot open rooms');
-        expect(openRoom).not.toHaveBeenCalled();
+        expect(loadRoomCode).not.toHaveBeenCalled();
     });
 
     it('says so when the room code does not load', async () => {

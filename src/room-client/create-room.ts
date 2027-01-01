@@ -1,26 +1,29 @@
+import type { CreateFailure, CreateResult } from '../app/room-entry.js';
+import { reportRoom } from '../app/room-report.js';
 import type { GameState } from '../model/types.js';
 import { ROOM_ID_PATTERN, ROOM_KEY_PATTERN, type RoomInvite } from '../rooms/protocol.js';
-import { inviteLink } from '../app/invite-hash.js';
 import { createRequestOf } from './room-game.js';
-import { roomsBaseUrl } from '../app/rooms-config.js';
 
-export async function createRoom(
-    state: GameState | undefined,
-    order: readonly number[],
-    base: URL | null = roomsBaseUrl(),
-): Promise<string> {
-    if (!base) throw new Error('This version cannot open rooms');
-    if (!state) throw new Error('There is no puzzle to share');
+const FAILURES: Partial<Record<number, CreateFailure>> = {
+    426: 'update',
+    429: 'too-many',
+    503: 'closed-today',
+};
 
-    const response = await fetch(new URL('/rooms', base), {
-        method: 'POST',
-        body: JSON.stringify(createRequestOf(state, order)),
-    }).catch(() => null);
-    if (!response) throw new Error('The room server could not be reached');
+export async function createRoom(state: GameState, order: readonly number[], base: URL): Promise<CreateResult> {
+    const body = JSON.stringify(createRequestOf(state, order));
+    let response: Response;
+    try {
+        response = await fetch(new URL('/rooms', base), { method: 'POST', body });
+    } catch (error) {
+        reportRoom('failed', 'create', error);
+        return { failed: 'unreachable' };
+    }
     const invite = response.status === 201 ? await readInvite(response) : null;
-    if (!invite) throw new Error(`The room server did not create a room (${response.status})`);
+    if (invite) return { invite };
+    reportRoom('failed', 'create', response.status);
 
-    return inviteLink(invite, window.location);
+    return { failed: FAILURES[response.status] ?? 'refused' };
 }
 
 async function readInvite(response: Response): Promise<RoomInvite | null> {

@@ -14,7 +14,6 @@ import { holdsOfOthers, type RoomSync } from './room-sync.js';
 
 export { createRoom } from './create-room.js';
 export { parseInvite } from './invite.js';
-export { roomsBaseUrl } from '../app/rooms-config.js';
 
 type Incoming<T extends ServerMessage['t']> = Extract<ServerMessage, { t: T }>;
 

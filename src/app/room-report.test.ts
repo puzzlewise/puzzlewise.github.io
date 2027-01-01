@@ -48,6 +48,14 @@ describe('reportRoom', () => {
         expect(reported()).toEqual([['[rooms] failed: boot (RangeError: out of range)']]);
     });
 
+    it('names the status a room was refused with', () => {
+        listen();
+
+        reportRoom('failed', 'create', 503);
+
+        expect(reported()).toEqual([['[rooms] failed: create (code 503)']]);
+    });
+
     it('keeps an address in the error out of the line', () => {
         listen();
 

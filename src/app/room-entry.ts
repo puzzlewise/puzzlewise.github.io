@@ -36,14 +36,18 @@ export type OpenRoom = (
     signal: AbortSignal,
 ) => Promise<RoomHandle | null>;
 
+export type CreateFailure = 'unreachable' | 'closed-today' | 'too-many' | 'update' | 'refused';
+export type CreateResult = { invite: RoomInvite } | { failed: CreateFailure };
+
 export interface RoomCode {
     openRoom: OpenRoom;
     parseInvite(hash: string): RoomInvite | null;
-    roomsBaseUrl(): URL | null;
+    createRoom(state: GameState, order: readonly number[], base: URL): Promise<CreateResult>;
 }
 
 export interface RoomEntryDeps {
     loadRoomCode: () => Promise<RoomCode>;
+    base: URL | null;
     roomDeps: Omit<OpenRoomDeps, 'onRoomClosed'>;
     cancelSoloStarts(): void;
     ensureOwnPuzzle(): void;
@@ -63,13 +67,17 @@ interface Visit {
 }
 
 export function createRoomEntry(
-    { loadRoomCode, roomDeps, cancelSoloStarts, ensureOwnPuzzle }: RoomEntryDeps,
+    { loadRoomCode, base, roomDeps, cancelSoloStarts, ensureOwnPuzzle }: RoomEntryDeps,
 ): RoomEntry {
     let visit: Visit | null = null;
     let loading = 0;
     let departures = 0;
 
     async function tryOpen(inviteHash: string): Promise<boolean> {
+        if (!base) {
+            showToast('This version cannot open rooms');
+            return false;
+        }
         const departuresBefore = departures;
         let code: RoomCode | null = null;
         loading += 1;
@@ -84,11 +92,6 @@ export function createRoomEntry(
             showToast("Couldn't join the room");
             return false;
         }
-        const base = code.roomsBaseUrl();
-        if (!base) {
-            showToast('This version cannot open rooms');
-            return false;
-        }
         const invite = code.parseInvite(inviteHash);
         if (!invite) {
             showToast('Invalid invite link');
@@ -98,13 +101,13 @@ export function createRoomEntry(
         return enter(code.openRoom, invite, base);
     }
 
-    async function enter(openRoom: OpenRoom, invite: RoomInvite, base: URL): Promise<boolean> {
+    async function enter(openRoom: OpenRoom, invite: RoomInvite, server: URL): Promise<boolean> {
         endVisit();
         cancelSoloStarts();
         const own: Visit = { controller: new AbortController(), installed: false, handle: null };
         visit = own;
 
-        const handle = await openRoom(invite, base, {
+        const handle = await openRoom(invite, server, {
             ...roomDeps,
             session: {
                 install(state) {

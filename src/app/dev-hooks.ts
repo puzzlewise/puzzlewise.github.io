@@ -68,13 +68,10 @@ export interface DevHooksDeps {
     start: (gridSize: GridSize, options: StartNewGameOptions) => Promise<void>;
     loadShared: (payload: SharePayload, savedState: GameState | undefined) => Promise<void>;
     solve: () => void;
-    createRoom: () => Promise<string>;
 }
 
 export function installDevHooks(deps: DevHooksDeps): void {
     (window as { __solvePuzzle?: unknown }).__solvePuzzle = deps.solve;
-
-    (window as { __createRoom?: unknown }).__createRoom = deps.createRoom;
 
     (window as { __startVennPuzzle?: unknown }).__startVennPuzzle = (overrides?: {
         leftCenter?: { x: number; y: number };

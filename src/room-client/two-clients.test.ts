@@ -5,11 +5,12 @@ import { createNewGame } from '../game/index.js';
 import { createTableEdits, type TableEdits } from '../interaction/table-edits.js';
 import { getBorderEdges, getWorldPosition } from '../model/helpers.js';
 import type { GameState } from '../model/types.js';
-import type { RoomInvite, ServerMessage } from '../rooms/protocol.js';
-import { createRoom } from '../rooms/testing/room-test-client.js';
+import type { CreateResult } from '../app/room-entry.js';
+import { ROOM_ID_PATTERN, ROOM_KEY_PATTERN, type RoomInvite, type ServerMessage } from '../rooms/protocol.js';
 import { createFakeRenderer } from '../test-helpers/fake-renderer.js';
 import { openRoomConnection, type RoomConnection } from './connection.js';
-import { applyRoomTable, buildRoomGame, createRequestOf } from './room-game.js';
+import { createRoom } from './create-room.js';
+import { applyRoomTable, buildRoomGame } from './room-game.js';
 import { startGlidingSync } from './gliding-sync.js';
 import type { RoomSync } from './room-sync.js';
 
@@ -48,13 +49,15 @@ describe('players in a room on a real room server', { timeout: TEST_TIMEOUT_MS }
     });
 
     beforeEach(async () => {
-        const state = createNewGame(
-            'blank', { width: 600, height: 400 }, VIEWPORT, { cols: 4, rows: 3 },
-            { cutStyle: 'classic', seed: 20261230 },
-        );
-        const response = await createRoom(base, createRequestOf(state, state.groups.map(({ id }) => id)));
-        expect(response.status).toBe(201);
-        invite = await response.json() as RoomInvite;
+        const state = newPuzzle();
+        const created = await createAsBrowser(state, state.groups.map(({ id }) => id));
+        expect(created).toEqual({
+            invite: {
+                room: expect.stringMatching(ROOM_ID_PATTERN),
+                key: expect.stringMatching(ROOM_KEY_PATTERN),
+            },
+        });
+        invite = (created as { invite: RoomInvite }).invite;
     });
 
     afterEach(() => {
@@ -126,6 +129,38 @@ describe('players in a room on a real room server', { timeout: TEST_TIMEOUT_MS }
         expectSamePieces(late, a);
         expectSamePieces(late, b);
     });
+
+    it('is told a table the server will not take was refused', async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const state = newPuzzle();
+
+        const created = await createAsBrowser(state, state.groups.slice(1).map(({ id }) => id));
+
+        expect(created).toEqual({ failed: 'refused' });
+        expect(warn.mock.calls).toEqual([['[rooms] failed: create (code 400)']]);
+        warn.mockRestore();
+    });
+
+    function newPuzzle(): GameState {
+        return createNewGame(
+            'blank', { width: 600, height: 400 }, VIEWPORT, { cols: 4, rows: 3 },
+            { cutStyle: 'classic', seed: 20261230 },
+        );
+    }
+
+    async function createAsBrowser(state: GameState, order: readonly number[]): Promise<CreateResult> {
+        const send = globalThis.fetch;
+        vi.stubGlobal('fetch', (input: URL, init: RequestInit) => {
+            const headers = new Headers(init.headers);
+            headers.set('Origin', ORIGIN);
+            return send(input, { ...init, headers });
+        });
+        try {
+            return await createRoom(state, order, base);
+        } finally {
+            vi.unstubAllGlobals();
+        }
+    }
 
     async function join(): Promise<Player> {
         const waiting: ServerMessage[] = [];

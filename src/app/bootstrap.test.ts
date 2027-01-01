@@ -208,7 +208,6 @@ const HOOK_NAMES = [
     '__startVennPuzzle',
     '__newComposableGame',
     '__reproPuzzle',
-    '__createRoom',
 ] as const;
 
 const atImportTime = {
@@ -1956,21 +1955,6 @@ describe('bootstrap', () => {
 
             expect(sockets[0].closed).toBe(true);
             expect(second).not.toBe(first);
-        });
-
-        it('creates a room from the current puzzle without changing it', async () => {
-            bootstrap(root);
-            const state = makeUnfinishedState();
-            createdSession().install(state);
-            const fetched = vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json(
-                { room: '0123456789abcdef', key: 'fedcba9876543210fedcba9876543210' }, { status: 201 },
-            ));
-            onTestFinished(() => fetched.mockRestore());
-
-            const link = await vi.mocked(installDevHooks).mock.calls[0][0].createRoom();
-
-            expect(link).toBe(`${location.origin}/${INVITE_HASH}`);
-            expect(createdSession().current()).toBe(state);
         });
     });
 

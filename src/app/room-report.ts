@@ -17,7 +17,7 @@ export type RoomClosure =
 
 export function reportRoom(what: 'closed', reason: RoomClosure, errorOrCloseCode?: unknown): void;
 export function reportRoom(what: 'resync', reason: SyncFailure): void;
-export function reportRoom(what: 'failed', step: 'boot' | 'leave' | 'message', error: unknown): void;
+export function reportRoom(what: 'failed', step: 'boot' | 'create' | 'leave' | 'message', error: unknown): void;
 export function reportRoom(what: string, reason: string, errorOrCloseCode?: unknown): void {
     const detail = detailOf(errorOrCloseCode);
     // eslint-disable-next-line no-console

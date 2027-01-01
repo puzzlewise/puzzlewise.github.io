@@ -1,12 +1,12 @@
-/**
- * @vitest-environment jsdom
- */
-
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
+import type { CreateFailure } from '../app/room-entry.js';
+import { reportRoom } from '../app/room-report.js';
 import { createNewGame } from '../game/index.js';
 import type { GameState } from '../model/types.js';
 import { createRoom } from './create-room.js';
 import { createRequestOf } from './room-game.js';
+
+vi.mock('../app/room-report.js', () => ({ reportRoom: vi.fn() }));
 
 const BASE = new URL('https://rooms.example/');
 const ROOM = '0123456789abcdef';
@@ -17,6 +17,7 @@ describe('createRoom', () => {
     let fetchMock: Mock<typeof fetch>;
 
     beforeEach(() => {
+        vi.mocked(reportRoom).mockClear();
         state = createNewGame(
             'blank', { width: 600, height: 400 }, { width: 800, height: 600 }, { cols: 3, rows: 2 },
             { cutStyle: 'classic', seed: 20261230 },
@@ -29,47 +30,43 @@ describe('createRoom', () => {
         vi.unstubAllGlobals();
     });
 
-    it('posts the puzzle as plain text and resolves the invite link', async () => {
+    it('posts the puzzle as plain text and resolves the invite', async () => {
         const order = state.groups.map(({ id }) => id).reverse();
         const before = structuredClone(state.groups);
 
-        expect(await createRoom(state, order, BASE))
-            .toBe(`${location.origin}${location.pathname}#r=${ROOM}.${KEY}`);
+        expect(await createRoom(state, order, BASE)).toEqual({ invite: { room: ROOM, key: KEY } });
 
         const [url, init] = fetchMock.mock.calls[0];
         expect(url).toEqual(new URL('https://rooms.example/rooms'));
         expect(init).toEqual({ method: 'POST', body: JSON.stringify(createRequestOf(state, order)) });
         expect(new Request(url, init).headers.get('content-type')).toBe('text/plain;charset=UTF-8');
         expect(state.groups).toEqual(before);
+        expect(reportRoom).not.toHaveBeenCalled();
     });
 
-    it('rejects without a room server address or a puzzle, sending nothing', async () => {
-        await expect(createRoom(state, [], null)).rejects.toThrow('This version cannot open rooms');
-        await expect(createRoom(undefined, [], BASE)).rejects.toThrow('There is no puzzle to share');
+    it('answers unreachable when the request fails, and reports the error', async () => {
+        const error = new TypeError('Failed to fetch');
+        fetchMock.mockRejectedValue(error);
 
-        expect(fetchMock).not.toHaveBeenCalled();
+        expect(await createRoom(state, [], BASE)).toEqual({ failed: 'unreachable' });
+
+        expect(reportRoom).toHaveBeenCalledExactlyOnceWith('failed', 'create', error);
     });
 
-    it("keeps the browser's own error out of a network failure", async () => {
-        fetchMock.mockRejectedValue(new TypeError('Failed to fetch https://rooms.example/rooms'));
-
-        const error = await createRoom(state, [], BASE).catch((thrown: unknown) => thrown);
-
-        expect((error as Error).message).toBe('The room server could not be reached');
-        expect((error as Error).cause).toBeUndefined();
-    });
-
-    it.each([
-        ['a refusal', () => Response.json({ room: ROOM, key: KEY }, { status: 503 }), 503],
-        ['a body that is not JSON', () => new Response(`${KEY} oops`, { status: 201 }), 201],
-        ['a body that is not an invite', () => Response.json({ room: 'x', key: KEY }, { status: 201 }), 201],
-        ['an empty JSON body', () => new Response('null', { status: 201 }), 201],
-    ])('names only the status for %s', async (_name, response, status) => {
+    it.each<[string, () => Response, CreateFailure, number]>([
+        ['rooms closed for the day', () => new Response(null, { status: 503 }), 'closed-today', 503],
+        ['too many rooms', () => new Response(null, { status: 429 }), 'too-many', 429],
+        ['an outdated app', () => new Response(null, { status: 426 }), 'update', 426],
+        ['another status', () => Response.json({ room: ROOM, key: KEY }, { status: 400 }), 'refused', 400],
+        ['a success that is not a 201', () => Response.json({ room: ROOM, key: KEY }), 'refused', 200],
+        ['a body that is not JSON', () => new Response(`${KEY} oops`, { status: 201 }), 'refused', 201],
+        ['a body that is not an invite', () => Response.json({ room: 'x', key: KEY }, { status: 201 }), 'refused', 201],
+        ['an empty JSON body', () => new Response('null', { status: 201 }), 'refused', 201],
+    ])('names the reason for %s, and reports only the status', async (_name, response, failed, status) => {
         fetchMock.mockResolvedValue(response());
 
-        const error = await createRoom(state, [], BASE).catch((thrown: unknown) => thrown);
+        expect(await createRoom(state, [], BASE)).toEqual({ failed });
 
-        expect((error as Error).message).toBe(`The room server did not create a room (${status})`);
-        expect((error as Error).cause).toBeUndefined();
+        expect(reportRoom).toHaveBeenCalledExactlyOnceWith('failed', 'create', status);
     });
 });
