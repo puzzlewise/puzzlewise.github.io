@@ -153,6 +153,63 @@ describe('runBootSequence', () => {
         warn.mockRestore();
     });
 
+    it('does not try to resume a room after a share link handled the boot', async () => {
+        const tryResumeRoom = vi.fn(async () => true);
+        await runBootSequence(deps({ tryLoadShared: vi.fn(async () => true), tryResumeRoom }));
+        expect(tryResumeRoom).not.toHaveBeenCalled();
+    });
+
+    it('stops after a room resumed, leaving the overlay to the room', async () => {
+        saveNewPuzzle(makeSavedGameState(), [0]);
+        const loadSaved = vi.fn(loadSavedGame);
+        await runBootSequence(deps({ tryResumeRoom: vi.fn(async () => true), loadSaved }));
+        expect(loadSaved).not.toHaveBeenCalled();
+        expect(install).not.toHaveBeenCalled();
+        expect(start).not.toHaveBeenCalled();
+        expect(hideLoadingOverlay).not.toHaveBeenCalled();
+    });
+
+    it('goes on to the saved game when no room resumed', async () => {
+        saveNewPuzzle(makeSavedGameState(), [0]);
+        await runBootSequence(deps({ tryResumeRoom: vi.fn(async () => false) }));
+        expect(install).toHaveBeenCalledOnce();
+        expect(hideLoadingOverlay).toHaveBeenCalled();
+    });
+
+    it('reports a throw from resuming a room and goes on to the saved game', async () => {
+        saveNewPuzzle(makeSavedGameState(), [0]);
+        await runBootSequence(deps({ tryResumeRoom: vi.fn(async () => { throw new Error('resume boom'); }) }));
+        expect(install).toHaveBeenCalledOnce();
+        expect(hideLoadingOverlay).toHaveBeenCalled();
+        expect(console.warn).toHaveBeenCalledExactlyOnceWith('[rooms] failed: boot (Error: resume boom)');
+    });
+
+    it('loads nothing when an invite took over while a room was being resumed', async () => {
+        saveNewPuzzle(makeSavedGameState(), [0]);
+        const intent = new AbortController();
+        await runBootSequence(deps({
+            superseded: intent.signal,
+            tryResumeRoom: vi.fn(async () => {
+                intent.abort();
+                return false;
+            }),
+        }));
+        expect(install).not.toHaveBeenCalled();
+        expect(start).not.toHaveBeenCalled();
+        expect(hideLoadingOverlay).not.toHaveBeenCalled();
+    });
+
+    it('installs what a supplied loader returns, with its viewport and selection', async () => {
+        const state = makeSavedGameState();
+        const viewport = { scale: 3, offset: { x: 4, y: 5 } };
+        const d = deps({ loadSaved: () => ({ status: 'ok', state, selection: [0], viewport }) });
+        await runBootSequence(d);
+        expect(install.mock.calls[0][0]).toBe(state);
+        expect(d.viewportTransform.getState()).toEqual(viewport);
+        expect(restoreSelection).toHaveBeenCalledWith([0]);
+        expect(start).not.toHaveBeenCalled();
+    });
+
     it('starts a fresh puzzle when there is no save', async () => {
         await runBootSequence(deps());
         expect(start).toHaveBeenCalledTimes(1);
