@@ -21,6 +21,8 @@ export {
     saveNewPuzzle,
     loadState,
     loadSavedGame,
+    hasSavedGame,
+    clearSavedGame,
     createDebouncedSave,
     installGeometryTokenInvalidation,
     STORAGE_KEY,

@@ -26,4 +26,5 @@ export const NOT_MOVED_KEYS: readonly string[] = [
     'puzzle-offline-image-stash',
     'puzzle-moved-to',
     'share-link-rescue-attempt',
+    'puzzle-room',
 ];

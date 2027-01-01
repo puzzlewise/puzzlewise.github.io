@@ -1,8 +1,8 @@
 import type { GameState } from '../model/types.js';
 import { ROOM_ID_PATTERN, ROOM_KEY_PATTERN, type RoomInvite } from '../rooms/protocol.js';
-import { inviteLink } from './invite.js';
+import { inviteLink } from '../app/invite-hash.js';
 import { createRequestOf } from './room-game.js';
-import { roomsBaseUrl } from './rooms-config.js';
+import { roomsBaseUrl } from '../app/rooms-config.js';
 
 export async function createRoom(
     state: GameState | undefined,

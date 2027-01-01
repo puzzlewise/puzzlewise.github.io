@@ -28,6 +28,8 @@ import {
     loadSavedGame,
     createDebouncedSave,
     installGeometryTokenInvalidation,
+    hasSavedGame,
+    clearSavedGame,
     STORAGE_KEY,
     PROGRESS_KEY,
     GEOMETRY_SEED_KEY,
@@ -1295,6 +1297,40 @@ describe('geometry seed token: re-anchored on load (#490)', () => {
 
         expect(spy).toHaveBeenCalledTimes(2);
         spy.mockRestore();
+    });
+});
+
+describe('clearing the saved game', () => {
+    beforeEach(() => {
+        localStorage.clear();
+    });
+
+    it('has a saved game only while the geometry key holds something', () => {
+        expect(hasSavedGame()).toBe(false);
+
+        localStorage.setItem(STORAGE_KEY, 'unreadable');
+
+        expect(hasSavedGame()).toBe(true);
+    });
+
+    it('removes the save and its geometry token', () => {
+        saveNewPuzzle(makeGameState({ seed: 847001 }), []);
+
+        clearSavedGame();
+
+        expect(hasSavedGame()).toBe(false);
+        expect(loadSavedGame()).toEqual({ status: 'empty' });
+        expect(localStorage.getItem(PROGRESS_KEY)).toBeNull();
+        expect(localStorage.getItem(GEOMETRY_SEED_KEY)).toBeNull();
+    });
+
+    it('lets a different puzzle be saved afterwards', () => {
+        saveNewPuzzle(makeGameState({ seed: 847002 }), []);
+        clearSavedGame();
+
+        expect(saveNewPuzzle(makeGameState({ seed: 847003 }), [])).toBe('ok');
+
+        expect(expectLoaded().state.seed).toBe(847003);
     });
 });
 

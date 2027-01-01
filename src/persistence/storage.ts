@@ -244,6 +244,18 @@ export function loadSavedGame(): LoadOutcome {
     }
 }
 
+export function hasSavedGame(): boolean {
+    return localStorage.getItem(STORAGE_KEY) !== null;
+}
+
+export function clearSavedGame(): void {
+    localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem(PROGRESS_KEY);
+    recordGeometrySeed(undefined);
+    cachedGeometryRaw = null;
+    cachedGeometrySeed = undefined;
+}
+
 export function loadState(): GameState | undefined {
     const outcome = loadSavedGame();
     return outcome.status === 'ok' ? outcome.state : undefined;

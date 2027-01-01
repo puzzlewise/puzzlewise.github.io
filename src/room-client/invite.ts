@@ -17,7 +17,3 @@ export function parseInvite(hash: string): RoomInvite | null {
     }
     return { room, key };
 }
-
-export function inviteLink(invite: RoomInvite, base: { origin: string; pathname: string }): string {
-    return `${base.origin}${base.pathname}${INVITE_PREFIX}${invite.room}.${invite.key}`;
-}
