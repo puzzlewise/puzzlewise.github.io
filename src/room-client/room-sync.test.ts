@@ -260,18 +260,18 @@ describe('startRoomSync', () => {
             expect(at(1)).toEqual([1, 50, 51, 0]);
             expect(renderer.bringGroupToFront.mock.calls).toEqual([[1], [2]]);
             expect(onChanged.mock.calls).toEqual(
-                Array.from({ length: 2 }, () => [{ merged: false, removedGroupIds: [] }]),
+                Array.from({ length: 2 }, () => [{ merged: false }]),
             );
             expect(sent).toEqual([]);
         });
 
-        it('applies a merge and reports the absorbed group', () => {
+        it('applies a merge and reports it', () => {
             const mate = mateOf(0);
             commitBy(OTHER, { groups: [[mate, 9, 9, 0]], merges: [[0, mate]] });
 
             expect(state.groupsById.has(0)).toBe(false);
             expect(state.pieceToGroup.get(0)!.id).toBe(mate);
-            expect(onChanged.mock.calls).toEqual([[{ merged: true, removedGroupIds: [0] }]]);
+            expect(onChanged.mock.calls).toEqual([[{ merged: true }]]);
         });
 
         it('hands moves to moveRemote, and nothing else', () => {
@@ -591,7 +591,7 @@ describe('startRoomSync', () => {
             expect(setOrder.mock.calls).toEqual([[[5, 4, 3, 2, 1, 0]]]);
             expect([...onHolds.mock.lastCall![0]]).toEqual([[3, THIRD]]);
             expect(onPlayers.mock.calls).toEqual([[[ME, THIRD], ME]]);
-            expect(onChanged.mock.calls).toEqual([[{ merged: true, removedGroupIds: [] }]]);
+            expect(onChanged.mock.calls).toEqual([[{ merged: true }]]);
             expect(sent).toEqual([]);
         });
 

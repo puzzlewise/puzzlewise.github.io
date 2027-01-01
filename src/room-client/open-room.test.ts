@@ -306,7 +306,7 @@ describe('openRoom', () => {
         send(placedBy(OTHER, 1, 321));
 
         expect(state.groupsById.get(1)!.position).toEqual({ x: 321, y: 5 });
-        expect(onRemoteChange).toHaveBeenCalledExactlyOnceWith(state, { merged: false, removedGroupIds: [] });
+        expect(onRemoteChange).toHaveBeenCalledExactlyOnceWith(state, { merged: false });
     });
 
     it("sends the player's own changes to the room", async () => {

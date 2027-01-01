@@ -17,7 +17,7 @@ export interface OpenRoomDeps {
     fitView(state: GameState): void;
     onRemoteChange(
         state: GameState,
-        change: { merged: boolean; removedGroupIds: readonly number[] },
+        change: { merged: boolean },
     ): void;
     onHeldByOthers(groupIds: readonly number[]): void;
     onRefused(groupIds: readonly number[]): void;
