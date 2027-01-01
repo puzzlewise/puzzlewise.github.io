@@ -53,6 +53,15 @@ describe('createRoom', () => {
         expect(reportRoom).toHaveBeenCalledExactlyOnceWith('failed', 'create', error);
     });
 
+    it('answers refused for a puzzle that cannot be encoded, and sends nothing', async () => {
+        state.seed = Number.NaN;
+
+        expect(await createRoom(state, [], BASE)).toEqual({ failed: 'refused' });
+
+        expect(reportRoom).toHaveBeenCalledExactlyOnceWith('failed', 'create', expect.any(Error));
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+
     it.each<[string, () => Response, CreateFailure, number]>([
         ['rooms closed for the day', () => new Response(null, { status: 503 }), 'closed-today', 503],
         ['too many rooms', () => new Response(null, { status: 429 }), 'too-many', 429],

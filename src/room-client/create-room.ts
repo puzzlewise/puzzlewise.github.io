@@ -11,7 +11,13 @@ const FAILURES: Partial<Record<number, CreateFailure>> = {
 };
 
 export async function createRoom(state: GameState, order: readonly number[], base: URL): Promise<CreateResult> {
-    const body = JSON.stringify(createRequestOf(state, order));
+    let body: string;
+    try {
+        body = JSON.stringify(createRequestOf(state, order));
+    } catch (error) {
+        reportRoom('failed', 'create', error);
+        return { failed: 'refused' };
+    }
     let response: Response;
     try {
         response = await fetch(new URL('/rooms', base), { method: 'POST', body });
