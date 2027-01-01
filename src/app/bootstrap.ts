@@ -37,6 +37,7 @@ import { createFrameBatch } from '../interaction/frame-coalescer.js';
 import { createRotationUi, type RotationUi } from './rotation-ui.js';
 import { installBackgroundColor } from './install-background-color.js';
 import { installGlobalHandlers } from './global-handlers.js';
+import { installPeopleButton } from './install-people-button.js';
 import { installToolbar } from './install-toolbar.js';
 import { installDevHooks, solvePuzzle } from './dev-hooks.js';
 import { checkAndMarkWin, warmEdgePathBounds } from '../game/index.js';
@@ -213,9 +214,11 @@ export function bootstrap(
 
     const loadRoomCode = () => import('../room-client/open-room.js');
 
+    const roomsBase = roomsBaseUrl();
+
     const roomEntry = createRoomEntry({
         loadRoomCode,
-        base: roomsBaseUrl(),
+        base: roomsBase,
         roomDeps: {
             container: root,
             session,
@@ -252,17 +255,21 @@ export function bootstrap(
             soloIntent = new AbortController();
         },
         ensureOwnPuzzle,
-        ownTable() {
-            const state = session.current();
-            if (!state || state.completed || roomEntry.inRoom() || !session.hasPlayableGame()) return null;
-            return { state, order: renderer.groupOrder() };
-        },
+        ownTable,
         ownPuzzleMoved: () => ownSlot.moved(),
         keepRoomPuzzle() {
             const state = session.current();
             if (state) startNewGameDeps.persistNewPuzzle(state);
         },
     });
+
+    roomEntry.onChange(() => root.classList.toggle('in-room', roomEntry.inRoom()));
+
+    function ownTable(): { state: GameState; order: readonly number[] } | null {
+        const state = session.current();
+        if (!state || state.completed || roomEntry.inRoom() || !session.hasPlayableGame()) return null;
+        return { state, order: renderer.groupOrder() };
+    }
 
     async function startOutsideRoom(start: (superseded: AbortSignal) => Promise<void>): Promise<void> {
         const leftRoom = roomEntry.showOwn();
@@ -370,19 +377,43 @@ export function bootstrap(
         solve,
     });
 
+    function chooseNewGame(): void {
+        openNewGameDialog({
+            container: root,
+            start: (gridSize, options) =>
+                startOutsideRoom((superseded) =>
+                    startNewGame(gridSize, options, { ...startNewGameDeps, superseded })),
+            currentGame: () => session.current(),
+        });
+    }
+
+    function goToOwnPuzzle(): void {
+        if (ownSlot.isEmpty()) {
+            chooseNewGame();
+            return;
+        }
+        roomEntry.showOwn();
+        ensureOwnPuzzle();
+    }
+
     const backgroundColor = installToolbar({
         container: root,
         session,
         selectionManager,
         fitView,
         save: saveSolo,
-        onNewGame: () => openNewGameDialog({
-            container: root,
-            start: (gridSize, options) =>
-                startOutsideRoom((superseded) =>
-                    startNewGame(gridSize, options, { ...startNewGameDeps, superseded })),
-            currentGame: () => session.current(),
-        }),
+        onNewGame: chooseNewGame,
+        newGameBlocked: () => (roomEntry.inRoom() ? 'Go to your own puzzle first to start a new one' : null),
+        installPeopleButton: roomsBase
+            ? (toolbar) => installPeopleButton({
+                container: root,
+                toolbar,
+                roomEntry,
+                canCreate: () => ownTable() !== null,
+                ownSlotEmpty: () => ownSlot.isEmpty(),
+                goToOwnPuzzle,
+            })
+            : undefined,
         installBackgroundColorControl: (toolbar) => installBackgroundColor({ container: toolbar }),
         solve,
         tableEdits,

@@ -7,7 +7,10 @@ import {
     shouldConfirmNewGame,
     createNewGameButton,
 } from './new-game-button.js';
+import { showToast } from './toast.js';
 import { createNewGameIcon } from './tool-icons.js';
+
+vi.mock('./toast.js', () => ({ showToast: vi.fn() }));
 
 describe('shouldConfirmNewGame', () => {
     it('should not confirm when game is completed', () => {
@@ -45,6 +48,7 @@ describe('createNewGameButton', () => {
     let confirmFn: ReturnType<typeof vi.fn<(message: string) => boolean>>;
 
     beforeEach(() => {
+        vi.mocked(showToast).mockClear();
         container = document.createElement('div');
         onNewGame = vi.fn<() => void>();
         confirmFn = vi.fn<(message: string) => boolean>().mockReturnValue(true);
@@ -54,6 +58,7 @@ describe('createNewGameButton', () => {
         isCompleted?: () => boolean;
         getGroupCount?: () => number;
         getPieceCount?: () => number;
+        blocked?: () => string | null;
     } = {}) {
         return createNewGameButton({
             container,
@@ -62,6 +67,7 @@ describe('createNewGameButton', () => {
             getPieceCount: overrides.getPieceCount ?? (() => 48),
             onNewGame,
             confirm: confirmFn,
+            blocked: overrides.blocked,
         });
     }
 
@@ -150,6 +156,32 @@ describe('createNewGameButton', () => {
         button.click();
 
         expect(onNewGame).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ['a half-solved', 30],
+        ['an untouched', 48],
+    ])('only says why while it is blocked, for %s puzzle', (_name, groupCount) => {
+        createButton({ getGroupCount: () => groupCount, blocked: () => 'Not now' });
+
+        container.querySelector('button')!.click();
+
+        expect(vi.mocked(showToast).mock.calls).toEqual([['Not now']]);
+        expect(confirmFn).not.toHaveBeenCalled();
+        expect(onNewGame).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ['a half-solved', 30, 1],
+        ['an untouched', 48, 0],
+    ])('works as usual when it is not blocked, for %s puzzle', (_name, groupCount, questions) => {
+        createButton({ getGroupCount: () => groupCount, blocked: () => null });
+
+        container.querySelector('button')!.click();
+
+        expect(showToast).not.toHaveBeenCalled();
+        expect(confirmFn).toHaveBeenCalledTimes(questions);
+        expect(onNewGame).toHaveBeenCalledOnce();
     });
 
     it('should remove button on cleanup', () => {

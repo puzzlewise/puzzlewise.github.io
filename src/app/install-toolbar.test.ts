@@ -2,7 +2,7 @@
  * @vitest-environment jsdom
  */
 
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, onTestFinished, vi } from 'vitest';
 import { SelectionManager } from '../interaction/selection-manager.js';
 import type { GameState } from '../model/types.js';
 import { moveGroup } from '../model/helpers.js';
@@ -96,6 +96,30 @@ describe('installToolbar', () => {
             'help-button',
             'settings-button',
         ]);
+    });
+
+    it('puts the people button before all other controls of the toolbar', () => {
+        const installPeopleButton = vi.fn((toolbar: HTMLElement) => {
+            const marker = document.createElement('div');
+            marker.className = 'people-marker';
+            toolbar.appendChild(marker);
+        });
+        installToolbar(deps({ installPeopleButton }));
+
+        const toolbar = container.querySelector('.right-toolbar')!;
+        expect([...toolbar.children].slice(0, 2).map((child) => child.className))
+            .toEqual(['people-marker', 'new-game-button']);
+    });
+
+    it('starts no new game while that is blocked', () => {
+        const onNewGame = vi.fn();
+        installToolbar(deps({ onNewGame, newGameBlocked: () => 'Not now' }));
+        onTestFinished(() => document.querySelector('.app-toast')?.remove());
+
+        container.querySelector<HTMLButtonElement>('.new-game-button')!.click();
+
+        expect(document.querySelector('.app-toast')?.textContent).toBe('Not now');
+        expect(onNewGame).not.toHaveBeenCalled();
     });
 
     it('hands back the background-color handle it installed', () => {

@@ -1,3 +1,4 @@
+import { showToast } from './toast.js';
 import { createNewGameIcon } from './tool-icons.js';
 import { createToolbarButton } from './toolbar-button.js';
 
@@ -20,6 +21,7 @@ export interface NewGameButtonOptions {
     getPieceCount: () => number;
     onNewGame: () => void;
     confirm?: (message: string) => boolean;
+    blocked?: () => string | null;
 }
 
 export function createNewGameButton(options: NewGameButtonOptions): () => void {
@@ -30,9 +32,16 @@ export function createNewGameButton(options: NewGameButtonOptions): () => void {
         getPieceCount,
         onNewGame,
         confirm: confirmFn = (msg: string) => window.confirm(msg),
+        blocked = () => null,
     } = options;
 
     function handleClick(): void {
+        const reason = blocked();
+        if (reason !== null) {
+            showToast(reason);
+            return;
+        }
+
         const needsConfirm = shouldConfirmNewGame(
             isCompleted(),
             getGroupCount(),

@@ -154,6 +154,10 @@ html, body {
   background: var(--ui-control-scrim-active);
 }
 
+.in-room .new-game-button {
+  opacity: 0.5;
+}
+
 .inline-icon {
   width: 1.15em;
   height: 1.15em;
