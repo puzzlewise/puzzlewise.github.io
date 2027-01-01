@@ -624,6 +624,19 @@ describe('createRoomEntry', () => {
         expect(lastSeen()).toEqual({ kind: 'none' });
     });
 
+    it('leaves the record alone in a build without a room server address', () => {
+        rememberRoom(INVITE);
+        const stored = localStorage.getItem(ROOM_RECORD_KEY);
+        entry = createEntry(null);
+
+        expect(entry.showOwn()).toBe(false);
+        entry.leaveRoom({ keepCopy: false });
+
+        expect(entry.invite()).toBeNull();
+        expect(entry.status()).toEqual({ kind: 'none' });
+        expect(localStorage.getItem(ROOM_RECORD_KEY)).toBe(stored);
+    });
+
     it('sees a record another tab removed', () => {
         rememberRoom(INVITE);
         expect(entry.status()).toEqual({ kind: 'remembered' });

@@ -5,7 +5,7 @@ import type { Renderer } from '../renderer/index.js';
 import type { RoomInvite } from '../rooms/protocol.js';
 import { hideLoadingOverlay, showLoadingOverlay, showToast } from '../ui/index.js';
 import type { GameSession } from './game-session.js';
-import { forgetRoom, markShowing, readRoomRecord, rememberRoom } from './room-record.js';
+import { forgetRoom, markShowing, readRoomRecord, rememberRoom, type RoomRecord } from './room-record.js';
 import { reportRoom } from './room-report.js';
 
 export interface OpenRoomDeps {
@@ -130,13 +130,13 @@ export function createRoomEntry({
 
     async function resume(): Promise<boolean> {
         if (!base) return false;
-        const record = readRoomRecord();
+        const record = currentRecord();
 
         return record ? open(() => record.invite, base) : false;
     }
 
     async function resumeAtBoot(): Promise<boolean> {
-        return base && readRoomRecord()?.showing === 'room' ? resume() : false;
+        return currentRecord()?.showing === 'room' ? resume() : false;
     }
 
     async function open(inviteFrom: (code: RoomCode) => RoomInvite | null, server: URL): Promise<boolean> {
@@ -266,7 +266,7 @@ export function createRoomEntry({
         giveUpCreating();
         const room = visit?.invite.room ?? null;
         const left = endVisit();
-        markShowing('own', room);
+        if (currentRecord()) markShowing('own', room);
         changed();
 
         return left || loading > 0;
@@ -299,13 +299,17 @@ export function createRoomEntry({
         changed();
     }
 
+    function currentRecord(): RoomRecord | null {
+        return base && readRoomRecord();
+    }
+
     function currentInvite(): RoomInvite | null {
-        return visit?.invite ?? readRoomRecord()?.invite ?? null;
+        return visit?.invite ?? currentRecord()?.invite ?? null;
     }
 
     function status(): RoomStatus {
         if (visit?.installed) return { kind: 'in-room', players: visit.players };
-        return { kind: readRoomRecord() ? 'remembered' : 'none' };
+        return { kind: currentRecord() ? 'remembered' : 'none' };
     }
 
     function changed(): void {
