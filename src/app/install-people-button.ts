@@ -32,6 +32,8 @@ export function installPeopleButton({
         showInvite(await roomEntry.create(), true);
     }
 
+    const inRoom = (): boolean => roomEntry.status().kind === 'in-room';
+
     const inviteItem: PeopleMenuItem = {
         label: 'Invite…',
         onSelect: () => showInvite(roomEntry.invite(), false),
@@ -41,8 +43,11 @@ export function installPeopleButton({
         label: 'Leave room',
         onSelect: () => showLeaveRoomDialog({
             container,
-            offerCopy: roomEntry.status().kind === 'in-room' && ownSlotEmpty(),
-            onLeave: (keepCopy) => roomEntry.leaveRoom({ keepCopy }),
+            offerCopy: inRoom() && ownSlotEmpty(),
+            onLeave(keepCopy) {
+                if (keepCopy && !inRoom()) return;
+                roomEntry.leaveRoom({ keepCopy });
+            },
         }),
     };
 

@@ -171,6 +171,16 @@ describe('installPeopleButton', () => {
         expect(roomEntry.leaveRoom).toHaveBeenCalledExactlyOnceWith({ keepCopy: offered });
     });
 
+    it('does not forget the room when it closed before the player asked to keep a copy', () => {
+        const { roomEntry, change } = install({ kind: 'in-room', players: 2 }, { ownSlotEmpty: true });
+        choose('Leave room');
+
+        change({ kind: 'remembered' });
+        press('Keep a copy and leave');
+
+        expect(roomEntry.leaveRoom).not.toHaveBeenCalled();
+    });
+
     it('follows the room', () => {
         const { change } = install({ kind: 'none' });
 
