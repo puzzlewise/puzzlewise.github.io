@@ -178,6 +178,7 @@ import { createGameSession, type GameSession } from './game-session.js';
 import { createRoomEntry, type RoomEntry } from './room-entry.js';
 import { createOwnSlot, type OwnSlot } from './own-slot.js';
 import { markShowing, readRoomRecord, rememberRoom, ROOM_RECORD_KEY } from './room-record.js';
+import { SAVE_FAILED_TOAST } from './save-coordinator.js';
 import { createTableEdits } from '../interaction/table-edits.js';
 import type { TableEdit } from '../game/table-edit.js';
 import { createShareLinkLoader } from './share-link-loader.js';
@@ -269,6 +270,21 @@ function completeThroughSession(state: GameState): void {
     const { applyMerge, onCompleted } = vi.mocked(createGameSession).mock.calls[0][0];
     const result = { group: state.groups[0], merges: [] } satisfies MergeResult;
     if (applyMerge(state, result, [0])) onCompleted(state);
+}
+
+function failGeometrySaves(): void {
+    const { setItem } = Storage.prototype;
+    const writes = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (
+        this: Storage, key: string, value: string,
+    ) {
+        if (key === STORAGE_KEY) throw new DOMException('quota', 'QuotaExceededError');
+        setItem.call(this, key, value);
+    });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    onTestFinished(() => {
+        writes.mockRestore();
+        warn.mockRestore();
+    });
 }
 
 function createdSession(): GameSession {
@@ -1114,18 +1130,7 @@ describe('bootstrap', () => {
             saveGameContext(11, startedData, 1_000);
             bootstrap(root);
             const deps = startDeps();
-            const realSetItem = Storage.prototype.setItem;
-            const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (
-                this: Storage, key: string, value: string,
-            ) {
-                if (key === STORAGE_KEY) throw new DOMException('quota', 'QuotaExceededError');
-                realSetItem.call(this, key, value);
-            });
-            const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-            onTestFinished(() => {
-                setItem.mockRestore();
-                warn.mockRestore();
-            });
+            failGeometrySaves();
             const unsaved = makeCompletedState();
             unsaved.seed = 12;
             const unsavedData: NewGameData = { ...startedData, source: 'shared' };
@@ -1926,6 +1931,23 @@ describe('bootstrap', () => {
             settleSaves();
             const moved = loadSavedGame();
             expect(moved.status === 'ok' && moved.state.groupsById.get(1)!.position).toEqual({ x: 6, y: 7 });
+        });
+
+        it('still remembers the room when the copy of its puzzle cannot be saved', async () => {
+            const room = await openRoom();
+            const record = localStorage.getItem(ROOM_RECORD_KEY);
+            writes.mockRestore();
+            failGeometrySaves();
+
+            createdRoomEntry().leaveRoom({ keepCopy: true });
+
+            expect(record).not.toBeNull();
+            expect(localStorage.getItem(ROOM_RECORD_KEY)).toBe(record);
+            expect(createdRoomEntry().status()).toEqual({ kind: 'remembered' });
+            expect(sockets[0].closed).toBe(true);
+            expect(createdSession().current()).toBe(room);
+            expect(createdSession().hasPlayableGame()).toBe(true);
+            expect(document.querySelector('.app-toast')?.textContent).toBe(SAVE_FAILED_TOAST);
         });
 
         it('has a table to share only for an own puzzle that is not finished', async () => {

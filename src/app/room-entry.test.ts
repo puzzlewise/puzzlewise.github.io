@@ -33,7 +33,7 @@ describe('createRoomEntry', () => {
     let ensureOwnPuzzle: Mock<() => void>;
     let ownTable: Mock<RoomEntryDeps['ownTable']>;
     let ownPuzzleMoved: Mock<RoomEntryDeps['ownPuzzleMoved']>;
-    let keepRoomPuzzle: Mock<() => void>;
+    let keepRoomPuzzle: Mock<() => boolean>;
     let entry: RoomEntry;
 
     beforeEach(() => {
@@ -65,7 +65,10 @@ describe('createRoomEntry', () => {
         ensureOwnPuzzle = vi.fn(record('own'));
         ownTable = vi.fn(() => ({ state: makeGameState(), order: [] }));
         ownPuzzleMoved = vi.fn(record('moved'));
-        keepRoomPuzzle = vi.fn(record('keep'));
+        keepRoomPuzzle = vi.fn(() => {
+            record('keep')();
+            return true;
+        });
         entry = createEntry(BASE);
     });
 
@@ -730,6 +733,21 @@ describe('createRoomEntry', () => {
             expect(readRoomRecord()).toBeNull();
             expect(calls).toEqual(['keep:false']);
             expect(openRoom.mock.calls[0][3].aborted).toBe(true);
+        });
+
+        it('still remembers the room when the copy could not be saved', async () => {
+            await entry.tryOpen(HASH);
+            const stored = localStorage.getItem(ROOM_RECORD_KEY);
+            keepRoomPuzzle.mockReturnValue(false);
+
+            entry.leaveRoom({ keepCopy: true });
+
+            expect(stored).not.toBeNull();
+            expect(localStorage.getItem(ROOM_RECORD_KEY)).toBe(stored);
+            expect(entry.status()).toEqual({ kind: 'remembered' });
+            expect(openRoom.mock.calls[0][3].aborted).toBe(true);
+            expect(roomDeps.session.uninstall).not.toHaveBeenCalled();
+            expect(ensureOwnPuzzle).not.toHaveBeenCalled();
         });
 
         it.each([true, false])('only forgets a room that is not on screen (copy: %s)', (keepCopy) => {

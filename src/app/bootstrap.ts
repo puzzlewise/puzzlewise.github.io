@@ -259,7 +259,7 @@ export function bootstrap(
         ownPuzzleMoved: (moved) => ownSlot.moved(moved.seed),
         keepRoomPuzzle() {
             const state = session.current();
-            if (state) startNewGameDeps.persistNewPuzzle(state);
+            return state !== undefined && persistNewPuzzle(state);
         },
     });
 
@@ -313,6 +313,13 @@ export function bootstrap(
 
     let savedNewPuzzle: GameState | null = null;
 
+    function persistNewPuzzle(state: GameState): boolean {
+        const saved = saveCoordinator.persistNewPuzzle(state);
+        savedNewPuzzle = saved ? state : null;
+        if (saved) clearGameContext();
+        return saved;
+    }
+
     function replacedGameAnalytics(savedState?: GameState): ReplacedGameData | undefined {
         const installed = session.hasPlayableGame() ? session.current() : undefined;
         if (installed) {
@@ -338,14 +345,7 @@ export function bootstrap(
             applyViewportTransform();
         },
         fitView,
-        persistNewPuzzle: (state) => {
-            if (saveCoordinator.persistNewPuzzle(state)) {
-                savedNewPuzzle = state;
-                clearGameContext();
-            } else {
-                savedNewPuzzle = null;
-            }
-        },
+        persistNewPuzzle,
         onGameAnalytics: (data, state) => {
             puzzleImageLoad.observe(state, data.source === 'shared' ? 'shared' : 'new', data.imagePhotoId);
             currentGameAnalytics = data;

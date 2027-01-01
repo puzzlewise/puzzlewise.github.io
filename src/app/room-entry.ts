@@ -63,7 +63,7 @@ export interface RoomEntryDeps {
     ensureOwnPuzzle(): void;
     ownTable(): { state: GameState; order: readonly number[] } | null;
     ownPuzzleMoved(moved: GameState): void;
-    keepRoomPuzzle(): void;
+    keepRoomPuzzle(): boolean;
 }
 
 export interface RoomEntry {
@@ -292,13 +292,16 @@ export function createRoomEntry({
 
     function leaveRoom({ keepCopy }: { keepCopy: boolean }): void {
         const left = visit;
+        if (keepCopy && left?.installed) {
+            endVisit({ uninstall: false });
+            if (keepRoomPuzzle()) forget(left.invite.room);
+            return;
+        }
         const room = currentInvite()?.room;
         if (room !== undefined) forget(room);
         if (!left) return;
-        const keep = keepCopy && left.installed;
-        endVisit({ uninstall: !keep });
-        if (keep) keepRoomPuzzle();
-        else ensureOwnPuzzle();
+        endVisit();
+        ensureOwnPuzzle();
     }
 
     function endVisit({ uninstall } = { uninstall: true }): boolean {
