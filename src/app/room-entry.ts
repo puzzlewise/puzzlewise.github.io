@@ -3,8 +3,9 @@ import type { TableEdits } from '../interaction/table-edits.js';
 import type { GameState } from '../model/types.js';
 import type { Renderer } from '../renderer/index.js';
 import type { RoomInvite } from '../rooms/protocol.js';
-import { showToast } from '../ui/index.js';
+import { hideLoadingOverlay, showLoadingOverlay, showToast } from '../ui/index.js';
 import type { GameSession } from './game-session.js';
+import { forgetRoom, markShowing, readRoomRecord, rememberRoom } from './room-record.js';
 import { reportRoom } from './room-report.js';
 
 export interface OpenRoomDeps {
@@ -12,7 +13,7 @@ export interface OpenRoomDeps {
     session: Pick<GameSession, 'install' | 'uninstall'>;
     tableEdits: TableEdits;
     renderer: Pick<Renderer, 'renderState' | 'setGroupOrder' | 'setGroupHeld'>;
-    flushSoloSave(): void;
+    parkOwnPuzzle(): void;
     requestFrame: RequestFrame;
     fitView(state: GameState): void;
     onRemoteChange(
@@ -22,6 +23,8 @@ export interface OpenRoomDeps {
     onHeldByOthers(groupIds: readonly number[]): void;
     onRefused(groupIds: readonly number[]): void;
     onRoomClosed(): void;
+    onPlayers(count: number): void;
+    onGone(): void;
 }
 
 export interface RoomHandle {
@@ -45,31 +48,68 @@ export interface RoomCode {
     createRoom(state: GameState, order: readonly number[], base: URL): Promise<CreateResult>;
 }
 
+export type RoomStatus =
+    | { kind: 'none' }
+    | { kind: 'remembered' }
+    | { kind: 'in-room'; players: number };
+
 export interface RoomEntryDeps {
-    loadRoomCode: () => Promise<RoomCode>;
     base: URL | null;
-    roomDeps: Omit<OpenRoomDeps, 'onRoomClosed'>;
+    loadRoomCode: () => Promise<RoomCode>;
+    roomDeps: Omit<OpenRoomDeps, 'onRoomClosed' | 'onPlayers' | 'onGone'>;
     cancelSoloStarts(): void;
     ensureOwnPuzzle(): void;
+    ownTable(): { state: GameState; order: readonly number[] } | null;
+    ownPuzzleMoved(): void;
+    keepRoomPuzzle(): void;
 }
 
 export interface RoomEntry {
     tryOpen(inviteHash: string): Promise<boolean>;
+    resume(): Promise<boolean>;
+    resumeAtBoot(): Promise<boolean>;
+    create(): Promise<RoomInvite | null>;
+    showOwn(): boolean;
+    leaveRoom(options: { keepCopy: boolean }): void;
+    invite(): RoomInvite | null;
+    status(): RoomStatus;
+    onChange(listener: () => void): void;
     inRoom(): boolean;
     heldByOthers(groupId: number): boolean;
-    leave(): boolean;
 }
 
 interface Visit {
+    invite: RoomInvite;
     controller: AbortController;
     installed: boolean;
+    players: number;
     handle: RoomHandle | null;
 }
 
-export function createRoomEntry(
-    { loadRoomCode, base, roomDeps, cancelSoloStarts, ensureOwnPuzzle }: RoomEntryDeps,
-): RoomEntry {
+const COULD_NOT_JOIN = "Couldn't join the room";
+const COULD_NOT_CREATE = "Couldn't create the room";
+
+const CREATE_FAILURES: Record<CreateFailure, string> = {
+    unreachable: "Couldn't reach the room server",
+    'closed-today': 'No more rooms can be created today',
+    'too-many': 'Too many rooms were created from here. Try again in a few minutes.',
+    update: 'Update the app to create a room',
+    refused: "This puzzle can't be shared",
+};
+
+export function createRoomEntry({
+    base,
+    loadRoomCode,
+    roomDeps,
+    cancelSoloStarts,
+    ensureOwnPuzzle,
+    ownTable,
+    ownPuzzleMoved,
+    keepRoomPuzzle,
+}: RoomEntryDeps): RoomEntry {
+    const listeners: (() => void)[] = [];
     let visit: Visit | null = null;
+    let creating: AbortController | null = null;
     let loading = 0;
     let departures = 0;
 
@@ -78,6 +118,26 @@ export function createRoomEntry(
             showToast('This version cannot open rooms');
             return false;
         }
+
+        return open(({ parseInvite }) => {
+            const invite = parseInvite(inviteHash);
+            if (!invite) showToast('Invalid invite link');
+            return invite;
+        }, base);
+    }
+
+    async function resume(): Promise<boolean> {
+        if (!base) return false;
+        const record = readRoomRecord();
+
+        return record ? open(() => record.invite, base) : false;
+    }
+
+    async function resumeAtBoot(): Promise<boolean> {
+        return base && readRoomRecord()?.showing === 'room' ? resume() : false;
+    }
+
+    async function open(inviteFrom: (code: RoomCode) => RoomInvite | null, server: URL): Promise<boolean> {
         const departuresBefore = departures;
         let code: RoomCode | null = null;
         loading += 1;
@@ -89,65 +149,177 @@ export function createRoomEntry(
         loading -= 1;
         if (departures !== departuresBefore) return true;
         if (!code) {
-            showToast("Couldn't join the room");
+            showToast(COULD_NOT_JOIN);
             return false;
         }
-        const invite = code.parseInvite(inviteHash);
-        if (!invite) {
-            showToast('Invalid invite link');
-            return false;
-        }
+        const invite = inviteFrom(code);
+        if (!invite) return false;
+        await join(code.openRoom, invite, server, roomDeps);
 
-        return enter(code.openRoom, invite, base);
+        return true;
     }
 
-    async function enter(openRoom: OpenRoom, invite: RoomInvite, server: URL): Promise<boolean> {
+    async function create(): Promise<RoomInvite | null> {
+        if (!base) return null;
+        const table = ownTable();
+        if (!table) return null;
+        giveUpCreating();
+        const own = new AbortController();
+        creating = own;
+        showLoadingOverlay('Creating room…');
+
+        const created = await requestRoom(table, base);
+        if (own.signal.aborted) return null;
+        creating = null;
+        if (!('invite' in created)) {
+            hideLoadingOverlay();
+            showToast(created.toast);
+            return null;
+        }
+        const { openRoom, invite } = created;
+        const remembered = await join(openRoom, invite, base, { ...roomDeps, fitView: () => {} });
+        if (!remembered) return null;
+        ownPuzzleMoved();
+
+        return invite;
+    }
+
+    async function requestRoom(
+        { state, order }: NonNullable<ReturnType<RoomEntryDeps['ownTable']>>,
+        server: URL,
+    ): Promise<{ openRoom: OpenRoom; invite: RoomInvite } | { toast: string }> {
+        let code: RoomCode;
+        try {
+            code = await loadRoomCode();
+        } catch (error) {
+            reportRoom('failed', 'create', error);
+            return { toast: COULD_NOT_CREATE };
+        }
+        const created = await code.createRoom(state, order, server);
+
+        return 'invite' in created
+            ? { openRoom: code.openRoom, invite: created.invite }
+            : { toast: CREATE_FAILURES[created.failed] };
+    }
+
+    function giveUpCreating(): void {
+        if (!creating) return;
+        creating.abort();
+        creating = null;
+        hideLoadingOverlay();
+    }
+
+    async function join(
+        openRoom: OpenRoom,
+        invite: RoomInvite,
+        server: URL,
+        deps: RoomEntryDeps['roomDeps'],
+    ): Promise<boolean> {
+        giveUpCreating();
         endVisit();
         cancelSoloStarts();
-        const own: Visit = { controller: new AbortController(), installed: false, handle: null };
+        const own: Visit = {
+            invite, controller: new AbortController(), installed: false, players: 0, handle: null,
+        };
         visit = own;
 
         const handle = await openRoom(invite, server, {
-            ...roomDeps,
+            ...deps,
             session: {
                 install(state) {
                     own.installed = true;
-                    roomDeps.session.install(state);
+                    deps.session.install(state);
                 },
-                uninstall: () => roomDeps.session.uninstall(),
+                uninstall: () => deps.session.uninstall(),
             },
+            onPlayers(count) {
+                own.players = count;
+                changed();
+            },
+            onGone: () => forget(invite.room),
             onRoomClosed() {
                 visit = null;
+                changed();
                 ensureOwnPuzzle();
             },
         }, own.controller.signal);
 
         own.handle = handle;
-        if (handle || visit !== own) return true;
-        visit = null;
-        ensureOwnPuzzle();
-        return true;
+        if (visit !== own) return false;
+        if (!handle) {
+            visit = null;
+            changed();
+            ensureOwnPuzzle();
+            return false;
+        }
+        const remembered = rememberRoom(invite);
+        changed();
+
+        return remembered;
     }
 
-    function leave(): boolean {
+    function showOwn(): boolean {
         departures += 1;
+        giveUpCreating();
+        const room = visit?.invite.room ?? null;
         const left = endVisit();
+        markShowing('own', room);
+        changed();
+
         return left || loading > 0;
     }
 
-    function endVisit(): boolean {
+    function leaveRoom({ keepCopy }: { keepCopy: boolean }): void {
+        const left = visit;
+        const room = currentInvite()?.room;
+        if (room !== undefined) forget(room);
+        if (!left) return;
+        const keep = keepCopy && left.installed;
+        endVisit({ uninstall: !keep });
+        if (keep) keepRoomPuzzle();
+        else ensureOwnPuzzle();
+    }
+
+    function endVisit({ uninstall } = { uninstall: true }): boolean {
         const left = visit;
         if (!left) return false;
         visit = null;
         left.controller.abort();
-        if (left.installed) roomDeps.session.uninstall();
+        if (left.installed && uninstall) roomDeps.session.uninstall();
+        changed();
+
         return true;
+    }
+
+    function forget(room: string): void {
+        forgetRoom(room);
+        changed();
+    }
+
+    function currentInvite(): RoomInvite | null {
+        return visit?.invite ?? readRoomRecord()?.invite ?? null;
+    }
+
+    function status(): RoomStatus {
+        if (visit?.installed) return { kind: 'in-room', players: visit.players };
+        return { kind: readRoomRecord() ? 'remembered' : 'none' };
+    }
+
+    function changed(): void {
+        for (const listener of listeners) listener();
     }
 
     return {
         tryOpen,
+        resume,
+        resumeAtBoot,
+        create,
+        showOwn,
+        leaveRoom,
+        invite: currentInvite,
+        status,
+        onChange: (listener) => { listeners.push(listener); },
         inRoom: () => visit?.installed ?? false,
         heldByOthers: (groupId) => visit?.handle?.heldByOthers(groupId) ?? false,
-        leave,
     };
 }

@@ -41,6 +41,7 @@ export async function openRoom(
     let installed = false;
     let sync: RoomSync | null = null;
     let outlined: readonly number[] = [];
+    let playerCount = 0;
     let arrive: (message: ServerMessage | null) => void = () => {};
 
     showLoadingOverlay(undefined, { onCancel: close });
@@ -114,7 +115,7 @@ export async function openRoom(
     }
 
     function enter(state: GameState, { order, acked, holds, players, you }: Incoming<'snapshot'>): RoomSync {
-        deps.flushSoloSave();
+        deps.parkOwnPuzzle();
         installed = true;
         session.install(state);
         renderer.setGroupOrder(order);
@@ -127,7 +128,7 @@ export async function openRoom(
             setOrder: (next) => renderer.setGroupOrder(next),
             onChanged: (change) => deps.onRemoteChange(state, change),
             onHolds: showHolds,
-            onPlayers: () => {},
+            onPlayers: ({ length }) => showPlayers(length),
             onRefused(groupIds) {
                 deps.onRefused(groupIds);
                 renderer.renderState(state);
@@ -142,8 +143,15 @@ export async function openRoom(
         const heldAtStart = holdsOfOthers(holds, you);
         if (heldAtStart.size > 0) showHolds(heldAtStart);
         hideLoadingOverlay();
+        showPlayers(players.length);
 
         return started;
+    }
+
+    function showPlayers(count: number): void {
+        if (count === playerCount) return;
+        playerCount = count;
+        deps.onPlayers(count);
     }
 
     function showHolds(holds: ReadonlyMap<number, number>): void {
@@ -161,6 +169,7 @@ export async function openRoom(
         reportRoom('closed', reason, detail);
         close();
         if (installed) session.uninstall();
+        if (reason === 'gone') deps.onGone();
         showToast(toast);
         if (installed) deps.onRoomClosed();
     }
@@ -173,6 +182,7 @@ export async function openRoom(
         arrive(null);
         connection.close();
         sync?.stop();
+        for (const id of outlined) renderer.setGroupHeld(id, null);
         if (joining) hideLoadingOverlay();
     }
 }

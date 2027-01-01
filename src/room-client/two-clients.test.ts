@@ -28,6 +28,7 @@ interface Player {
     sync: RoomSync;
     connection: RoomConnection;
     refused: number[][];
+    players: number[];
 }
 
 describe('players in a room on a real room server', { timeout: TEST_TIMEOUT_MS }, () => {
@@ -101,6 +102,18 @@ describe('players in a room on a real room server', { timeout: TEST_TIMEOUT_MS }
         a.connection.close();
         await vi.waitFor(() => expect(b.sync.heldByOthers(mate)).toBe(false), WAIT);
         expect(tableOf(b)).toEqual(tableOf(a));
+    });
+
+    it('counts every connected player, the player included', async () => {
+        const a = await join();
+        expect(a.players).toEqual([1]);
+
+        const b = await join();
+        expect(b.players).toEqual([2]);
+        await vi.waitFor(() => expect(a.players).toEqual([1, 2]), WAIT);
+
+        b.connection.close();
+        await vi.waitFor(() => expect(a.players).toEqual([1, 2, 1]), WAIT);
     });
 
     it.each([
@@ -190,6 +203,7 @@ describe('players in a room on a real room server', { timeout: TEST_TIMEOUT_MS }
 
         const edits = createTableEdits({ getState: () => state, renderer: createFakeRenderer() });
         const refused: number[][] = [];
+        const players = [initial.players.length];
         const started = startGlidingSync({
             state,
             tableEdits: edits,
@@ -198,7 +212,7 @@ describe('players in a room on a real room server', { timeout: TEST_TIMEOUT_MS }
             setOrder: () => {},
             onChanged: () => {},
             onHolds: () => {},
-            onPlayers: () => {},
+            onPlayers: ({ length }) => players.push(length),
             onRefused: (ids) => refused.push([...ids]),
             onBroken: () => ends.push('broken'),
             requestFrame: (callback) => { setTimeout(callback, 0); },
@@ -207,7 +221,7 @@ describe('players in a room on a real room server', { timeout: TEST_TIMEOUT_MS }
         for (const message of waiting.splice(0)) started.receive(message);
         sync = started;
 
-        return { state, edits, sync: started, connection, refused };
+        return { state, edits, sync: started, connection, refused, players };
     }
 });
 

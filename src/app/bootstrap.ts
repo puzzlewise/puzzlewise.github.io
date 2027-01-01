@@ -20,6 +20,7 @@ import { startNewGame, type StartNewGameDeps } from './start-new-game.js';
 import { loadSharedPuzzle, type LoadSharedPuzzleDeps } from './load-shared-puzzle.js';
 import { createShareLinkLoader } from './share-link-loader.js';
 import { runBootSequence, type BootSequenceDeps } from './boot-sequence.js';
+import { createOwnSlot } from './own-slot.js';
 import { createRoomEntry } from './room-entry.js';
 import { roomsBaseUrl } from './rooms-config.js';
 import { takeInviteHash } from './invite-hash.js';
@@ -161,8 +162,12 @@ export function bootstrap(
         syncRotationUi: RotationUi['syncVisibility'],
     ): (state: GameState) => void {
         return (state) => {
-            if (roomEntry.inRoom()) puzzleImageLoad.forget();
-            else puzzleImageLoad.abandon();
+            if (roomEntry.inRoom()) {
+                puzzleImageLoad.forget();
+            } else {
+                puzzleImageLoad.abandon();
+                ownSlot.shown();
+            }
             cancelBoundsWarmup();
             cancelBoundsWarmup = runInIdleChunks([...state.piecesById.values()], warmEdgePathBounds);
             currentGameAnalytics = null;
@@ -196,6 +201,14 @@ export function bootstrap(
         requestFrame,
     });
 
+    const ownSlot = createOwnSlot({
+        session,
+        inRoom: () => roomEntry.inRoom(),
+        selectedGroupIds: () => selectionManager.selectedGroupIds,
+        viewport: () => viewportTransform.getState(),
+        flushSave: () => saveCoordinator.flush(),
+    });
+
     let soloIntent = new AbortController();
 
     const loadRoomCode = () => import('../room-client/open-room.js');
@@ -208,7 +221,7 @@ export function bootstrap(
             session,
             tableEdits,
             renderer,
-            flushSoloSave: () => saveCoordinator.flush(),
+            parkOwnPuzzle: () => ownSlot.park(),
             requestFrame,
             fitView: (state) => zoomToFitTable(state, viewportFitDeps),
             onRemoteChange(state, { merged }) {
@@ -239,10 +252,20 @@ export function bootstrap(
             soloIntent = new AbortController();
         },
         ensureOwnPuzzle,
+        ownTable() {
+            const state = session.current();
+            if (!state || state.completed || roomEntry.inRoom() || !session.hasPlayableGame()) return null;
+            return { state, order: renderer.groupOrder() };
+        },
+        ownPuzzleMoved: () => ownSlot.moved(),
+        keepRoomPuzzle() {
+            const state = session.current();
+            if (state) startNewGameDeps.persistNewPuzzle(state);
+        },
     });
 
     async function startOutsideRoom(start: (superseded: AbortSignal) => Promise<void>): Promise<void> {
-        const leftRoom = roomEntry.leave();
+        const leftRoom = roomEntry.showOwn();
         const superseded = soloIntent.signal;
         try {
             await start(superseded);
@@ -388,7 +411,7 @@ export function bootstrap(
         attemptRescue: () => pwaUpdates.attemptShareLinkRescue(),
     });
 
-    function boot(sources: Pick<BootSequenceDeps, 'tryOpenRoom' | 'tryLoadShared'>): void {
+    function boot(sources: Pick<BootSequenceDeps, 'tryOpenRoom' | 'tryLoadShared' | 'tryResumeRoom'>): void {
         const superseded = soloIntent.signal;
         void runBootSequence({
             ...sources,
@@ -397,6 +420,7 @@ export function bootstrap(
             viewportTransform,
             applyTransform: applyViewportTransform,
             superseded,
+            loadSaved: () => ownSlot.load(),
             isRescueReloadPending: () => shareLinks.isRescueReloadPending(),
             start: (gridSize, options) => startNewGame(gridSize, options, { ...startNewGameDeps, superseded }),
             onResumed: (state) => {
@@ -417,6 +441,7 @@ export function bootstrap(
     boot({
         tryOpenRoom: async () => bootInvite !== null && roomEntry.tryOpen(bootInvite),
         tryLoadShared: () => shareLinks.tryLoad(),
+        tryResumeRoom: () => roomEntry.resumeAtBoot(),
     });
 
     window.addEventListener('hashchange', () => {

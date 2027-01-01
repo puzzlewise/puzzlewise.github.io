@@ -43,6 +43,8 @@ describe('openRoom', () => {
     let onHeldByOthers: Mock<OpenRoomDeps['onHeldByOthers']>;
     let onRefused: Mock<OpenRoomDeps['onRefused']>;
     let onRoomClosed: Mock<OpenRoomDeps['onRoomClosed']>;
+    let onPlayers: Mock<OpenRoomDeps['onPlayers']>;
+    let onGone: Mock<OpenRoomDeps['onGone']>;
     let deps: OpenRoomDeps;
 
     beforeEach(() => {
@@ -67,6 +69,8 @@ describe('openRoom', () => {
         onHeldByOthers = vi.fn();
         onRefused = vi.fn();
         onRoomClosed = vi.fn();
+        onPlayers = vi.fn();
+        onGone = vi.fn();
         deps = {
             container: document.createElement('div'),
             session: {
@@ -81,7 +85,7 @@ describe('openRoom', () => {
             },
             tableEdits,
             renderer,
-            flushSoloSave: () => { calls.push('flush'); },
+            parkOwnPuzzle: () => { calls.push('park'); },
             requestFrame(run) {
                 frames.requestFrame(() => run(frames.now()));
                 return () => {};
@@ -91,6 +95,8 @@ describe('openRoom', () => {
             onHeldByOthers,
             onRefused,
             onRoomClosed,
+            onPlayers,
+            onGone,
         };
     });
 
@@ -158,13 +164,13 @@ describe('openRoom', () => {
         return { t: 'commit', by, groups: [[id, x, 5, 0]], merges: [], raised: [], released: [id] };
     }
 
-    it("keeps the solo save, then shows the room's table in the room's order", async () => {
+    it("parks the own puzzle, then shows the room's table in the room's order", async () => {
         const opening = join();
         expect(overlay()).not.toBeNull();
         await answerJoin({ holds: [[1, OTHER]] });
         const handle = await opening;
 
-        expect(calls).toEqual(['flush', 'install', 'order 1,0', 'fit']);
+        expect(calls).toEqual(['park', 'install', 'order 1,0', 'fit']);
         expect(current!.groups.map(({ id }) => id)).toEqual(request.groups.map(([id]) => id));
         expect(handle!.heldByOthers(1)).toBe(true);
         expect(handle!.heldByOthers(0)).toBe(false);
@@ -293,7 +299,7 @@ describe('openRoom', () => {
 
         expect(await opening).toBeNull();
         expect(showToast).toHaveBeenCalledExactlyOnceWith("Couldn't join the room");
-        expect(calls).toEqual(['flush', 'uninstall']);
+        expect(calls).toEqual(['park', 'uninstall']);
         expect(onRoomClosed).toHaveBeenCalledOnce();
         expect(overlay()).toBeNull();
         expect(socket.closed).toBe(true);
@@ -330,6 +336,48 @@ describe('openRoom', () => {
         expect(calls).toEqual(['render', 'order 0,1', 'changed']);
     });
 
+    it('counts everyone in the room as it comes on screen and whenever that changes', async () => {
+        await openedRoom();
+        expect(onPlayers.mock.calls).toEqual([[2]]);
+
+        send({ t: 'joined', color: 2 });
+        send({ t: 'left', color: OTHER });
+        send({ t: 'left', color: 2 });
+        expect(onPlayers.mock.calls).toEqual([[2], [3], [2], [1]]);
+
+        sendSnapshot({ players: [ME] });
+        expect(onPlayers).toHaveBeenCalledTimes(4);
+    });
+
+    it('counts nobody when the room is not shown', async () => {
+        const opening = join();
+        await answerJoin({ groups: [request.groups[0]] });
+        await opening;
+
+        expect(onPlayers).not.toHaveBeenCalled();
+    });
+
+    it('says that the room is gone before the player reads it', async () => {
+        const opening = join();
+        socket.closeWith(CLOSE.gone);
+        await opening;
+
+        expect(onGone).toHaveBeenCalledOnce();
+        expect(onGone.mock.invocationCallOrder[0])
+            .toBeLessThan(vi.mocked(showToast).mock.invocationCallOrder[0]);
+    });
+
+    it.each([CLOSE.full, CLOSE.update, CLOSE.closedToday, 1006])(
+        'does not take a refusal with code %i for a room that is gone',
+        async (code) => {
+            const opening = join();
+            socket.closeWith(code);
+            await opening;
+
+            expect(onGone).not.toHaveBeenCalled();
+        },
+    );
+
     describe('pieces other players hold', () => {
         const heldCalls = () => renderer.setGroupHeld.mock.calls;
 
@@ -362,6 +410,15 @@ describe('openRoom', () => {
             sendSnapshot({ holds: [[1, OTHER]] });
 
             expect(calls).toEqual(['render', 'order 1,0', `held 1 ${PLAYER_COLORS[OTHER]}`]);
+        });
+
+        it('lose their outlines when the room is closed', async () => {
+            const handle = await openedRoom({ holds: [[0, OTHER], [1, OTHER]] });
+            renderer.setGroupHeld.mockClear();
+
+            handle.close();
+
+            expect(heldCalls()).toEqual([[0, null], [1, null]]);
         });
 
         it('are passed on when the room refuses them to the player', async () => {

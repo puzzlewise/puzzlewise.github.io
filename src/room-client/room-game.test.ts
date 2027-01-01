@@ -1,3 +1,7 @@
+/**
+ * @vitest-environment jsdom
+ */
+
 import { beforeAll, describe, expect, it } from 'vitest';
 import { applyProgress } from '../game/reconstruct-groups.js';
 import { absorbGroup } from '../game/absorb-group.js';
@@ -6,6 +10,7 @@ import { rotateGroup } from '../game/rotate-group.js';
 import { applyTableEdit, readGroupTransforms } from '../game/table-edit.js';
 import { getBorderEdges, getWorldPosition, moveGroup } from '../model/helpers.js';
 import type { GameState, PieceGroup, Point } from '../model/types.js';
+import { loadSavedGame, saveNewPuzzle } from '../persistence/index.js';
 import { preloadTracedTabGenerator } from '../puzzle/topology/traced-tab-loader.js';
 import { digestMateGraph, indexMates } from '../rooms/mate-graph.js';
 import { parseCreateRequest } from '../rooms/parse.js';
@@ -129,6 +134,23 @@ describe('applyRoomTable', () => {
     });
 });
 
+describe('a room game kept as a copy', () => {
+    it('loads again with its merged groups where they were', async () => {
+        const sender = newGame({ cutStyle: 'classic', rotationMode: 'free' }, { cols: 3, rows: 2 });
+        const joined = joinTwoGroups(sender, 'higher');
+        rotateGroup(joined, sender.piecesById, 37);
+        moveGroup(joined, { x: 123.25, y: -67.5 });
+        const game = await receive(createRequestOf(sender, orderOf(sender)));
+
+        expect(saveNewPuzzle(game)).toBe('ok');
+        const loaded = loadSavedGame();
+
+        if (loaded.status !== 'ok') throw new Error(loaded.status);
+        expect(loaded.state.groups.map(layoutOf)).toEqual(game.groups.map(layoutOf));
+        expect(Math.max(...loaded.state.groups.map(({ pieces }) => pieces.size))).toBe(2);
+    });
+});
+
 describe('a merge made in a room', () => {
     it.each([
         { from: 0, into: 1 },
@@ -239,6 +261,10 @@ function orderOf(state: GameState): number[] {
 
 function wireIdOf(group: PieceGroup): number {
     return Math.min(...group.pieces.keys());
+}
+
+function layoutOf({ id, pieces, position, rotation }: PieceGroup): unknown {
+    return { id, pieces: [...pieces], position, rotation };
 }
 
 function withPieces(groups: WireGroup[], groupId: number, pieces: number[]): WireGroup[] {
