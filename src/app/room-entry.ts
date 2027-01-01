@@ -129,10 +129,9 @@ export function createRoomEntry({
     }
 
     async function resume(): Promise<boolean> {
-        if (!base) return false;
-        const record = currentRecord();
+        if (!base || !currentRecord()) return false;
 
-        return record ? open(() => record.invite, base) : false;
+        return open(() => currentRecord()?.invite ?? null, base);
     }
 
     async function resumeAtBoot(): Promise<boolean> {

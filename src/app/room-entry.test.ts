@@ -350,6 +350,40 @@ describe('createRoomEntry', () => {
         });
     });
 
+    describe('resume while the room code loads', () => {
+        let finishLoading: () => void;
+
+        beforeEach(() => {
+            rememberRoom(INVITE);
+            loadRoomCode.mockImplementation(() => new Promise((resolve) => {
+                finishLoading = () => resolve(code);
+            }));
+        });
+
+        it('does not open a room that was left meanwhile', async () => {
+            const resuming = entry.resume();
+
+            entry.leaveRoom({ keepCopy: false });
+            finishLoading();
+
+            expect(await resuming).toBe(false);
+            expect(openRoom).not.toHaveBeenCalled();
+            expect(readRoomRecord()).toBeNull();
+            expect(showToast).not.toHaveBeenCalled();
+        });
+
+        it('opens the room that took its place meanwhile', async () => {
+            const resuming = entry.resume();
+
+            rememberRoom(OTHER_INVITE);
+            finishLoading();
+
+            expect(await resuming).toBe(true);
+            expect(openRoom).toHaveBeenCalledExactlyOnceWith(OTHER_INVITE, BASE, expect.anything(), expect.any(AbortSignal));
+            expect(readRoomRecord()).toEqual({ invite: OTHER_INVITE, showing: 'room' });
+        });
+    });
+
     describe('resumeAtBoot', () => {
         it.each([
             ['there is no record', () => {}, BASE],
