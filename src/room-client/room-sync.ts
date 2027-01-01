@@ -21,7 +21,7 @@ export interface RoomSyncDeps {
     connection: Pick<RoomConnection, 'send' | 'setHolding'>;
     initial: { acked: number; holds: readonly WireHold[]; players: readonly number[]; you: number };
     setOrder(order: readonly number[]): void;
-    onChanged(change: { merged: boolean; removedGroupIds: readonly number[] }): void;
+    onChanged(change: { merged: boolean }): void;
     onHolds(holds: ReadonlyMap<number, number>): void;
     onPlayers(players: readonly number[], you: number): void;
     onRefused(groups: readonly number[]): void;
@@ -166,7 +166,7 @@ export function startRoomSync({
         changeHolds((next) => {
             for (const id of groups) next.set(id, by);
         });
-        onChanged({ merged: false, removedGroupIds: [] });
+        onChanged({ merged: false });
     }
 
     function receiveMove({ groups }: Incoming<'move'>): void {
@@ -191,7 +191,7 @@ export function startRoomSync({
         changeHolds((next) => {
             for (const id of [...released, ...removedGroupIds]) next.delete(id);
         });
-        onChanged({ merged: merges.length > 0, removedGroupIds });
+        onChanged({ merged: merges.length > 0 });
     }
 
     function receiveAck({ n, skipped }: Incoming<'ack'>): void {
@@ -214,7 +214,7 @@ export function startRoomSync({
         const corrections = skipped.filter(([id]) => isSettled(id)).map(fromWire);
         if (corrections.length > 0 && !apply({ kind: 'move', groups: corrections })) return;
         const reasserted = reassert(answered, skipped, isSettled);
-        if (corrections.length > 0 || reasserted) onChanged({ merged: false, removedGroupIds: [] });
+        if (corrections.length > 0 || reasserted) onChanged({ merged: false });
     }
 
     function forgetPreviousHolders(grab: GrabMessage, skipped: readonly WireTransform[]): void {
@@ -268,7 +268,7 @@ export function startRoomSync({
         players = [...snapshot.players];
         onHolds(new Map(holds));
         onPlayers(players, you);
-        onChanged({ merged: true, removedGroupIds: [] });
+        onChanged({ merged: true });
         moves.add(keptOnTable.map(({ id }) => id).filter((id) => held.has(id)));
     }
 
