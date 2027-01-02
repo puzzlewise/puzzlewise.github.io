@@ -148,8 +148,6 @@ export { showToast } from './toast.js';
 export { createPeopleButton } from './people-button.js';
 export type { PeopleMenuItem, PeopleView } from './people-button.js';
 
-export { createShareControl } from './share-control.js';
-
 export {
     showCreateRoomDialog,
     showInviteDialog,
