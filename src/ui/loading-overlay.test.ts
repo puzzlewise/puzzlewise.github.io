@@ -5,6 +5,8 @@ import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from 
 import {
     showLoadingOverlay,
     hideLoadingOverlay,
+    loadingOverlayInUse,
+    loadingOverlayCancelsWith,
     yieldForPaint,
 } from './loading-overlay.js';
 import indexHtml from '../../index.html?raw';
@@ -295,5 +297,39 @@ describe('loading-overlay', () => {
         hideLoadingOverlay();
 
         expect(document.activeElement).toBe(before);
+    });
+
+    it('is not in use while only the overlay the page ships with is up', () => {
+        document.body.innerHTML = '<div class="loading-overlay"></div>';
+
+        expect(loadingOverlayInUse()).toBe(false);
+    });
+
+    it('is in use from the moment it is shown until it is hidden', () => {
+        showLoadingOverlay();
+        expect(loadingOverlayInUse()).toBe(true);
+
+        hideLoadingOverlay();
+
+        expect(loadingOverlayInUse()).toBe(false);
+    });
+
+    it('is not in use once the overlay it showed is gone from the page', () => {
+        showLoadingOverlay();
+
+        document.body.replaceChildren();
+
+        expect(loadingOverlayInUse()).toBe(false);
+    });
+
+    it('knows which handler its Cancel runs', () => {
+        const mine = vi.fn();
+        expect(loadingOverlayCancelsWith(mine)).toBe(false);
+
+        showLoadingOverlay(undefined, { onCancel: mine });
+        expect(loadingOverlayCancelsWith(mine)).toBe(true);
+
+        showLoadingOverlay(undefined, { onCancel: vi.fn() });
+        expect(loadingOverlayCancelsWith(mine)).toBe(false);
     });
 });

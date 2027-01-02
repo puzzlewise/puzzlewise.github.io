@@ -160,6 +160,8 @@ export type { UpdateAvailableIndicatorOptions } from './update-available-indicat
 export {
     showLoadingOverlay,
     hideLoadingOverlay,
+    loadingOverlayInUse,
+    loadingOverlayCancelsWith,
     yieldForPaint,
 } from './loading-overlay.js';
 export type { ShowLoadingOverlayOptions } from './loading-overlay.js';

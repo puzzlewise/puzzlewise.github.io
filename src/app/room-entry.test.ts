@@ -14,7 +14,7 @@ import { readRoomRecord, rememberRoom, markShowing, ROOM_RECORD_KEY } from './ro
 vi.mock('../ui/toast.js', () => ({ showToast: vi.fn() }));
 
 import { showToast } from '../ui/toast.js';
-import { hideLoadingOverlay } from '../ui/index.js';
+import { hideLoadingOverlay, showLoadingOverlay } from '../ui/index.js';
 
 const HASH = '#r=0123456789abcdef.0123456789abcdef0123456789abcdef';
 const INVITE = { room: '0123456789abcdef', key: '0123456789abcdef0123456789abcdef' };
@@ -415,6 +415,56 @@ describe('createRoomEntry', () => {
             expect(await resuming).toBe(true);
             expect(openRoom).toHaveBeenCalledExactlyOnceWith(OTHER_INVITE, BASE, expect.anything(), expect.any(AbortSignal));
             expect(readRoomRecord()).toEqual({ invite: OTHER_INVITE, showing: 'room' });
+        });
+    });
+
+    describe('opening while the loading overlay is in use', () => {
+        it("leaves another operation's overlay and Cancel alone when the invite cannot be read", async () => {
+            const cancelOther = vi.fn();
+            showLoadingOverlay('Loading shared puzzle…', { onCancel: cancelOther });
+            code.parseInvite = () => null;
+
+            const opening = entry.tryOpen(HASH);
+            expect(overlayText()).toBe('Loading shared puzzle…');
+            expect(await opening).toBe(false);
+
+            expect(overlayText()).toBe('Loading shared puzzle…');
+            cancel();
+            expect(cancelOther).toHaveBeenCalledOnce();
+        });
+
+        it('keeps the Cancel of a room being created, so that it still stops the create', async () => {
+            let answer!: (result: CreateResult) => void;
+            vi.mocked(code.createRoom).mockImplementation(() => new Promise((resolve) => { answer = resolve; }));
+            code.parseInvite = () => null;
+            const creating = entry.create();
+            await vi.waitFor(() => expect(code.createRoom).toHaveBeenCalled());
+
+            expect(await entry.tryOpen(HASH)).toBe(false);
+            expect(overlayText()).toBe('Creating room…');
+            cancel();
+            answer({ invite: INVITE });
+
+            expect(await creating).toBeNull();
+            expect(openRoom).not.toHaveBeenCalled();
+            expect(overlayText()).toBeNull();
+        });
+
+        it('keeps its own overlay until the last room waiting for the code has an answer', async () => {
+            let finishLoading!: () => void;
+            loadRoomCode
+                .mockRejectedValueOnce(new Error('offline'))
+                .mockImplementationOnce(() => new Promise((resolve) => { finishLoading = () => resolve(code); }));
+            code.parseInvite = () => null;
+            const first = entry.tryOpen(HASH);
+            const second = entry.tryOpen(HASH);
+
+            expect(await first).toBe(false);
+            expect(overlayText()).toBe('Building puzzle…');
+            finishLoading();
+
+            expect(await second).toBe(false);
+            expect(overlayText()).toBeNull();
         });
     });
 

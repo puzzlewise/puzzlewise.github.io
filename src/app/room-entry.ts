@@ -3,7 +3,9 @@ import type { TableEdits } from '../interaction/table-edits.js';
 import type { GameState } from '../model/types.js';
 import type { Renderer } from '../renderer/index.js';
 import type { RoomInvite } from '../rooms/protocol.js';
-import { hideLoadingOverlay, showLoadingOverlay, showToast } from '../ui/index.js';
+import {
+    hideLoadingOverlay, loadingOverlayCancelsWith, loadingOverlayInUse, showLoadingOverlay, showToast,
+} from '../ui/index.js';
 import type { GameSession } from './game-session.js';
 import { forgetRoom, markShowing, readRoomRecord, rememberRoom, type RoomRecord } from './room-record.js';
 import { reportRoom } from './room-report.js';
@@ -143,7 +145,7 @@ export function createRoomEntry({
         const departuresBefore = departures;
         const own = new AbortController();
         opening.add(own);
-        showLoadingOverlay(undefined, { onCancel: giveUpOpening });
+        if (!loadingOverlayInUse()) showLoadingOverlay(undefined, { onCancel: giveUpOpening });
         loading += 1;
         const code = await Promise.race([roomCodeOrNull(), aborted(own.signal)]);
         loading -= 1;
@@ -152,7 +154,7 @@ export function createRoomEntry({
         if (departures !== departuresBefore) return true;
         const invite = code ? inviteFrom(code) : null;
         if (!code || !invite) {
-            hideLoadingOverlay();
+            if (opening.size === 0 && loadingOverlayCancelsWith(giveUpOpening)) hideLoadingOverlay();
             if (!code) showToast(COULD_NOT_JOIN);
             return false;
         }
