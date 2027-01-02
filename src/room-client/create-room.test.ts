@@ -74,14 +74,23 @@ describe('createRoom', () => {
         ['a 429 that gives no reason', () => new Response(null, { status: 429 }), 'unknown', 429],
         ['a 426 whose reason is not text', () => Response.json({ error: 426 }, { status: 426 }), 'unknown', 426],
         ['a success that is not a 201', () => Response.json({ room: ROOM, key: KEY }), 'unknown', 200],
-        ['a body that is not JSON', () => new Response(`${KEY} oops`, { status: 201 }), 'unknown', 201],
-        ['a body that is not an invite', () => Response.json({ room: 'x', key: KEY }, { status: 201 }), 'unknown', 201],
-        ['an empty JSON body', () => new Response('null', { status: 201 }), 'unknown', 201],
     ])('names the reason for %s, and reports only the status', async (_name, response, failed, status) => {
         fetchMock.mockResolvedValue(response());
 
         expect(await createRoom(state, [], BASE)).toEqual({ failed });
 
         expect(reportRoom).toHaveBeenCalledExactlyOnceWith('failed', 'create', status);
+    });
+
+    it.each<[string, () => Response]>([
+        ['a body that is not JSON', () => new Response(`${KEY} oops`, { status: 201 })],
+        ['a body that is not an invite', () => Response.json({ room: 'x', key: KEY }, { status: 201 })],
+        ['an empty JSON body', () => new Response('null', { status: 201 })],
+    ])('reports a created room it cannot read the invite of, without its body: %s', async (_name, response) => {
+        fetchMock.mockResolvedValue(response());
+
+        expect(await createRoom(state, [], BASE)).toEqual({ failed: 'unknown' });
+
+        expect(reportRoom).toHaveBeenCalledExactlyOnceWith('failed', 'create', new Error('unreadable invite'));
     });
 });

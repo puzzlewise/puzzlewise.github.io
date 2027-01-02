@@ -30,7 +30,7 @@ export async function createRoom(state: GameState, order: readonly number[], bas
     const answer = await readAnswer(response);
     const invite = response.status === 201 ? inviteIn(answer) : null;
     if (invite) return { invite };
-    reportRoom('failed', 'create', response.status);
+    reportRoom('failed', 'create', response.status === 201 ? new Error('unreadable invite') : response.status);
 
     return { failed: failureIn(answer) };
 }
