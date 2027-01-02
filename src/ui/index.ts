@@ -145,12 +145,23 @@ export type { CompletionOverlayOptions } from './completion-overlay.js';
 
 export { showToast } from './toast.js';
 
+export { createPeopleButton } from './people-button.js';
+export type { PeopleMenuItem, PeopleView } from './people-button.js';
+
+export {
+    showCreateRoomDialog,
+    showInviteDialog,
+    showLeaveRoomDialog,
+} from './room-dialogs.js';
+
 export { createUpdateAvailableIndicator } from './update-available-indicator.js';
 export type { UpdateAvailableIndicatorOptions } from './update-available-indicator.js';
 
 export {
     showLoadingOverlay,
     hideLoadingOverlay,
+    loadingOverlayInUse,
+    loadingOverlayCancelsWith,
     yieldForPaint,
 } from './loading-overlay.js';
 export type { ShowLoadingOverlayOptions } from './loading-overlay.js';

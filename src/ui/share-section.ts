@@ -4,14 +4,12 @@ import {
     gameStateToPayload,
     hasShareableProgress,
 } from '../sharing/index.js';
-import { isWebShareAvailable, sharePuzzle } from './share.js';
+import { createShareControl } from './share-control.js';
 import { showToast } from './toast.js';
 import { track, sanitizeErrorReason } from '../analytics/index.js';
 import { loadColorPreference } from './background-color.js';
 
 export function buildShareSection(state: GameState, baseUrl: string): HTMLElement {
-    const webShareAvailable = isWebShareAvailable();
-
     const section = document.createElement('section');
     section.className = 'info-section share-section';
 
@@ -44,21 +42,6 @@ export function buildShareSection(state: GameState, baseUrl: string): HTMLElemen
     hint.dataset.testid = 'share-progress-hint';
     section.appendChild(hint);
 
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'share-primary-btn';
-    button.dataset.testid = 'share-primary-btn';
-    button.textContent = webShareAvailable ? 'Share\u2026' : 'Copy link';
-    section.appendChild(button);
-
-    const preview = document.createElement('input');
-    preview.type = 'text';
-    preview.readOnly = true;
-    preview.className = 'share-url-preview';
-    preview.dataset.testid = 'share-url-preview';
-    preview.addEventListener('focus', () => preview.select());
-    section.appendChild(preview);
-
     const progressAvailable = hasShareableProgress(state);
     const completed = state.completed;
     if (!progressAvailable && completed) {
@@ -80,29 +63,26 @@ export function buildShareSection(state: GameState, baseUrl: string): HTMLElemen
         return buildShareUrl(baseUrl, payload);
     }
 
-    function refreshPreview(): void {
-        preview.value = currentUrl();
-    }
-    refreshPreview();
-    checkbox.addEventListener('change', refreshPreview);
-
-    button.addEventListener('click', () => {
-        const includesProgress = checkbox.checked && !checkbox.disabled;
-        track('puzzle-shared', { source: 'help-modal', includesProgress });
-        void sharePuzzle({
-            url: currentUrl(),
-            title: 'Puzzlewise',
-            text: 'Have a go at this puzzle!',
-            onClipboardFallback: () => showToast('Link copied to clipboard'),
-            onError: (e) => {
-                track('share-failed', {
-                    source: 'help-modal',
-                    reason: sanitizeErrorReason(e),
-                });
-                showToast(`Couldn't share: ${e.message}`);
-            },
-        });
+    const share = createShareControl({
+        url: currentUrl,
+        title: 'Puzzlewise',
+        text: 'Have a go at this puzzle!',
+        onShare: () => {
+            const includesProgress = checkbox.checked && !checkbox.disabled;
+            track('puzzle-shared', { source: 'help-modal', includesProgress });
+        },
+        onError: (e) => {
+            track('share-failed', {
+                source: 'help-modal',
+                reason: sanitizeErrorReason(e),
+            });
+            showToast(`Couldn't share: ${e.message}`);
+        },
     });
+    share.button.dataset.testid = 'share-primary-btn';
+    share.preview.dataset.testid = 'share-url-preview';
+    section.append(share.button, share.preview);
+    checkbox.addEventListener('change', share.refresh);
 
     return section;
 }

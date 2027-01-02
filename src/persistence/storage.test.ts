@@ -10,7 +10,7 @@ vi.mock('./compression.js', async (importOriginal) => {
     };
 });
 
-import { describe, it, expect, beforeAll, beforeEach, vi, afterEach } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, onTestFinished, vi, afterEach } from 'vitest';
 import type { GameState, PieceGroup } from '../model/types.js';
 import * as compression from './compression.js';
 import { COMPRESSED_MARKER } from './compression.js';
@@ -28,6 +28,8 @@ import {
     loadSavedGame,
     createDebouncedSave,
     installGeometryTokenInvalidation,
+    hasSavedGame,
+    clearSavedGame,
     STORAGE_KEY,
     PROGRESS_KEY,
     GEOMETRY_SEED_KEY,
@@ -448,8 +450,9 @@ describe('split storage', () => {
     });
 
     it('reports "empty" for an orphaned progress key when geometry is missing', () => {
-        saveProgress(makeGameState({ seed: 5 }), [1]);
-        expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
+        saveNewPuzzle(makeGameState({ seed: 5 }), [1]);
+        localStorage.removeItem(STORAGE_KEY);
+        expect(localStorage.getItem(PROGRESS_KEY)).not.toBeNull();
         expect(loadSavedGame().status).toBe('empty');
     });
 });
@@ -569,6 +572,77 @@ describe('saveProgress cross-tab guard (#404)', () => {
 
         expect(saveProgress(makeGameState({ seed: 490028 }), [2])).toBe('skipped');
         warnSpy.mockRestore();
+    });
+});
+
+describe('saveProgress with an empty save slot', () => {
+    beforeEach(() => {
+        localStorage.clear();
+        vi.clearAllMocks();
+    });
+
+    function refuseGeometryWrites(): { attempts(): number } {
+        const realSetItem = Storage.prototype.setItem;
+        const spy = vi
+            .spyOn(Storage.prototype, 'setItem')
+            .mockImplementation(function (this: Storage, key: string, value: string) {
+                if (key === STORAGE_KEY) throw new DOMException('quota', 'QuotaExceededError');
+                realSetItem.call(this, key, value);
+            });
+        onTestFinished(() => spy.mockRestore());
+        return { attempts: () => spy.mock.calls.filter(([key]) => key === STORAGE_KEY).length };
+    }
+
+    it('writes the whole puzzle, so that it can be loaded again', () => {
+        expect(saveProgress(makeGameState({ seed: 894001 }), [1])).toBe('ok');
+
+        const loaded = expectLoaded();
+        expect(loaded.state.seed).toBe(894001);
+        expect(loaded.selection).toEqual([1]);
+    });
+
+    it('brings back the save of a puzzle that was cleared while it is still being played', () => {
+        const state = makeGameState({ seed: 894002 });
+        saveNewPuzzle(state, [0]);
+        clearSavedGame(894002);
+
+        expect(saveProgress(state, [1])).toBe('ok');
+
+        expect(expectLoaded().selection).toEqual([1]);
+        expect(localStorage.getItem(GEOMETRY_SEED_KEY)).toBe('894002');
+    });
+
+    it('reports a failure and leaves no progress behind when the puzzle cannot be written', () => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        refuseGeometryWrites();
+
+        expect(saveProgress(makeGameState({ seed: 894003 }), [1])).toBe('failed');
+
+        expect(localStorage.getItem(PROGRESS_KEY)).toBeNull();
+    });
+
+    it('does not try to write the puzzle again after it could not', () => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const geometry = refuseGeometryWrites();
+        const state = makeGameState({ seed: 894004 });
+        saveProgress(state, [1]);
+        const attempts = geometry.attempts();
+
+        expect(saveProgress(state, [1])).toBe('ok');
+
+        expect(geometry.attempts()).toBe(attempts);
+    });
+
+    it('does not try again for a new puzzle that could not be saved', () => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const geometry = refuseGeometryWrites();
+        const state = makeGameState({ seed: 894005 });
+        expect(saveNewPuzzle(state, [0])).toBe('failed');
+        const attempts = geometry.attempts();
+
+        expect(saveProgress(state, [1])).toBe('ok');
+
+        expect(geometry.attempts()).toBe(attempts);
     });
 });
 
@@ -1295,6 +1369,66 @@ describe('geometry seed token: re-anchored on load (#490)', () => {
 
         expect(spy).toHaveBeenCalledTimes(2);
         spy.mockRestore();
+    });
+});
+
+describe('clearing the saved game', () => {
+    beforeEach(() => {
+        localStorage.clear();
+    });
+
+    it('has a saved game only while the geometry key holds something', () => {
+        expect(hasSavedGame()).toBe(false);
+
+        localStorage.setItem(STORAGE_KEY, 'unreadable');
+
+        expect(hasSavedGame()).toBe(true);
+    });
+
+    it('removes the save and its geometry token', () => {
+        saveNewPuzzle(makeGameState({ seed: 847001 }), []);
+
+        clearSavedGame();
+
+        expect(hasSavedGame()).toBe(false);
+        expect(loadSavedGame()).toEqual({ status: 'empty' });
+        expect(localStorage.getItem(PROGRESS_KEY)).toBeNull();
+        expect(localStorage.getItem(GEOMETRY_SEED_KEY)).toBeNull();
+    });
+
+    it('lets a different puzzle be saved afterwards', () => {
+        saveNewPuzzle(makeGameState({ seed: 847002 }), []);
+        clearSavedGame();
+
+        expect(saveNewPuzzle(makeGameState({ seed: 847003 }), [])).toBe('ok');
+
+        expect(expectLoaded().state.seed).toBe(847003);
+    });
+
+    it('removes the save of the puzzle it is given', () => {
+        saveNewPuzzle(makeGameState({ seed: 847004 }), []);
+
+        expect(clearSavedGame(847004)).toBe(true);
+
+        expect(hasSavedGame()).toBe(false);
+    });
+
+    it('leaves a save that belongs to a different puzzle than the one it is given', () => {
+        saveNewPuzzle(makeGameState({ seed: 847005 }), []);
+
+        expect(clearSavedGame(847006)).toBe(false);
+
+        expect(expectLoaded().state.seed).toBe(847005);
+        expect(localStorage.getItem(PROGRESS_KEY)).not.toBeNull();
+    });
+
+    it('leaves a save whose owner is only known from the stored puzzle', () => {
+        saveNewPuzzle(makeGameState({ seed: 847007 }), []);
+        localStorage.removeItem(GEOMETRY_SEED_KEY);
+
+        expect(clearSavedGame(847008)).toBe(false);
+
+        expect(expectLoaded().state.seed).toBe(847007);
     });
 });
 

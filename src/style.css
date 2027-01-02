@@ -94,6 +94,7 @@ html, body {
 .bg-color-button,
 .help-button,
 .settings-button,
+.people-button,
 .select-tool-button,
 .marquee-tool-button {
   position: relative;
@@ -122,6 +123,7 @@ html, body {
 .bg-color-button::before,
 .help-button::before,
 .settings-button::before,
+.people-button::before,
 .select-tool-button::before,
 .marquee-tool-button::before {
   content: '';
@@ -134,6 +136,7 @@ html, body {
 .bg-color-button:hover,
 .help-button:hover,
 .settings-button:hover,
+.people-button:hover,
 .select-tool-button:hover,
 .marquee-tool-button:hover {
   background: var(--ui-control-scrim-hover);
@@ -145,9 +148,14 @@ html, body {
 .bg-color-button:active,
 .help-button:active,
 .settings-button:active,
+.people-button:active,
 .select-tool-button:active,
 .marquee-tool-button:active {
   background: var(--ui-control-scrim-active);
+}
+
+.in-room .new-game-button {
+  opacity: 0.5;
 }
 
 .inline-icon {
@@ -413,7 +421,8 @@ html, body {
 
 .size-picker-dialog,
 .info-modal,
-.swatch-grid {
+.swatch-grid,
+.people-menu {
   --ui-fg: #e0e0e0;
   --ui-overlay-subtle: rgba(255, 255, 255, 0.05);
   --ui-overlay: rgba(255, 255, 255, 0.1);
@@ -880,6 +889,89 @@ html, body {
   z-index: 10000;
 }
 
+.people-anchor {
+  position: relative;
+  display: flex;
+}
+
+.people-badge {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  box-sizing: border-box;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 7px;
+  background: var(--color-violet-default);
+  color: var(--color-gray-lighter);
+  font-size: 9px;
+  line-height: 1;
+}
+
+.people-badge--dot {
+  top: -3px;
+  right: -3px;
+  min-width: 9px;
+  height: 9px;
+  padding: 0;
+}
+
+.people-badge[hidden] {
+  display: none;
+}
+
+.people-menu {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 10000;
+  width: max-content;
+  min-width: 180px;
+  max-width: calc(100vw - 2 * var(--toolbar-inset));
+  margin-top: 4px;
+  padding: 6px 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-border-subtle);
+  border-radius: 10px;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  animation: fade-in 0.15s ease-out;
+}
+
+.people-menu-heading {
+  padding: 4px 14px;
+  color: var(--ui-muted);
+  font-size: 0.75rem;
+}
+
+.people-menu-item {
+  min-height: 40px;
+  padding: 8px 14px;
+  background: transparent;
+  border: none;
+  color: var(--ui-fg);
+  font: inherit;
+  font-size: 0.875rem;
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.people-menu-item:hover:not(:disabled) {
+  background: var(--ui-overlay);
+}
+
+.people-menu-item:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 .swatch {
   aspect-ratio: 1;
   min-width: 0;
@@ -1285,6 +1377,7 @@ details.info-section[open] > .info-section-summary {
   .bg-color-button,
   .help-button,
   .settings-button,
+  .people-button,
   .select-tool-button,
   .marquee-tool-button {
     width: 40px;
@@ -1424,7 +1517,8 @@ details.info-section[open] > .info-section-summary {
 
 .corrupt-save-buttons,
 .move-buttons,
-.renderer-failure-buttons {
+.renderer-failure-buttons,
+.room-dialog-buttons {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
@@ -1433,7 +1527,8 @@ details.info-section[open] > .info-section-summary {
 
 .corrupt-save-btn,
 .move-btn,
-.renderer-failure-btn {
+.renderer-failure-btn,
+.room-dialog-btn {
   padding: 10px 16px;
   border: 1px solid rgba(255, 255, 255, 0.2);
   border-radius: 10px;
@@ -1447,7 +1542,8 @@ details.info-section[open] > .info-section-summary {
 
 .corrupt-save-btn:hover,
 .move-btn:hover,
-.renderer-failure-btn:hover {
+.renderer-failure-btn:hover,
+.room-dialog-btn:hover {
   background: rgba(255, 255, 255, 0.18);
   border-color: rgba(255, 255, 255, 0.35);
 }
@@ -1459,7 +1555,8 @@ details.info-section[open] > .info-section-summary {
 
 .corrupt-save-btn--primary,
 .move-btn--primary,
-.renderer-failure-btn--primary {
+.renderer-failure-btn--primary,
+.room-dialog-btn--primary {
   background: color-mix(in srgb, var(--ui-accent) 22%, transparent);
   border-color: color-mix(in srgb, var(--ui-accent) 45%, transparent);
   color: #fff;
@@ -1467,12 +1564,14 @@ details.info-section[open] > .info-section-summary {
 
 .corrupt-save-btn--primary:hover,
 .move-btn--primary:hover,
-.renderer-failure-btn--primary:hover {
+.renderer-failure-btn--primary:hover,
+.room-dialog-btn--primary:hover {
   background: color-mix(in srgb, var(--ui-accent) 32%, transparent);
   border-color: color-mix(in srgb, var(--ui-accent) 60%, transparent);
 }
 
-.share-section .share-primary-btn {
+.share-section .share-primary-btn,
+.room-dialog .share-primary-btn {
   margin-top: 12px;
   padding: 10px 18px;
   background: color-mix(in srgb, var(--ui-accent) 22%, transparent);
@@ -1482,10 +1581,12 @@ details.info-section[open] > .info-section-summary {
   font-size: 14px;
   cursor: pointer;
 }
-.share-section .share-primary-btn:hover {
+.share-section .share-primary-btn:hover,
+.room-dialog .share-primary-btn:hover {
   background: color-mix(in srgb, var(--ui-accent) 32%, transparent);
 }
-.share-section .share-url-preview {
+.share-section .share-url-preview,
+.room-dialog .share-url-preview {
   display: block;
   width: 100%;
   margin-top: 10px;
@@ -1498,6 +1599,10 @@ details.info-section[open] > .info-section-summary {
   color: #ddd;
   box-sizing: border-box;
   text-overflow: ellipsis;
+}
+
+.room-dialog .room-dialog-buttons {
+  margin-top: 20px;
 }
 
 .completion-share-btn {

@@ -7,7 +7,7 @@ import {
 } from 'vitest';
 import type { GameState, PieceGroup } from '../model/types.js';
 import type { MergeResult } from '../game/group-merging.js';
-import type { SharePayload } from '../sharing/index.js';
+import { encodePayload, type SharePayload } from '../sharing/index.js';
 import { makeGameState, makeSavedGameState, makeRectPiece } from '../test-helpers/fixtures.js';
 
 vi.mock('../pwa/register.js', () => ({
@@ -36,6 +36,11 @@ vi.mock('./rotation-ui.js', async (importOriginal) => {
 vi.mock('./room-entry.js', async (importOriginal) => {
     const actual = await importOriginal<typeof import('./room-entry.js')>();
     return { ...actual, createRoomEntry: vi.fn(actual.createRoomEntry) };
+});
+
+vi.mock('./own-slot.js', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('./own-slot.js')>();
+    return { ...actual, createOwnSlot: vi.fn(actual.createOwnSlot) };
 });
 
 vi.mock('./game-session.js', async (importOriginal) => {
@@ -170,7 +175,10 @@ import { createRotationUi } from './rotation-ui.js';
 import { createCompletionPresenter } from './completion-presenter.js';
 import { zoomToFitCompletedPuzzle } from './viewport-fit.js';
 import { createGameSession, type GameSession } from './game-session.js';
-import { createRoomEntry } from './room-entry.js';
+import { createRoomEntry, type RoomEntry } from './room-entry.js';
+import { createOwnSlot, type OwnSlot } from './own-slot.js';
+import { markShowing, readRoomRecord, rememberRoom, ROOM_RECORD_KEY } from './room-record.js';
+import { SAVE_FAILED_TOAST } from './save-coordinator.js';
 import { createTableEdits } from '../interaction/table-edits.js';
 import type { TableEdit } from '../game/table-edit.js';
 import { createShareLinkLoader } from './share-link-loader.js';
@@ -193,13 +201,14 @@ import { createRequestOf } from '../room-client/room-game.js';
 import { digestMateGraph } from '../rooms/mate-graph.js';
 import type { CreateRequest, ServerMessage } from '../rooms/protocol.js';
 import { FakeSocket } from '../test-helpers/fake-socket.js';
-import { loadGameContext, loadGameStartedAt, saveGameContext } from '../analytics/game-context.js';
+import { GAME_CONTEXT_KEY, loadGameContext, loadGameStartedAt, saveGameContext } from '../analytics/game-context.js';
 import type { LoadSharedPuzzleDeps } from './load-shared-puzzle.js';
 import { bootstrap } from './bootstrap.js';
 import {
     WebGlRenderer, ShaderBuildError, WebGLUnsupportedError, type ContextEvent, type WebGlRendererOptions,
 } from '../renderer/index.js';
 import { initPwaUpdates } from '../pwa/register.js';
+import { diagnostics } from '../diagnostics.js';
 import { savePieceOutlinePreference } from '../ui/piece-outline.js';
 import { saveOutlineInsidePreference } from '../ui/outline-inside.js';
 
@@ -208,7 +217,6 @@ const HOOK_NAMES = [
     '__startVennPuzzle',
     '__newComposableGame',
     '__reproPuzzle',
-    '__createRoom',
 ] as const;
 
 const atImportTime = {
@@ -262,6 +270,21 @@ function completeThroughSession(state: GameState): void {
     const { applyMerge, onCompleted } = vi.mocked(createGameSession).mock.calls[0][0];
     const result = { group: state.groups[0], merges: [] } satisfies MergeResult;
     if (applyMerge(state, result, [0])) onCompleted(state);
+}
+
+function failGeometrySaves(): void {
+    const { setItem } = Storage.prototype;
+    const writes = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (
+        this: Storage, key: string, value: string,
+    ) {
+        if (key === STORAGE_KEY) throw new DOMException('quota', 'QuotaExceededError');
+        setItem.call(this, key, value);
+    });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    onTestFinished(() => {
+        writes.mockRestore();
+        warn.mockRestore();
+    });
 }
 
 function createdSession(): GameSession {
@@ -1107,18 +1130,7 @@ describe('bootstrap', () => {
             saveGameContext(11, startedData, 1_000);
             bootstrap(root);
             const deps = startDeps();
-            const realSetItem = Storage.prototype.setItem;
-            const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (
-                this: Storage, key: string, value: string,
-            ) {
-                if (key === STORAGE_KEY) throw new DOMException('quota', 'QuotaExceededError');
-                realSetItem.call(this, key, value);
-            });
-            const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-            onTestFinished(() => {
-                setItem.mockRestore();
-                warn.mockRestore();
-            });
+            failGeometrySaves();
             const unsaved = makeCompletedState();
             unsaved.seed = 12;
             const unsavedData: NewGameData = { ...startedData, source: 'shared' };
@@ -1322,7 +1334,8 @@ describe('bootstrap', () => {
     });
 
     describe('in a room', () => {
-        const INVITE_HASH = '#r=0123456789abcdef.fedcba9876543210fedcba9876543210';
+        const INVITE = { room: '0123456789abcdef', key: 'fedcba9876543210fedcba9876543210' };
+        const INVITE_HASH = `#r=${INVITE.room}.${INVITE.key}`;
         const PHOTO_URL = 'https://images.unsplash.com/photo-1';
         const realWebSocket = globalThis.WebSocket;
         let request: CreateRequest;
@@ -1409,13 +1422,30 @@ describe('bootstrap', () => {
             save(state);
         }
 
-        async function bootFromSave(): Promise<GameState> {
+        async function bootForReal(): Promise<void> {
             const actual = await vi.importActual<typeof import('./boot-sequence.js')>('./boot-sequence.js');
             vi.mocked(runBootSequence).mockImplementation(actual.runBootSequence);
             onTestFinished(() => {
                 vi.mocked(runBootSequence).mockImplementation(async () => {});
             });
-            saveNewPuzzle(makeSavedGameState());
+        }
+
+        function createdRoomEntry(): RoomEntry {
+            return vi.mocked(createRoomEntry).mock.results[0].value as RoomEntry;
+        }
+
+        async function loseConnection(): Promise<void> {
+            const room = createdSession().current();
+            sockets.at(-1)!.closeWith(1006);
+            await vi.waitFor(() => {
+                expect(createdSession().current()).toBeDefined();
+                expect(createdSession().current()).not.toBe(room);
+            });
+        }
+
+        async function bootFromSave(game = makeSavedGameState()): Promise<GameState> {
+            await bootForReal();
+            saveNewPuzzle(game);
             bootstrap(root);
             await vi.waitFor(() => expect(createdSession().current()).toBeDefined());
             return createdSession().current()!;
@@ -1479,7 +1509,7 @@ describe('bootstrap', () => {
 
             expect(state.completed).toBe(true);
             expect(zoomToFitCompletedPuzzle).toHaveBeenCalledOnce();
-            expect(writes).not.toHaveBeenCalled();
+            expect(writes.mock.calls.map(([key]) => key)).toEqual([ROOM_RECORD_KEY]);
             expect(removals).not.toHaveBeenCalled();
             expect(track).not.toHaveBeenCalled();
         });
@@ -1779,6 +1809,173 @@ describe('bootstrap', () => {
             expect(again.status === 'ok' && again.state.groups[0].position).toEqual({ x: 6, y: 7 });
         });
 
+        it('gives back an own game that could not be saved, as the player left it', async () => {
+            const own = await bootFromSave({ ...makeSavedGameState(), seed: 77 });
+            const { viewportTransform, selectionManager, save } = vi.mocked(createGameSession).mock.calls[0][0];
+            const warn = vi.spyOn(diagnostics, 'warn').mockImplementation(() => {});
+            onTestFinished(() => warn.mockRestore());
+            localStorage.setItem(GEOMETRY_SEED_KEY, '78');
+            const view = { scale: 2, offset: { x: 30, y: 40 } };
+            viewportTransform.setState(view);
+            selectionManager.toolActive = true;
+            selectionManager.select(0);
+            own.groups[0].position = { x: 123, y: 45 };
+            save(own);
+
+            followInvite();
+            await answerJoin();
+            expect(track).toHaveBeenCalledWith('progress-save-skipped', expect.anything());
+            expect(viewportTransform.getState()).not.toEqual(view);
+            await loseConnection();
+
+            expect(createdSession().current()).toBe(own);
+            expect(own.groups[0].position).toEqual({ x: 123, y: 45 });
+            expect(viewportTransform.getState()).toEqual(view);
+            expect([...selectionManager.selectedGroupIds]).toEqual([0]);
+        });
+
+        it('holds the own puzzle in memory only while the room is on screen', async () => {
+            await bootFromSave();
+            const ownSlot = vi.mocked(createOwnSlot).mock.results[0].value as OwnSlot;
+            followInvite();
+            await answerJoin();
+            localStorage.clear();
+            expect(ownSlot.isEmpty()).toBe(false);
+
+            await loseConnection();
+
+            expect(ownSlot.isEmpty()).toBe(true);
+        });
+
+        it('shows a saved game without a view in the default one after a reload into a room', async () => {
+            await bootForReal();
+            saveNewPuzzle(makeSavedGameState());
+            rememberRoom(INVITE);
+            bootstrap(root);
+            await answerJoin();
+            const { viewportTransform } = vi.mocked(createGameSession).mock.calls[0][0];
+            const defaultView = { scale: 1, offset: { x: 0, y: 0 } };
+            expect(viewportTransform.getState()).not.toEqual(defaultView);
+
+            await loseConnection();
+
+            expect(createdSession().current()!.imageUrl).toBe('test-image.jpg');
+            expect(viewportTransform.getState()).toEqual(defaultView);
+        });
+
+        it('starts a new puzzle after a visit when the own one moved into the room', async () => {
+            const own = await bootFromSave({ ...makeSavedGameState(), seed: 78 });
+            localStorage.setItem(GAME_CONTEXT_KEY, '{}');
+            followInvite();
+            await answerJoin();
+
+            vi.mocked(createRoomEntry).mock.calls[0][0].ownPuzzleMoved(own);
+
+            for (const key of [STORAGE_KEY, PROGRESS_KEY, GEOMETRY_SEED_KEY, GAME_CONTEXT_KEY]) {
+                expect(localStorage.getItem(key), key).toBeNull();
+            }
+            expect(startNewGame).not.toHaveBeenCalled();
+            sockets[0].closeWith(1006);
+            await vi.waitFor(() => expect(startNewGame).toHaveBeenCalledOnce());
+        });
+
+        it('leaves a different saved puzzle alone when the own one moved into the room', async () => {
+            const own = await bootFromSave({ ...makeSavedGameState(), seed: 78 });
+            followInvite();
+            await answerJoin();
+            saveNewPuzzle({ ...makeSavedGameState(), seed: 79 });
+
+            vi.mocked(createRoomEntry).mock.calls[0][0].ownPuzzleMoved(own);
+
+            expect(loadSavedGame()).toMatchObject({ status: 'ok', state: { seed: 79 } });
+        });
+
+        it('keeps the own puzzle on screen and saved when creating a room is canceled', async () => {
+            const own = await bootFromSave();
+            const saved = [STORAGE_KEY, PROGRESS_KEY].map((key) => localStorage.getItem(key));
+            let answer = (): void => {};
+            const fetchRoom = vi.fn(() => new Promise<Response>((resolve) => {
+                answer = () => resolve(Response.json(INVITE, { status: 201 }));
+            }));
+            const realFetch = globalThis.fetch;
+            vi.stubGlobal('fetch', fetchRoom);
+            onTestFinished(() => { globalThis.fetch = realFetch; });
+            const creating = createdRoomEntry().create();
+            await vi.waitFor(() => expect(fetchRoom).toHaveBeenCalled());
+
+            document.querySelector<HTMLButtonElement>('.loading-overlay__cancel')!.click();
+            answer();
+
+            expect(await creating).toBeNull();
+            expect(createdSession().current()).toBe(own);
+            expect(createdSession().hasPlayableGame()).toBe(true);
+            expect([STORAGE_KEY, PROGRESS_KEY].map((key) => localStorage.getItem(key))).toEqual(saved);
+            expect(readRoomRecord()).toBeNull();
+            expect(sockets).toEqual([]);
+        });
+
+        it("keeps a copy of the room's puzzle as the own one, and saves it from then on", async () => {
+            await bootFromSave();
+            followInvite();
+            const room = await answerJoin();
+
+            createdRoomEntry().leaveRoom({ keepCopy: true });
+
+            expect(sockets[0].closed).toBe(true);
+            expect(createdSession().current()).toBe(room);
+            const kept = loadSavedGame();
+            expect(kept.status === 'ok' && kept.state.imageUrl).toBe(PHOTO_URL);
+
+            room.groupsById.get(1)!.position = { x: 6, y: 7 };
+            vi.mocked(createGameSession).mock.calls[0][0].save(room);
+            settleSaves();
+            const moved = loadSavedGame();
+            expect(moved.status === 'ok' && moved.state.groupsById.get(1)!.position).toEqual({ x: 6, y: 7 });
+        });
+
+        it('still remembers the room when the copy of its puzzle cannot be saved', async () => {
+            const room = await openRoom();
+            const record = localStorage.getItem(ROOM_RECORD_KEY);
+            writes.mockRestore();
+            failGeometrySaves();
+
+            createdRoomEntry().leaveRoom({ keepCopy: true });
+
+            expect(record).not.toBeNull();
+            expect(localStorage.getItem(ROOM_RECORD_KEY)).toBe(record);
+            expect(createdRoomEntry().status()).toEqual({ kind: 'remembered' });
+            expect(sockets[0].closed).toBe(true);
+            expect(createdSession().current()).toBe(room);
+            expect(createdSession().hasPlayableGame()).toBe(true);
+            expect(document.querySelector('.app-toast')?.textContent).toBe(SAVE_FAILED_TOAST);
+        });
+
+        it('has a table to share only for an own puzzle that is not finished', async () => {
+            bootstrap(root);
+            const { ownTable } = vi.mocked(createRoomEntry).mock.calls[0][0];
+            expect(ownTable()).toBeNull();
+
+            const own = makeUnfinishedState();
+            createdSession().install(own);
+            expect(ownTable()).toEqual({ state: own, order: [0, 1] });
+            expect(ownTable()!.state).toBe(own);
+
+            createdSession().install({ ...makeCompletedState(), completed: true });
+            expect(ownTable()).toBeNull();
+
+            followInvite();
+            await answerJoin();
+            expect(ownTable()).toBeNull();
+        });
+
+        it('resumes a room only at the first boot', async () => {
+            await openRoom();
+            sockets[0].closeWith(1006);
+
+            const boots = vi.mocked(runBootSequence).mock.calls.map(([deps]) => deps);
+            expect(boots.map(({ tryResumeRoom }) => tryResumeRoom !== undefined)).toEqual([true, false]);
+        });
+
         it.each(['a new game', 'a share link'])('leaves the room before starting %s, and saves again', async (what) => {
             await openRoom();
             vi.mocked(runBootSequence).mockClear();
@@ -1801,6 +1998,7 @@ describe('bootstrap', () => {
             expect(createdSession().current()).toBe(fresh);
             expect(document.querySelector('.app-toast')).toBeNull();
             expect(runBootSequence).not.toHaveBeenCalled();
+            expect(readRoomRecord()?.showing).toBe('own');
             writes.mockClear();
             vi.mocked(createGameSession).mock.calls[0][0].save(fresh);
             settleSaves();
@@ -1948,6 +2146,177 @@ describe('bootstrap', () => {
             });
         });
 
+        describe('the people button', () => {
+            const peopleButton = () => root.querySelector<HTMLButtonElement>('.people-button');
+
+            function choose(label: string): void {
+                peopleButton()!.click();
+                [...root.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')]
+                    .find((item) => item.textContent === label)!
+                    .click();
+            }
+
+            it('is the first control of the toolbar', () => {
+                bootstrap(root);
+
+                expect(root.querySelector('.right-toolbar')!.firstElementChild!.contains(peopleButton())).toBe(true);
+            });
+
+            it('is absent without a room server, and the room record is left alone', async () => {
+                vi.stubEnv('VITE_ROOMS_URL', '');
+                rememberRoom(INVITE);
+                writes.mockClear();
+                const reads = vi.spyOn(Storage.prototype, 'getItem');
+                onTestFinished(() => reads.mockRestore());
+
+                await bootFromSave();
+                root.querySelector<HTMLButtonElement>('.new-game-button')!.click();
+
+                expect(peopleButton()).toBeNull();
+                expect(openNewGameDialog).toHaveBeenCalledOnce();
+                const touched = [reads, writes, removals].flatMap((spy) => spy.mock.calls.map(([key]) => key));
+                expect(touched).toContain(STORAGE_KEY);
+                expect(touched).not.toContain(ROOM_RECORD_KEY);
+            });
+
+            it('offers to share only an own puzzle that is not finished', () => {
+                bootstrap(root);
+                const disabled = (): boolean => {
+                    peopleButton()!.click();
+                    const item = root.querySelector<HTMLButtonElement>('[role="menuitem"]')!;
+                    peopleButton()!.click();
+                    return item.disabled;
+                };
+                expect(disabled()).toBe(true);
+
+                createdSession().install(makeUnfinishedState());
+                expect(disabled()).toBe(false);
+            });
+
+            it("goes back to the player's own puzzle", async () => {
+                const own = await bootFromSave();
+                followInvite();
+                await answerJoin();
+
+                choose('Go to my puzzle');
+
+                await vi.waitFor(() => expect(createdSession().current()).toBe(own));
+                expect(sockets[0].closed).toBe(true);
+                expect(readRoomRecord()?.showing).toBe('own');
+                expect(openNewGameDialog).not.toHaveBeenCalled();
+                expect(startNewGame).not.toHaveBeenCalled();
+            });
+
+            it('opens the new-game dialog when there is no own puzzle, and stays in the room until one is chosen', async () => {
+                const room = await openRoom();
+                await vi.waitFor(() => expect(readRoomRecord()?.showing).toBe('room'));
+
+                choose('Go to my puzzle');
+
+                expect(openNewGameDialog).toHaveBeenCalledOnce();
+                expect(createdSession().current()).toBe(room);
+                expect(sockets[0].closed).toBe(false);
+                expect(readRoomRecord()?.showing).toBe('room');
+
+                const fresh = makeSavedGameState();
+                vi.mocked(startNewGame).mockImplementationOnce(async () => createdSession().install(fresh));
+                await vi.mocked(openNewGameDialog).mock.calls[0][0].start({ cols: 2, rows: 1 }, {});
+
+                expect(createdSession().current()).toBe(fresh);
+                expect(sockets[0].closed).toBe(true);
+                expect(readRoomRecord()?.showing).toBe('own');
+            });
+        });
+
+        it('starts no new game from the toolbar during a visit, and marks the app as in a room', async () => {
+            await bootFromSave();
+            const newGame = root.querySelector<HTMLButtonElement>('.new-game-button')!;
+            expect(root.classList.contains('in-room')).toBe(false);
+            followInvite();
+            await answerJoin();
+            await vi.waitFor(() => expect(root.classList.contains('in-room')).toBe(true));
+
+            newGame.click();
+
+            expect(openNewGameDialog).not.toHaveBeenCalled();
+            expect(document.querySelector('.app-toast')?.textContent)
+                .toBe('Go to your own puzzle first to start a new one');
+
+            await loseConnection();
+            expect(root.classList.contains('in-room')).toBe(false);
+            newGame.click();
+            expect(openNewGameDialog).toHaveBeenCalledOnce();
+        });
+
+        describe('when a share link is opened', () => {
+            const payload: SharePayload = { v: 1, i: 'x', is: [1, 1], g: [2, 2], c: 'classic', s: 42, r: 'none' };
+
+            async function openShareLinkInRoom(answer: boolean): Promise<GameState> {
+                const confirm = vi.spyOn(window, 'confirm').mockReturnValue(answer);
+                onTestFinished(() => confirm.mockRestore());
+                await bootFromSave();
+                followInvite();
+                const room = await answerJoin();
+                await vi.waitFor(() => expect(readRoomRecord()?.showing).toBe('room'));
+                createdShareLinks().tryLoad.mockClear();
+
+                history.replaceState(null, '', `/#p=${encodePayload(payload)}`);
+                window.dispatchEvent(new Event('hashchange'));
+                await createdShareLinks().tryLoad.mock.results[0].value;
+
+                expect(confirm.mock.calls).toEqual([['Load shared puzzle? Your current progress will be lost.']]);
+                return room;
+            }
+
+            it('moves from the room to the shared puzzle when the player agrees', async () => {
+                const shared = makeSavedGameState();
+                vi.mocked(loadSharedPuzzle).mockImplementationOnce(async () => createdSession().install(shared));
+
+                await openShareLinkInRoom(true);
+
+                expect(createdSession().current()).toBe(shared);
+                expect(sockets[0].closed).toBe(true);
+                expect(readRoomRecord()?.showing).toBe('own');
+            });
+
+            it('stays in the room when the player declines', async () => {
+                const room = await openShareLinkInRoom(false);
+
+                expect(loadSharedPuzzle).not.toHaveBeenCalled();
+                expect(createdSession().current()).toBe(room);
+                expect(sockets[0].closed).toBe(false);
+                expect(readRoomRecord()?.showing).toBe('room');
+            });
+        });
+
+        it("boots the player's own saved game without the room code when that was on screen", async () => {
+            const actual = await vi.importActual<typeof import('./room-entry.js')>('./room-entry.js');
+            const loadRoomCode = vi.fn(async () => { throw new Error('not expected'); });
+            vi.mocked(createRoomEntry).mockImplementationOnce((deps) => actual.createRoomEntry({ ...deps, loadRoomCode }));
+            rememberRoom(INVITE);
+            markShowing('own', null);
+
+            const own = await bootFromSave({ ...makeSavedGameState(), seed: 77 });
+
+            expect(own.seed).toBe(77);
+            expect(loadRoomCode).not.toHaveBeenCalled();
+            expect(sockets).toEqual([]);
+            expect(createdRoomEntry().status()).toEqual({ kind: 'remembered' });
+        });
+
+        it('does not resume the remembered room when the page was opened with an invite', async () => {
+            const actual = await vi.importActual<typeof import('./room-entry.js')>('./room-entry.js');
+            const loadRoomCode = vi.fn(async () => { throw new Error('not expected'); });
+            vi.mocked(createRoomEntry).mockImplementationOnce((deps) => actual.createRoomEntry({ ...deps, loadRoomCode }));
+            rememberRoom(INVITE);
+            history.replaceState(null, '', `/${INVITE_HASH}`);
+            bootstrap(root);
+            const { tryResumeRoom } = vi.mocked(runBootSequence).mock.calls[0][0];
+
+            expect(await tryResumeRoom!()).toBe(false);
+            expect(loadRoomCode).not.toHaveBeenCalled();
+        });
+
         it('closes the current room when another invite is opened', async () => {
             const first = await openRoom();
 
@@ -1956,21 +2325,6 @@ describe('bootstrap', () => {
 
             expect(sockets[0].closed).toBe(true);
             expect(second).not.toBe(first);
-        });
-
-        it('creates a room from the current puzzle without changing it', async () => {
-            bootstrap(root);
-            const state = makeUnfinishedState();
-            createdSession().install(state);
-            const fetched = vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json(
-                { room: '0123456789abcdef', key: 'fedcba9876543210fedcba9876543210' }, { status: 201 },
-            ));
-            onTestFinished(() => fetched.mockRestore());
-
-            const link = await vi.mocked(installDevHooks).mock.calls[0][0].createRoom();
-
-            expect(link).toBe(`${location.origin}/${INVITE_HASH}`);
-            expect(createdSession().current()).toBe(state);
         });
     });
 

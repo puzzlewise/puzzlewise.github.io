@@ -26,6 +26,8 @@ export interface InstallToolbarDeps {
     solve: () => void;
     tableEdits: TableEdits;
     canGrab?: (groupId: number) => boolean;
+    installPeopleButton?: (toolbar: HTMLElement) => void;
+    newGameBlocked?: () => string | null;
 }
 
 export function installToolbar(deps: InstallToolbarDeps): BackgroundColorControl {
@@ -40,6 +42,8 @@ export function installToolbar(deps: InstallToolbarDeps): BackgroundColorControl
         solve,
         tableEdits,
         canGrab = () => true,
+        installPeopleButton,
+        newGameBlocked,
     } = deps;
 
     createSelectToolButton({ container, selectionManager });
@@ -52,12 +56,15 @@ export function installToolbar(deps: InstallToolbarDeps): BackgroundColorControl
     toolbar.className = 'right-toolbar';
     container.appendChild(toolbar);
 
+    installPeopleButton?.(toolbar);
+
     createNewGameButton({
         container: toolbar,
         isCompleted: () => session.current()?.completed ?? false,
         getGroupCount: () => session.current()?.groups.length ?? 0,
         getPieceCount: () => session.current()?.pieces.length ?? 0,
         onNewGame,
+        blocked: newGameBlocked,
     });
 
     createGatherPiecesButton({

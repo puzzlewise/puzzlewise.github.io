@@ -20,7 +20,9 @@ import { startNewGame, type StartNewGameDeps } from './start-new-game.js';
 import { loadSharedPuzzle, type LoadSharedPuzzleDeps } from './load-shared-puzzle.js';
 import { createShareLinkLoader } from './share-link-loader.js';
 import { runBootSequence, type BootSequenceDeps } from './boot-sequence.js';
+import { createOwnSlot } from './own-slot.js';
 import { createRoomEntry } from './room-entry.js';
+import { roomsBaseUrl } from './rooms-config.js';
 import { takeInviteHash } from './invite-hash.js';
 import { createPuzzleImageLoadTracker } from './puzzle-image-load.js';
 import { reportPuzzleCreditOpened } from './puzzle-credit.js';
@@ -35,6 +37,7 @@ import { createFrameBatch } from '../interaction/frame-coalescer.js';
 import { createRotationUi, type RotationUi } from './rotation-ui.js';
 import { installBackgroundColor } from './install-background-color.js';
 import { installGlobalHandlers } from './global-handlers.js';
+import { installPeopleButton } from './install-people-button.js';
 import { installToolbar } from './install-toolbar.js';
 import { installDevHooks, solvePuzzle } from './dev-hooks.js';
 import { checkAndMarkWin, warmEdgePathBounds } from '../game/index.js';
@@ -160,8 +163,12 @@ export function bootstrap(
         syncRotationUi: RotationUi['syncVisibility'],
     ): (state: GameState) => void {
         return (state) => {
-            if (roomEntry.inRoom()) puzzleImageLoad.forget();
-            else puzzleImageLoad.abandon();
+            if (roomEntry.inRoom()) {
+                puzzleImageLoad.forget();
+            } else {
+                puzzleImageLoad.abandon();
+                ownSlot.shown();
+            }
             cancelBoundsWarmup();
             cancelBoundsWarmup = runInIdleChunks([...state.piecesById.values()], warmEdgePathBounds);
             currentGameAnalytics = null;
@@ -195,18 +202,29 @@ export function bootstrap(
         requestFrame,
     });
 
+    const ownSlot = createOwnSlot({
+        session,
+        inRoom: () => roomEntry.inRoom(),
+        selectedGroupIds: () => selectionManager.selectedGroupIds,
+        viewport: () => viewportTransform.getState(),
+        flushSave: () => saveCoordinator.flush(),
+    });
+
     let soloIntent = new AbortController();
 
     const loadRoomCode = () => import('../room-client/open-room.js');
 
+    const roomsBase = roomsBaseUrl();
+
     const roomEntry = createRoomEntry({
         loadRoomCode,
+        base: roomsBase,
         roomDeps: {
             container: root,
             session,
             tableEdits,
             renderer,
-            flushSoloSave: () => saveCoordinator.flush(),
+            parkOwnPuzzle: () => ownSlot.park(),
             requestFrame,
             fitView: (state) => zoomToFitTable(state, viewportFitDeps),
             onRemoteChange(state, { merged }) {
@@ -237,10 +255,24 @@ export function bootstrap(
             soloIntent = new AbortController();
         },
         ensureOwnPuzzle,
+        ownTable,
+        ownPuzzleMoved: (moved) => ownSlot.moved(moved.seed),
+        keepRoomPuzzle() {
+            const state = session.current();
+            return state !== undefined && persistNewPuzzle(state);
+        },
     });
 
+    roomEntry.onChange(() => root.classList.toggle('in-room', roomEntry.inRoom()));
+
+    function ownTable(): { state: GameState; order: readonly number[] } | null {
+        const state = session.current();
+        if (!state || state.completed || roomEntry.inRoom() || !session.hasPlayableGame()) return null;
+        return { state, order: renderer.groupOrder() };
+    }
+
     async function startOutsideRoom(start: (superseded: AbortSignal) => Promise<void>): Promise<void> {
-        const leftRoom = roomEntry.leave();
+        const leftRoom = roomEntry.showOwn();
         const superseded = soloIntent.signal;
         try {
             await start(superseded);
@@ -281,6 +313,13 @@ export function bootstrap(
 
     let savedNewPuzzle: GameState | null = null;
 
+    function persistNewPuzzle(state: GameState): boolean {
+        const saved = saveCoordinator.persistNewPuzzle(state);
+        savedNewPuzzle = saved ? state : null;
+        if (saved) clearGameContext();
+        return saved;
+    }
+
     function replacedGameAnalytics(savedState?: GameState): ReplacedGameData | undefined {
         const installed = session.hasPlayableGame() ? session.current() : undefined;
         if (installed) {
@@ -306,14 +345,7 @@ export function bootstrap(
             applyViewportTransform();
         },
         fitView,
-        persistNewPuzzle: (state) => {
-            if (saveCoordinator.persistNewPuzzle(state)) {
-                savedNewPuzzle = state;
-                clearGameContext();
-            } else {
-                savedNewPuzzle = null;
-            }
-        },
+        persistNewPuzzle,
         onGameAnalytics: (data, state) => {
             puzzleImageLoad.observe(state, data.source === 'shared' ? 'shared' : 'new', data.imagePhotoId);
             currentGameAnalytics = data;
@@ -343,8 +375,26 @@ export function bootstrap(
             startOutsideRoom((superseded) =>
                 loadSharedPuzzle(payload, savedState, { ...sharedDeps, superseded }, 'repro')),
         solve,
-        createRoom: async () => (await loadRoomCode()).createRoom(session.current(), renderer.groupOrder()),
     });
+
+    function chooseNewGame(): void {
+        openNewGameDialog({
+            container: root,
+            start: (gridSize, options) =>
+                startOutsideRoom((superseded) =>
+                    startNewGame(gridSize, options, { ...startNewGameDeps, superseded })),
+            currentGame: () => session.current(),
+        });
+    }
+
+    function goToOwnPuzzle(): void {
+        if (ownSlot.isEmpty()) {
+            chooseNewGame();
+            return;
+        }
+        roomEntry.showOwn();
+        ensureOwnPuzzle();
+    }
 
     const backgroundColor = installToolbar({
         container: root,
@@ -352,13 +402,18 @@ export function bootstrap(
         selectionManager,
         fitView,
         save: saveSolo,
-        onNewGame: () => openNewGameDialog({
-            container: root,
-            start: (gridSize, options) =>
-                startOutsideRoom((superseded) =>
-                    startNewGame(gridSize, options, { ...startNewGameDeps, superseded })),
-            currentGame: () => session.current(),
-        }),
+        onNewGame: chooseNewGame,
+        newGameBlocked: () => (roomEntry.inRoom() ? 'Go to your own puzzle first to start a new one' : null),
+        installPeopleButton: roomsBase
+            ? (toolbar) => installPeopleButton({
+                container: root,
+                toolbar,
+                roomEntry,
+                canCreate: () => ownTable() !== null,
+                ownSlotEmpty: () => ownSlot.isEmpty(),
+                goToOwnPuzzle,
+            })
+            : undefined,
         installBackgroundColorControl: (toolbar) => installBackgroundColor({ container: toolbar }),
         solve,
         tableEdits,
@@ -387,7 +442,7 @@ export function bootstrap(
         attemptRescue: () => pwaUpdates.attemptShareLinkRescue(),
     });
 
-    function boot(sources: Pick<BootSequenceDeps, 'tryOpenRoom' | 'tryLoadShared'>): void {
+    function boot(sources: Pick<BootSequenceDeps, 'tryOpenRoom' | 'tryLoadShared' | 'tryResumeRoom'>): void {
         const superseded = soloIntent.signal;
         void runBootSequence({
             ...sources,
@@ -396,6 +451,7 @@ export function bootstrap(
             viewportTransform,
             applyTransform: applyViewportTransform,
             superseded,
+            loadSaved: () => ownSlot.load(),
             isRescueReloadPending: () => shareLinks.isRescueReloadPending(),
             start: (gridSize, options) => startNewGame(gridSize, options, { ...startNewGameDeps, superseded }),
             onResumed: (state) => {
@@ -416,6 +472,7 @@ export function bootstrap(
     boot({
         tryOpenRoom: async () => bootInvite !== null && roomEntry.tryOpen(bootInvite),
         tryLoadShared: () => shareLinks.tryLoad(),
+        tryResumeRoom: async () => bootInvite === null && roomEntry.resumeAtBoot(),
     });
 
     window.addEventListener('hashchange', () => {

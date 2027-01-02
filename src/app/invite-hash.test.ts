@@ -3,7 +3,7 @@
  */
 
 import { afterEach, describe, expect, it } from 'vitest';
-import { takeInviteHash } from './invite-hash.js';
+import { inviteLink, takeInviteHash } from './invite-hash.js';
 
 describe('takeInviteHash', () => {
     afterEach(() => history.replaceState(null, '', '/'));
@@ -23,5 +23,15 @@ describe('takeInviteHash', () => {
         expect(takeInviteHash()).toBeNull();
 
         expect(location.hash).toBe(hash);
+    });
+});
+
+describe('inviteLink', () => {
+    it('puts the invite in the hash of the app address', () => {
+        const room = '0123456789abcdef';
+        const key = '0123456789abcdef0123456789abcdef';
+
+        expect(inviteLink({ room, key }, { origin: 'https://app.example', pathname: '/dev/' }))
+            .toBe(`https://app.example/dev/#r=${room}.${key}`);
     });
 });

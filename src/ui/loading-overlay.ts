@@ -11,6 +11,8 @@ const APP_ROOT_SELECTOR = '#app';
 
 let cancelHandler: (() => void) | null = null;
 
+let overlayInUse: HTMLElement | null = null;
+
 let focusBeforeOverlay: HTMLElement | null = null;
 
 function restorableFocusTarget(active: Element | null): HTMLElement | null {
@@ -60,6 +62,7 @@ export function showLoadingOverlay(
     }
 
     if (!overlayWasUp) focusBeforeOverlay = restorableFocusTarget(document.activeElement);
+    overlayInUse = overlay;
     setAppInert(true);
     syncCancelButton(overlay, options.onCancel);
 }
@@ -91,11 +94,20 @@ function syncCancelButton(
 
 export function hideLoadingOverlay(): void {
     cancelHandler = null;
+    overlayInUse = null;
     document.removeEventListener('keydown', onOverlayKeydown);
     document.querySelector<HTMLElement>(`.${OVERLAY_CLASS}`)?.remove();
     setAppInert(false);
     if (focusBeforeOverlay?.isConnected) focusBeforeOverlay.focus();
     focusBeforeOverlay = null;
+}
+
+export function loadingOverlayInUse(): boolean {
+    return overlayInUse?.isConnected ?? false;
+}
+
+export function loadingOverlayCancelsWith(handler: () => void): boolean {
+    return cancelHandler === handler;
 }
 
 export function yieldForPaint(): Promise<void> {

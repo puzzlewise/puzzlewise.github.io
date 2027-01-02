@@ -160,10 +160,20 @@ export function saveProgress(
         );
         return 'skipped';
     }
+    if (geometrySeed === undefined && restoreMissingGeometry(state) === 'failed') return 'failed';
     return writeWithOverflow(
         PROGRESS_KEY,
         JSON.stringify(serializeProgress(state, selection, viewport)),
     );
+}
+
+const unwritableGeometry = new WeakSet<GameState>();
+
+function restoreMissingGeometry(state: GameState): SaveResult {
+    if (unwritableGeometry.has(state) || localStorage.getItem(STORAGE_KEY) !== null) return 'ok';
+    const result = saveGeometry(state);
+    if (result === 'failed') unwritableGeometry.add(state);
+    return result;
 }
 
 export function saveNewPuzzle(
@@ -173,6 +183,7 @@ export function saveNewPuzzle(
 ): SaveResult {
     const g = saveGeometry(state);
     if (g === 'failed') {
+        unwritableGeometry.add(state);
         return 'failed';
     }
     const p = saveProgress(state, selection, viewport);
@@ -242,6 +253,22 @@ export function loadSavedGame(): LoadOutcome {
         diagnostics.warn('Failed to restore saved game state:', error);
         return { status: 'unreadable', reason: 'parse-error', raw };
     }
+}
+
+export function hasSavedGame(): boolean {
+    return localStorage.getItem(STORAGE_KEY) !== null;
+}
+
+export function clearSavedGame(ownerSeed?: number): boolean {
+    const geometrySeed = currentGeometrySeed();
+    if (ownerSeed !== undefined && geometrySeed !== undefined && geometrySeed !== ownerSeed) return false;
+    localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem(PROGRESS_KEY);
+    recordGeometrySeed(undefined);
+    cachedGeometryRaw = null;
+    cachedGeometrySeed = undefined;
+
+    return true;
 }
 
 export function loadState(): GameState | undefined {
