@@ -150,4 +150,57 @@ describe('createPeopleButton', () => {
         expect(button.querySelectorAll('.people-badge')).toHaveLength(1);
         expect(button.querySelectorAll('svg')).toHaveLength(1);
     });
+
+    it('redraws an open menu on refresh when what it shows has changed', () => {
+        const { view, handle, button } = mount();
+        button.click();
+        const opened = menu();
+        const back = vi.fn();
+        view.label = 'Back to room';
+        view.heading = 'Solving together · 2 here';
+        view.items = [{ label: 'Back to the shared puzzle', onSelect: back }];
+
+        handle.refresh();
+
+        expect(menu()).toBe(opened);
+        expect(menu()!.getAttribute('aria-label')).toBe('Back to room');
+        expect(menu()!.querySelector('.people-menu-heading')!.textContent).toBe('Solving together · 2 here');
+        expect(items().map((item) => item.textContent)).toEqual(['Back to the shared puzzle']);
+        items()[0].click();
+        expect(back).toHaveBeenCalledOnce();
+        expect(menu()).toBeNull();
+    });
+
+    it('keeps the focus on the same item of a menu it redraws', () => {
+        const { view, handle, button } = mount();
+        button.click();
+        items()[0].focus();
+        view.heading = 'Solving together · 4 here';
+
+        handle.refresh();
+
+        expect(document.activeElement).toBe(items()[0]);
+    });
+
+    it('leaves the items of an open menu in place when nothing in it changed', () => {
+        const { view, handle, button } = mount();
+        button.click();
+        const [first] = items();
+        view.badge = 3;
+
+        handle.refresh();
+
+        expect(items()[0]).toBe(first);
+    });
+
+    it('draws no menu on refresh while it is closed', () => {
+        const { view, handle, button } = mount();
+        button.click();
+        button.click();
+        view.heading = 'Changed';
+
+        handle.refresh();
+
+        expect(menu()).toBeNull();
+    });
 });

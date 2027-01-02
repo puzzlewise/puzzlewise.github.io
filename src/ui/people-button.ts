@@ -30,7 +30,7 @@ export function createPeopleButton(options: {
     badge.className = 'people-badge';
     button.append(createPeopleIcon(), badge);
 
-    let dismissMenu: (() => void) | null = null;
+    let open: { menu: HTMLElement; shows: string; dismiss(): void } | null = null;
 
     function refresh(): void {
         const view = options.view();
@@ -39,11 +39,17 @@ export function createPeopleButton(options: {
         badge.hidden = view.badge === 'none';
         badge.classList.toggle('people-badge--dot', view.badge === 'dot');
         badge.textContent = typeof view.badge === 'number' ? String(view.badge) : '';
+        if (open && open.shows !== contentsOf(view)) {
+            const focused = menuItems(open.menu).indexOf(document.activeElement as HTMLElement);
+            fillMenu(open.menu, view);
+            open.shows = contentsOf(view);
+            menuItems(open.menu)[focused]?.focus();
+        }
     }
 
     function closeMenu(): void {
-        dismissMenu?.();
-        dismissMenu = null;
+        open?.dismiss();
+        open = null;
     }
 
     function openMenu(): void {
@@ -51,7 +57,22 @@ export function createPeopleButton(options: {
         const menu = document.createElement('div');
         menu.className = 'people-menu';
         menu.setAttribute('role', 'menu');
+        fillMenu(menu, view);
+
+        button.after(menu);
+        const { dismiss } = attachDismissablePopover({
+            panel: menu,
+            anchor: button,
+            onDismiss: () => {
+                open = null;
+            },
+        });
+        open = { menu, shows: contentsOf(view), dismiss };
+    }
+
+    function fillMenu(menu: HTMLElement, view: PeopleView): void {
         menu.setAttribute('aria-label', view.label);
+        menu.replaceChildren();
 
         if (view.heading !== null) {
             const heading = document.createElement('div');
@@ -75,20 +96,11 @@ export function createPeopleButton(options: {
             });
             menu.appendChild(entry);
         }
-
-        button.after(menu);
-        dismissMenu = attachDismissablePopover({
-            panel: menu,
-            anchor: button,
-            onDismiss: () => {
-                dismissMenu = null;
-            },
-        }).dismiss;
     }
 
     button.addEventListener('click', (e) => {
         e.stopPropagation();
-        if (dismissMenu) {
+        if (open) {
             closeMenu();
         } else {
             openMenu();
@@ -100,4 +112,12 @@ export function createPeopleButton(options: {
     options.container.appendChild(anchor);
 
     return { refresh };
+}
+
+function contentsOf({ label, heading, items }: PeopleView): string {
+    return JSON.stringify([label, heading, items.map((item) => [item.label, item.disabled ?? false])]);
+}
+
+function menuItems(menu: HTMLElement): HTMLElement[] {
+    return [...menu.querySelectorAll<HTMLElement>('.people-menu-item')];
 }
