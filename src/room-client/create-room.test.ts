@@ -11,6 +11,7 @@ vi.mock('../app/room-report.js', () => ({ reportRoom: vi.fn() }));
 const BASE = new URL('https://rooms.example/');
 const ROOM = '0123456789abcdef';
 const KEY = 'fedcba9876543210fedcba9876543210';
+const LIVE = new AbortController().signal;
 
 describe('createRoom', () => {
     let state: GameState;
@@ -34,11 +35,11 @@ describe('createRoom', () => {
         const order = state.groups.map(({ id }) => id).reverse();
         const before = structuredClone(state.groups);
 
-        expect(await createRoom(state, order, BASE)).toEqual({ invite: { room: ROOM, key: KEY } });
+        expect(await createRoom(state, order, BASE, LIVE)).toEqual({ invite: { room: ROOM, key: KEY } });
 
         const [url, init] = fetchMock.mock.calls[0];
         expect(url).toEqual(new URL('https://rooms.example/rooms'));
-        expect(init).toEqual({ method: 'POST', body: JSON.stringify(createRequestOf(state, order)) });
+        expect(init).toEqual({ method: 'POST', body: JSON.stringify(createRequestOf(state, order)), signal: LIVE });
         expect(new Request(url, init).headers.get('content-type')).toBe('text/plain;charset=UTF-8');
         expect(state.groups).toEqual(before);
         expect(reportRoom).not.toHaveBeenCalled();
@@ -48,7 +49,7 @@ describe('createRoom', () => {
         const error = new TypeError('Failed to fetch');
         fetchMock.mockRejectedValue(error);
 
-        expect(await createRoom(state, [], BASE)).toEqual({ failed: 'unreachable' });
+        expect(await createRoom(state, [], BASE, LIVE)).toEqual({ failed: 'unreachable' });
 
         expect(reportRoom).toHaveBeenCalledExactlyOnceWith('failed', 'create', error);
     });
@@ -56,7 +57,7 @@ describe('createRoom', () => {
     it('answers refused for a puzzle that cannot be encoded, and sends nothing', async () => {
         state.seed = Number.NaN;
 
-        expect(await createRoom(state, [], BASE)).toEqual({ failed: 'refused' });
+        expect(await createRoom(state, [], BASE, LIVE)).toEqual({ failed: 'refused' });
 
         expect(reportRoom).toHaveBeenCalledExactlyOnceWith('failed', 'create', expect.any(Error));
         expect(fetchMock).not.toHaveBeenCalled();
@@ -77,7 +78,7 @@ describe('createRoom', () => {
     ])('names the reason for %s, and reports only the status', async (_name, response, failed, status) => {
         fetchMock.mockResolvedValue(response());
 
-        expect(await createRoom(state, [], BASE)).toEqual({ failed });
+        expect(await createRoom(state, [], BASE, LIVE)).toEqual({ failed });
 
         expect(reportRoom).toHaveBeenCalledExactlyOnceWith('failed', 'create', status);
     });
@@ -89,8 +90,37 @@ describe('createRoom', () => {
     ])('reports a created room it cannot read the invite of, without its body: %s', async (_name, response) => {
         fetchMock.mockResolvedValue(response());
 
-        expect(await createRoom(state, [], BASE)).toEqual({ failed: 'unknown' });
+        expect(await createRoom(state, [], BASE, LIVE)).toEqual({ failed: 'unknown' });
 
         expect(reportRoom).toHaveBeenCalledExactlyOnceWith('failed', 'create', new Error('unreadable invite'));
+    });
+
+    it('stops the request when the create is canceled, and reports nothing', async () => {
+        const canceling = new AbortController();
+        fetchMock.mockImplementation((_url, init) => new Promise((_resolve, reject) => {
+            init!.signal!.addEventListener('abort', () => reject(new DOMException('canceled', 'AbortError')));
+        }));
+        const creating = createRoom(state, [], BASE, canceling.signal);
+        await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
+
+        canceling.abort();
+
+        expect(await creating).toBeNull();
+        expect(reportRoom).not.toHaveBeenCalled();
+    });
+
+    it('reports nothing when the create is canceled while the answer is read', async () => {
+        const canceling = new AbortController();
+        fetchMock.mockResolvedValue({
+            status: 201,
+            async json() {
+                canceling.abort();
+                throw new DOMException('canceled', 'AbortError');
+            },
+        } as unknown as Response);
+
+        expect(await createRoom(state, [], BASE, canceling.signal)).toBeNull();
+
+        expect(reportRoom).not.toHaveBeenCalled();
     });
 });

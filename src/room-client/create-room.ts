@@ -12,7 +12,12 @@ const FAILURES: Partial<Record<RoomError, CreateFailure>> = {
     'too-large': 'refused',
 };
 
-export async function createRoom(state: GameState, order: readonly number[], base: URL): Promise<CreateResult> {
+export async function createRoom(
+    state: GameState,
+    order: readonly number[],
+    base: URL,
+    signal: AbortSignal,
+): Promise<CreateResult | null> {
     let body: string;
     try {
         body = JSON.stringify(createRequestOf(state, order));
@@ -22,12 +27,14 @@ export async function createRoom(state: GameState, order: readonly number[], bas
     }
     let response: Response;
     try {
-        response = await fetch(new URL('/rooms', base), { method: 'POST', body });
+        response = await fetch(new URL('/rooms', base), { method: 'POST', body, signal });
     } catch (error) {
+        if (signal.aborted) return null;
         reportRoom('failed', 'create', error);
         return { failed: 'unreachable' };
     }
     const answer = await readAnswer(response);
+    if (signal.aborted) return null;
     const invite = response.status === 201 ? inviteIn(answer) : null;
     if (invite) return { invite };
     reportRoom('failed', 'create', response.status === 201 ? new Error('unreadable invite') : response.status);

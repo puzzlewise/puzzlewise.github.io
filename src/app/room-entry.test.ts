@@ -521,7 +521,7 @@ describe('createRoomEntry', () => {
 
             expect(events).toEqual(['create Creating room…', 'open false', 'moved true']);
             expect(ownPuzzleMoved).toHaveBeenCalledExactlyOnceWith(table.state);
-            expect(code.createRoom).toHaveBeenCalledExactlyOnceWith(table.state, table.order, BASE);
+            expect(code.createRoom).toHaveBeenCalledExactlyOnceWith(table.state, table.order, BASE, expect.any(AbortSignal));
             expect(openRoom).toHaveBeenCalledWith(INVITE, BASE, expect.anything(), expect.any(AbortSignal));
             expect(readRoomRecord()).toEqual({ invite: INVITE, showing: 'room' });
             expect(roomDeps.fitView).not.toHaveBeenCalled();
@@ -664,6 +664,19 @@ describe('createRoomEntry', () => {
             cancel();
 
             await expectNothingHappened(creating);
+        });
+
+        it('stops the request for the room', async () => {
+            vi.mocked(code.createRoom).mockImplementation((_state, _order, _base, signal) => new Promise((resolve) => {
+                signal.addEventListener('abort', () => resolve(null));
+            }));
+            const creating = entry.create();
+            await vi.waitFor(() => expect(code.createRoom).toHaveBeenCalled());
+
+            cancel();
+
+            expect(await creating).toBeNull();
+            expect(showToast).not.toHaveBeenCalled();
         });
     });
 

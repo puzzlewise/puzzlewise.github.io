@@ -47,7 +47,7 @@ export type CreateResult = { invite: RoomInvite } | { failed: CreateFailure };
 export interface RoomCode {
     openRoom: OpenRoom;
     parseInvite(hash: string): RoomInvite | null;
-    createRoom(state: GameState, order: readonly number[], base: URL): Promise<CreateResult>;
+    createRoom(state: GameState, order: readonly number[], base: URL, signal: AbortSignal): Promise<CreateResult | null>;
 }
 
 export type RoomStatus =
@@ -217,7 +217,8 @@ export function createRoomEntry({
             return { toast: COULD_NOT_CREATE };
         }
         if (signal.aborted) return null;
-        const created = await code.createRoom(state, order, server);
+        const created = await code.createRoom(state, order, server, signal);
+        if (!created) return null;
 
         return 'invite' in created
             ? { openRoom: code.openRoom, invite: created.invite }

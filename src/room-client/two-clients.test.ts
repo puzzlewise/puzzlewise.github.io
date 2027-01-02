@@ -169,7 +169,7 @@ describe('players in a room on a real room server', { timeout: TEST_TIMEOUT_MS }
             return send(input, { ...init, headers });
         });
         try {
-            return await createRoom(state, order, base);
+            return (await createRoom(state, order, base, new AbortController().signal))!;
         } finally {
             vi.unstubAllGlobals();
         }
