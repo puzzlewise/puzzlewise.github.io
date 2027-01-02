@@ -267,6 +267,16 @@ describe('createRoomEntry', () => {
             expect(readRoomRecord()).toEqual({ invite: INVITE, showing: 'room' });
         });
 
+        it('says so when it cannot be written for a room that was joined', async () => {
+            const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('full'); });
+            onTestFinished(() => full.mockRestore());
+
+            expect(await entry.tryOpen(HASH)).toBe(true);
+
+            expect(entry.inRoom()).toBe(true);
+            expect(showToast).toHaveBeenCalledExactlyOnceWith("The room can't be remembered on this device");
+        });
+
         it('is not written by a refused join', async () => {
             openRoom.mockResolvedValue(null);
 
@@ -469,6 +479,7 @@ describe('createRoomEntry', () => {
 
             expect(entry.inRoom()).toBe(true);
             expectOwnPuzzleKept();
+            expect(showToast).toHaveBeenCalledExactlyOnceWith("The room can't be remembered on this device");
         });
 
         it.each<[string, () => unknown, number]>([

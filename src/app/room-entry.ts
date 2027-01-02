@@ -88,6 +88,7 @@ interface Visit {
 
 const COULD_NOT_JOIN = "Couldn't join the room";
 const COULD_NOT_CREATE = "Couldn't create the room";
+const NOT_REMEMBERED = "The room can't be remembered on this device";
 
 const CREATE_FAILURES: Record<CreateFailure, string> = {
     unreachable: "Couldn't reach the room server",
@@ -253,6 +254,7 @@ export function createRoomEntry({
             return false;
         }
         const remembered = rememberRoom(invite);
+        if (!remembered) showToast(NOT_REMEMBERED);
         changed();
 
         return remembered;

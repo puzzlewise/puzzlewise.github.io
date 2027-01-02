@@ -86,8 +86,11 @@ describe('room record', () => {
 
     it('reports a write that storage refuses', () => {
         vi.spyOn(Storage.prototype, 'setItem').mockImplementation(throwQuota);
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
         expect(rememberRoom(INVITE)).toBe(false);
+
+        expect(warn).toHaveBeenCalledExactlyOnceWith('[rooms] failed: remember (Error: quota)');
     });
 
     it.each([ROOM, null])('marks what is showing for room %s', (room) => {
@@ -125,6 +128,7 @@ describe('room record', () => {
         rememberRoom(INVITE);
         vi.spyOn(Storage.prototype, 'setItem').mockImplementation(throwQuota);
         vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(throwQuota);
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
 
         markShowing('own', ROOM);
         forgetRoom(ROOM);

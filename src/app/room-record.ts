@@ -1,4 +1,5 @@
 import { ROOM_ID_PATTERN, ROOM_KEY_PATTERN, type RoomInvite } from '../rooms/protocol.js';
+import { reportRoom } from './room-report.js';
 
 export const ROOM_RECORD_KEY = 'puzzle-room';
 
@@ -50,7 +51,8 @@ function writeRecord({ invite: { room, key }, showing }: RoomRecord): boolean {
     try {
         localStorage.setItem(ROOM_RECORD_KEY, JSON.stringify({ v: 1, invite: { room, key }, showing }));
         return true;
-    } catch {
+    } catch (error) {
+        reportRoom('failed', 'remember', error);
         return false;
     }
 }
