@@ -112,6 +112,7 @@ export function createRoomEntry({
     const listeners: (() => void)[] = [];
     let visit: Visit | null = null;
     let creating: AbortController | null = null;
+    const opening = new Set<AbortController>();
     let loading = 0;
     let departures = 0;
 
@@ -140,24 +141,40 @@ export function createRoomEntry({
 
     async function open(inviteFrom: (code: RoomCode) => RoomInvite | null, server: URL): Promise<boolean> {
         const departuresBefore = departures;
-        let code: RoomCode | null = null;
+        const own = new AbortController();
+        opening.add(own);
+        showLoadingOverlay(undefined, { onCancel: giveUpOpening });
         loading += 1;
-        try {
-            code = await loadRoomCode();
-        } catch (error) {
-            reportRoom('closed', 'code', error);
-        }
+        const code = await Promise.race([roomCodeOrNull(), aborted(own.signal)]);
         loading -= 1;
+        opening.delete(own);
+        if (own.signal.aborted) return false;
         if (departures !== departuresBefore) return true;
-        if (!code) {
-            showToast(COULD_NOT_JOIN);
+        const invite = code ? inviteFrom(code) : null;
+        if (!code || !invite) {
+            hideLoadingOverlay();
+            if (!code) showToast(COULD_NOT_JOIN);
             return false;
         }
-        const invite = inviteFrom(code);
-        if (!invite) return false;
         await join(code.openRoom, invite, server, roomDeps);
 
         return true;
+    }
+
+    async function roomCodeOrNull(): Promise<RoomCode | null> {
+        try {
+            return await loadRoomCode();
+        } catch (error) {
+            reportRoom('closed', 'code', error);
+            return null;
+        }
+    }
+
+    function giveUpOpening(): void {
+        if (opening.size === 0) return;
+        for (const waiting of opening) waiting.abort();
+        opening.clear();
+        hideLoadingOverlay();
     }
 
     async function create(): Promise<RoomInvite | null> {
@@ -330,4 +347,10 @@ export function createRoomEntry({
         inRoom: () => visit?.installed ?? false,
         heldByOthers: (groupId) => visit?.handle?.heldByOthers(groupId) ?? false,
     };
+}
+
+function aborted(signal: AbortSignal): Promise<null> {
+    return new Promise((resolve) => {
+        signal.addEventListener('abort', () => resolve(null), { once: true });
+    });
 }

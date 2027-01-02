@@ -83,6 +83,10 @@ describe('createRoomEntry', () => {
         return document.querySelector('.loading-overlay__text')?.textContent ?? null;
     }
 
+    function cancel(): void {
+        document.querySelector<HTMLButtonElement>('.loading-overlay__cancel')!.click();
+    }
+
     function joinedDeps(): OpenRoomDeps {
         return openRoom.mock.calls.at(-1)![2];
     }
@@ -104,6 +108,7 @@ describe('createRoomEntry', () => {
 
         expect(showToast).toHaveBeenCalledExactlyOnceWith('Invalid invite link');
         expect(entry.inRoom()).toBe(true);
+        expect(overlayText()).toBeNull();
     });
 
     it('says so when the build has no room server address, without loading the room code', async () => {
@@ -122,6 +127,7 @@ describe('createRoomEntry', () => {
 
         expect(showToast).toHaveBeenCalledExactlyOnceWith("Couldn't join the room");
         expect(reportRoom).toHaveBeenCalledExactlyOnceWith('closed', 'code', new Error('offline'));
+        expect(overlayText()).toBeNull();
     });
 
     it("is in the room from the moment its game replaces the player's own until it closes", async () => {
@@ -370,6 +376,34 @@ describe('createRoomEntry', () => {
             expect(openRoom).not.toHaveBeenCalled();
             expect(readRoomRecord()).toBeNull();
             expect(showToast).not.toHaveBeenCalled();
+            expect(overlayText()).toBeNull();
+        });
+
+        it('can be canceled at boot, and then opens no room even once the code arrives', async () => {
+            const resuming = entry.resumeAtBoot();
+            expect(overlayText()).toBe('Building puzzle…');
+
+            cancel();
+
+            expect(await resuming).toBe(false);
+            expect(overlayText()).toBeNull();
+            finishLoading();
+            await Promise.resolve();
+            expect(openRoom).not.toHaveBeenCalled();
+            expect(calls).toEqual([]);
+            expect(readRoomRecord()).toEqual({ invite: INVITE, showing: 'room' });
+            expect(showToast).not.toHaveBeenCalled();
+        });
+
+        it('cancels every room that is waiting for the code', async () => {
+            const invited = entry.tryOpen(HASH);
+            const resuming = entry.resume();
+
+            cancel();
+
+            expect(await invited).toBe(false);
+            expect(await resuming).toBe(false);
+            expect(overlayText()).toBeNull();
         });
 
         it('opens the room that took its place meanwhile', async () => {
@@ -542,10 +576,6 @@ describe('createRoomEntry', () => {
 
     describe('canceling a create', () => {
         let arrive: () => void;
-
-        function cancel(): void {
-            document.querySelector<HTMLButtonElement>('.loading-overlay__cancel')!.click();
-        }
 
         async function expectNothingHappened(creating: Promise<unknown>): Promise<void> {
             expect(overlayText()).toBeNull();
