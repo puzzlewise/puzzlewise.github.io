@@ -115,7 +115,6 @@ export function createRoomEntry({
     let visit: Visit | null = null;
     let creating: AbortController | null = null;
     const opening = new Set<AbortController>();
-    let loading = 0;
     let departures = 0;
 
     async function tryOpen(inviteHash: string): Promise<boolean> {
@@ -146,9 +145,7 @@ export function createRoomEntry({
         const own = new AbortController();
         opening.add(own);
         if (!loadingOverlayInUse()) showLoadingOverlay(undefined, { onCancel: giveUpOpening });
-        loading += 1;
         const code = await Promise.race([roomCodeOrNull(), aborted(own.signal)]);
-        loading -= 1;
         opening.delete(own);
         if (own.signal.aborted) return false;
         if (departures !== departuresBefore) return true;
@@ -290,7 +287,7 @@ export function createRoomEntry({
         if (currentRecord()) markShowing('own', room);
         changed();
 
-        return left || loading > 0;
+        return left || opening.size > 0;
     }
 
     function leaveRoom({ keepCopy }: { keepCopy: boolean }): void {
