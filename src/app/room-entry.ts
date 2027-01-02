@@ -39,7 +39,7 @@ export type OpenRoom = (
     signal: AbortSignal,
 ) => Promise<RoomHandle | null>;
 
-export type CreateFailure = 'unreachable' | 'closed-today' | 'too-many' | 'update' | 'refused';
+export type CreateFailure = 'unreachable' | 'closed-today' | 'too-many' | 'update' | 'refused' | 'unknown';
 export type CreateResult = { invite: RoomInvite } | { failed: CreateFailure };
 
 export interface RoomCode {
@@ -96,6 +96,7 @@ const CREATE_FAILURES: Record<CreateFailure, string> = {
     'too-many': 'Too many rooms were created from here. Try again in a few minutes.',
     update: 'Update the app to create a room',
     refused: "This puzzle can't be shared",
+    unknown: COULD_NOT_CREATE,
 };
 
 export function createRoomEntry({

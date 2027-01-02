@@ -427,6 +427,7 @@ describe('createRoomEntry', () => {
             ['too-many', 'Too many rooms were created from here. Try again in a few minutes.'],
             ['update', 'Update the app to create a room'],
             ['refused', "This puzzle can't be shared"],
+            ['unknown', "Couldn't create the room"],
         ])('says why there is no room: %s', async (failed, toast) => {
             vi.mocked(code.createRoom).mockResolvedValue({ failed });
 

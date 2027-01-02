@@ -1,13 +1,15 @@
 import type { CreateFailure, CreateResult } from '../app/room-entry.js';
 import { reportRoom } from '../app/room-report.js';
 import type { GameState } from '../model/types.js';
-import { ROOM_ID_PATTERN, ROOM_KEY_PATTERN, type RoomInvite } from '../rooms/protocol.js';
+import { ROOM_ID_PATTERN, ROOM_KEY_PATTERN, type RoomError, type RoomInvite } from '../rooms/protocol.js';
 import { createRequestOf } from './room-game.js';
 
-const FAILURES: Partial<Record<number, CreateFailure>> = {
-    426: 'update',
-    429: 'too-many',
-    503: 'closed-today',
+const FAILURES: Partial<Record<RoomError, CreateFailure>> = {
+    update: 'update',
+    'too-many': 'too-many',
+    'closed-today': 'closed-today',
+    invalid: 'refused',
+    'too-large': 'refused',
 };
 
 export async function createRoom(state: GameState, order: readonly number[], base: URL): Promise<CreateResult> {
@@ -25,19 +27,28 @@ export async function createRoom(state: GameState, order: readonly number[], bas
         reportRoom('failed', 'create', error);
         return { failed: 'unreachable' };
     }
-    const invite = response.status === 201 ? await readInvite(response) : null;
+    const answer = await readAnswer(response);
+    const invite = response.status === 201 ? inviteIn(answer) : null;
     if (invite) return { invite };
     reportRoom('failed', 'create', response.status);
 
-    return { failed: FAILURES[response.status] ?? 'refused' };
+    return { failed: failureIn(answer) };
 }
 
-async function readInvite(response: Response): Promise<RoomInvite | null> {
+async function readAnswer(response: Response): Promise<Record<string, unknown>> {
     try {
-        const { room, key } = await response.json() as Record<string, unknown>;
-        if (typeof room !== 'string' || typeof key !== 'string') return null;
-        return ROOM_ID_PATTERN.test(room) && ROOM_KEY_PATTERN.test(key) ? { room, key } : null;
+        return (await response.json() ?? {}) as Record<string, unknown>;
     } catch {
-        return null;
+        return {};
     }
+}
+
+function inviteIn({ room, key }: Record<string, unknown>): RoomInvite | null {
+    if (typeof room !== 'string' || typeof key !== 'string') return null;
+    return ROOM_ID_PATTERN.test(room) && ROOM_KEY_PATTERN.test(key) ? { room, key } : null;
+}
+
+function failureIn({ error }: Record<string, unknown>): CreateFailure {
+    const known = typeof error === 'string' && Object.hasOwn(FAILURES, error);
+    return (known ? FAILURES[error as RoomError] : undefined) ?? 'unknown';
 }

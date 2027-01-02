@@ -63,14 +63,20 @@ describe('createRoom', () => {
     });
 
     it.each<[string, () => Response, CreateFailure, number]>([
-        ['rooms closed for the day', () => new Response(null, { status: 503 }), 'closed-today', 503],
-        ['too many rooms', () => new Response(null, { status: 429 }), 'too-many', 429],
-        ['an outdated app', () => new Response(null, { status: 426 }), 'update', 426],
-        ['another status', () => Response.json({ room: ROOM, key: KEY }, { status: 400 }), 'refused', 400],
-        ['a success that is not a 201', () => Response.json({ room: ROOM, key: KEY }), 'refused', 200],
-        ['a body that is not JSON', () => new Response(`${KEY} oops`, { status: 201 }), 'refused', 201],
-        ['a body that is not an invite', () => Response.json({ room: 'x', key: KEY }, { status: 201 }), 'refused', 201],
-        ['an empty JSON body', () => new Response('null', { status: 201 }), 'refused', 201],
+        ['rooms closed for the day', () => Response.json({ error: 'closed-today' }, { status: 503 }), 'closed-today', 503],
+        ['too many rooms', () => Response.json({ error: 'too-many' }, { status: 429 }), 'too-many', 429],
+        ['an outdated app', () => Response.json({ error: 'update' }, { status: 426 }), 'update', 426],
+        ['a puzzle the server finds invalid', () => Response.json({ error: 'invalid' }, { status: 400 }), 'refused', 400],
+        ['a puzzle that is too large', () => Response.json({ error: 'too-large' }, { status: 413 }), 'refused', 413],
+        ['a site the server does not serve', () => Response.json({ error: 'origin' }, { status: 403 }), 'unknown', 403],
+        ['a reason it does not know', () => Response.json({ error: 'toString' }, { status: 400 }), 'unknown', 400],
+        ['a 503 that gives no reason', () => new Response('<html></html>', { status: 503 }), 'unknown', 503],
+        ['a 429 that gives no reason', () => new Response(null, { status: 429 }), 'unknown', 429],
+        ['a 426 whose reason is not text', () => Response.json({ error: 426 }, { status: 426 }), 'unknown', 426],
+        ['a success that is not a 201', () => Response.json({ room: ROOM, key: KEY }), 'unknown', 200],
+        ['a body that is not JSON', () => new Response(`${KEY} oops`, { status: 201 }), 'unknown', 201],
+        ['a body that is not an invite', () => Response.json({ room: 'x', key: KEY }, { status: 201 }), 'unknown', 201],
+        ['an empty JSON body', () => new Response('null', { status: 201 }), 'unknown', 201],
     ])('names the reason for %s, and reports only the status', async (_name, response, failed, status) => {
         fetchMock.mockResolvedValue(response());
 
