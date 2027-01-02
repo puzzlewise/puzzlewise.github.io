@@ -632,6 +632,18 @@ describe('saveProgress with an empty save slot', () => {
 
         expect(geometry.attempts()).toBe(attempts);
     });
+
+    it('does not try again for a new puzzle that could not be saved', () => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const geometry = refuseGeometryWrites();
+        const state = makeGameState({ seed: 894005 });
+        expect(saveNewPuzzle(state, [0])).toBe('failed');
+        const attempts = geometry.attempts();
+
+        expect(saveProgress(state, [1])).toBe('ok');
+
+        expect(geometry.attempts()).toBe(attempts);
+    });
 });
 
 describe('geometry seed token (#490)', () => {

@@ -183,6 +183,7 @@ export function saveNewPuzzle(
 ): SaveResult {
     const g = saveGeometry(state);
     if (g === 'failed') {
+        unwritableGeometry.add(state);
         return 'failed';
     }
     const p = saveProgress(state, selection, viewport);
