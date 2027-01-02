@@ -38,6 +38,11 @@ vi.mock('./room-entry.js', async (importOriginal) => {
     return { ...actual, createRoomEntry: vi.fn(actual.createRoomEntry) };
 });
 
+vi.mock('./own-slot.js', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('./own-slot.js')>();
+    return { ...actual, createOwnSlot: vi.fn(actual.createOwnSlot) };
+});
+
 vi.mock('./game-session.js', async (importOriginal) => {
     const actual = await importOriginal<typeof import('./game-session.js')>();
     return { ...actual, createGameSession: vi.fn(actual.createGameSession) };
@@ -171,6 +176,7 @@ import { createCompletionPresenter } from './completion-presenter.js';
 import { zoomToFitCompletedPuzzle } from './viewport-fit.js';
 import { createGameSession, type GameSession } from './game-session.js';
 import { createRoomEntry, type RoomEntry } from './room-entry.js';
+import { createOwnSlot, type OwnSlot } from './own-slot.js';
 import { markShowing, readRoomRecord, rememberRoom, ROOM_RECORD_KEY } from './room-record.js';
 import { createTableEdits } from '../interaction/table-edits.js';
 import type { TableEdit } from '../game/table-edit.js';
@@ -1821,6 +1827,19 @@ describe('bootstrap', () => {
             expect(own.groups[0].position).toEqual({ x: 123, y: 45 });
             expect(viewportTransform.getState()).toEqual(view);
             expect([...selectionManager.selectedGroupIds]).toEqual([0]);
+        });
+
+        it('holds the own puzzle in memory only while the room is on screen', async () => {
+            await bootFromSave();
+            const ownSlot = vi.mocked(createOwnSlot).mock.results[0].value as OwnSlot;
+            followInvite();
+            await answerJoin();
+            localStorage.clear();
+            expect(ownSlot.isEmpty()).toBe(false);
+
+            await loseConnection();
+
+            expect(ownSlot.isEmpty()).toBe(true);
         });
 
         it('shows a saved game without a view in the default one after a reload into a room', async () => {
