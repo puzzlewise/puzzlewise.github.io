@@ -1840,12 +1840,12 @@ describe('bootstrap', () => {
         });
 
         it('starts a new puzzle after a visit when the own one moved into the room', async () => {
-            await bootFromSave();
+            const own = await bootFromSave({ ...makeSavedGameState(), seed: 78 });
             localStorage.setItem(GAME_CONTEXT_KEY, '{}');
             followInvite();
             await answerJoin();
 
-            vi.mocked(createRoomEntry).mock.calls[0][0].ownPuzzleMoved();
+            vi.mocked(createRoomEntry).mock.calls[0][0].ownPuzzleMoved(own);
 
             for (const key of [STORAGE_KEY, PROGRESS_KEY, GEOMETRY_SEED_KEY, GAME_CONTEXT_KEY]) {
                 expect(localStorage.getItem(key), key).toBeNull();
@@ -1853,6 +1853,17 @@ describe('bootstrap', () => {
             expect(startNewGame).not.toHaveBeenCalled();
             sockets[0].closeWith(1006);
             await vi.waitFor(() => expect(startNewGame).toHaveBeenCalledOnce());
+        });
+
+        it('leaves a different saved puzzle alone when the own one moved into the room', async () => {
+            const own = await bootFromSave({ ...makeSavedGameState(), seed: 78 });
+            followInvite();
+            await answerJoin();
+            saveNewPuzzle({ ...makeSavedGameState(), seed: 79 });
+
+            vi.mocked(createRoomEntry).mock.calls[0][0].ownPuzzleMoved(own);
+
+            expect(loadSavedGame()).toMatchObject({ status: 'ok', state: { seed: 79 } });
         });
 
         it("keeps a copy of the room's puzzle as the own one, and saves it from then on", async () => {

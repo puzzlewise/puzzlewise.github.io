@@ -13,7 +13,7 @@ export interface OwnSlot {
     load(): LoadOutcome;
     isEmpty(): boolean;
     shown(): void;
-    moved(): void;
+    moved(seed: number | undefined): void;
 }
 
 export function createOwnSlot(deps: {
@@ -52,10 +52,9 @@ export function createOwnSlot(deps: {
             parked = undefined;
         },
 
-        moved(): void {
+        moved(seed: number | undefined): void {
             parked = undefined;
-            clearSavedGame();
-            clearGameContext();
+            if (clearSavedGame(seed)) clearGameContext();
         },
     };
 }

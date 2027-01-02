@@ -112,12 +112,26 @@ describe('createOwnSlot', () => {
         const parked = slot();
         parked.park();
 
-        parked.moved();
+        parked.moved(current!.seed);
 
         expect(parked.load()).toEqual({ status: 'empty' });
         expect(loadSavedGame()).toEqual({ status: 'empty' });
         expect(localStorage.getItem(GAME_CONTEXT_KEY)).toBeNull();
         expect(parked.isEmpty()).toBe(true);
+    });
+
+    it('leaves a saved game that belongs to another puzzle, and its game context, once the puzzle moved', () => {
+        saveNewPuzzle({ ...makeSavedGameState(), seed: 2, imageUrl: 'stored.jpg' }, []);
+        localStorage.setItem(GAME_CONTEXT_KEY, '{}');
+        const parked = slot();
+        parked.park();
+
+        parked.moved(1);
+
+        const outcome = parked.load();
+        expect(outcome.status === 'ok' && outcome.state.imageUrl).toBe('stored.jpg');
+        expect(localStorage.getItem(GAME_CONTEXT_KEY)).toBe('{}');
+        expect(parked.isEmpty()).toBe(false);
     });
 
     it('is not empty with only a saved game', () => {

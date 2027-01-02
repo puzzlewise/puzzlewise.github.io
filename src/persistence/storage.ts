@@ -248,12 +248,16 @@ export function hasSavedGame(): boolean {
     return localStorage.getItem(STORAGE_KEY) !== null;
 }
 
-export function clearSavedGame(): void {
+export function clearSavedGame(ownerSeed?: number): boolean {
+    const geometrySeed = currentGeometrySeed();
+    if (ownerSeed !== undefined && geometrySeed !== undefined && geometrySeed !== ownerSeed) return false;
     localStorage.removeItem(STORAGE_KEY);
     localStorage.removeItem(PROGRESS_KEY);
     recordGeometrySeed(undefined);
     cachedGeometryRaw = null;
     cachedGeometrySeed = undefined;
+
+    return true;
 }
 
 export function loadState(): GameState | undefined {

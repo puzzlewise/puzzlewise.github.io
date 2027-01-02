@@ -32,7 +32,7 @@ describe('createRoomEntry', () => {
     let cancelSoloStarts: Mock<() => void>;
     let ensureOwnPuzzle: Mock<() => void>;
     let ownTable: Mock<RoomEntryDeps['ownTable']>;
-    let ownPuzzleMoved: Mock<() => void>;
+    let ownPuzzleMoved: Mock<RoomEntryDeps['ownPuzzleMoved']>;
     let keepRoomPuzzle: Mock<() => void>;
     let entry: RoomEntry;
 
@@ -436,6 +436,7 @@ describe('createRoomEntry', () => {
             expect(await entry.create()).toEqual(INVITE);
 
             expect(events).toEqual(['create Creating room…', 'open false', 'moved true']);
+            expect(ownPuzzleMoved).toHaveBeenCalledExactlyOnceWith(table.state);
             expect(code.createRoom).toHaveBeenCalledExactlyOnceWith(table.state, table.order, BASE);
             expect(openRoom).toHaveBeenCalledWith(INVITE, BASE, expect.anything(), expect.any(AbortSignal));
             expect(readRoomRecord()).toEqual({ invite: INVITE, showing: 'room' });

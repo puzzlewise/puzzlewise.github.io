@@ -1332,6 +1332,32 @@ describe('clearing the saved game', () => {
 
         expect(expectLoaded().state.seed).toBe(847003);
     });
+
+    it('removes the save of the puzzle it is given', () => {
+        saveNewPuzzle(makeGameState({ seed: 847004 }), []);
+
+        expect(clearSavedGame(847004)).toBe(true);
+
+        expect(hasSavedGame()).toBe(false);
+    });
+
+    it('leaves a save that belongs to a different puzzle than the one it is given', () => {
+        saveNewPuzzle(makeGameState({ seed: 847005 }), []);
+
+        expect(clearSavedGame(847006)).toBe(false);
+
+        expect(expectLoaded().state.seed).toBe(847005);
+        expect(localStorage.getItem(PROGRESS_KEY)).not.toBeNull();
+    });
+
+    it('leaves a save whose owner is only known from the stored puzzle', () => {
+        saveNewPuzzle(makeGameState({ seed: 847007 }), []);
+        localStorage.removeItem(GEOMETRY_SEED_KEY);
+
+        expect(clearSavedGame(847008)).toBe(false);
+
+        expect(expectLoaded().state.seed).toBe(847007);
+    });
 });
 
 describe('v13 saves', () => {

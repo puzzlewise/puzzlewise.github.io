@@ -60,7 +60,7 @@ export interface RoomEntryDeps {
     cancelSoloStarts(): void;
     ensureOwnPuzzle(): void;
     ownTable(): { state: GameState; order: readonly number[] } | null;
-    ownPuzzleMoved(): void;
+    ownPuzzleMoved(moved: GameState): void;
     keepRoomPuzzle(): void;
 }
 
@@ -180,7 +180,7 @@ export function createRoomEntry({
         const { openRoom, invite } = created;
         const remembered = await join(openRoom, invite, base, { ...roomDeps, fitView: () => {} });
         if (!remembered) return null;
-        ownPuzzleMoved();
+        ownPuzzleMoved(table.state);
 
         return invite;
     }

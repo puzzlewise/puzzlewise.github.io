@@ -256,7 +256,7 @@ export function bootstrap(
         },
         ensureOwnPuzzle,
         ownTable,
-        ownPuzzleMoved: () => ownSlot.moved(),
+        ownPuzzleMoved: (moved) => ownSlot.moved(moved.seed),
         keepRoomPuzzle() {
             const state = session.current();
             if (state) startNewGameDeps.persistNewPuzzle(state);
