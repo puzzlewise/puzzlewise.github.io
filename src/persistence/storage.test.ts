@@ -10,7 +10,7 @@ vi.mock('./compression.js', async (importOriginal) => {
     };
 });
 
-import { describe, it, expect, beforeAll, beforeEach, vi, afterEach } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, onTestFinished, vi, afterEach } from 'vitest';
 import type { GameState, PieceGroup } from '../model/types.js';
 import * as compression from './compression.js';
 import { COMPRESSED_MARKER } from './compression.js';
@@ -450,8 +450,9 @@ describe('split storage', () => {
     });
 
     it('reports "empty" for an orphaned progress key when geometry is missing', () => {
-        saveProgress(makeGameState({ seed: 5 }), [1]);
-        expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
+        saveNewPuzzle(makeGameState({ seed: 5 }), [1]);
+        localStorage.removeItem(STORAGE_KEY);
+        expect(localStorage.getItem(PROGRESS_KEY)).not.toBeNull();
         expect(loadSavedGame().status).toBe('empty');
     });
 });
@@ -571,6 +572,65 @@ describe('saveProgress cross-tab guard (#404)', () => {
 
         expect(saveProgress(makeGameState({ seed: 490028 }), [2])).toBe('skipped');
         warnSpy.mockRestore();
+    });
+});
+
+describe('saveProgress with an empty save slot', () => {
+    beforeEach(() => {
+        localStorage.clear();
+        vi.clearAllMocks();
+    });
+
+    function refuseGeometryWrites(): { attempts(): number } {
+        const realSetItem = Storage.prototype.setItem;
+        const spy = vi
+            .spyOn(Storage.prototype, 'setItem')
+            .mockImplementation(function (this: Storage, key: string, value: string) {
+                if (key === STORAGE_KEY) throw new DOMException('quota', 'QuotaExceededError');
+                realSetItem.call(this, key, value);
+            });
+        onTestFinished(() => spy.mockRestore());
+        return { attempts: () => spy.mock.calls.filter(([key]) => key === STORAGE_KEY).length };
+    }
+
+    it('writes the whole puzzle, so that it can be loaded again', () => {
+        expect(saveProgress(makeGameState({ seed: 894001 }), [1])).toBe('ok');
+
+        const loaded = expectLoaded();
+        expect(loaded.state.seed).toBe(894001);
+        expect(loaded.selection).toEqual([1]);
+    });
+
+    it('brings back the save of a puzzle that was cleared while it is still being played', () => {
+        const state = makeGameState({ seed: 894002 });
+        saveNewPuzzle(state, [0]);
+        clearSavedGame(894002);
+
+        expect(saveProgress(state, [1])).toBe('ok');
+
+        expect(expectLoaded().selection).toEqual([1]);
+        expect(localStorage.getItem(GEOMETRY_SEED_KEY)).toBe('894002');
+    });
+
+    it('reports a failure and leaves no progress behind when the puzzle cannot be written', () => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        refuseGeometryWrites();
+
+        expect(saveProgress(makeGameState({ seed: 894003 }), [1])).toBe('failed');
+
+        expect(localStorage.getItem(PROGRESS_KEY)).toBeNull();
+    });
+
+    it('does not try to write the puzzle again after it could not', () => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const geometry = refuseGeometryWrites();
+        const state = makeGameState({ seed: 894004 });
+        saveProgress(state, [1]);
+        const attempts = geometry.attempts();
+
+        expect(saveProgress(state, [1])).toBe('ok');
+
+        expect(geometry.attempts()).toBe(attempts);
     });
 });
 

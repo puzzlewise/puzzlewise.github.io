@@ -160,10 +160,20 @@ export function saveProgress(
         );
         return 'skipped';
     }
+    if (geometrySeed === undefined && restoreMissingGeometry(state) === 'failed') return 'failed';
     return writeWithOverflow(
         PROGRESS_KEY,
         JSON.stringify(serializeProgress(state, selection, viewport)),
     );
+}
+
+const unwritableGeometry = new WeakSet<GameState>();
+
+function restoreMissingGeometry(state: GameState): SaveResult {
+    if (unwritableGeometry.has(state) || localStorage.getItem(STORAGE_KEY) !== null) return 'ok';
+    const result = saveGeometry(state);
+    if (result === 'failed') unwritableGeometry.add(state);
+    return result;
 }
 
 export function saveNewPuzzle(

@@ -1251,6 +1251,9 @@ layer now catches it, so this is the explicit replacement signal.
 `op` distinguishes the per-move progress write from the one-time new-puzzle
 (geometry) write, so an operator can tell whether a save failed at creation
 (nothing persisted) or mid-play (only the latest moves were dropped).
+One exception: a progress write that finds the save slot empty writes the
+whole puzzle again, and if that fails it reports `op: 'progress'` with
+nothing persisted. That happens at most once per puzzle per page load.
 
 `cutStyle`/`pieceCount`/`traceSetVersion` match its `save-compressed` and
 `progress-save-skipped` siblings, so a failure can be attributed to the
