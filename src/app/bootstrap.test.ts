@@ -2239,6 +2239,19 @@ describe('bootstrap', () => {
             expect(createdRoomEntry().status()).toEqual({ kind: 'remembered' });
         });
 
+        it('does not resume the remembered room when the page was opened with an invite', async () => {
+            const actual = await vi.importActual<typeof import('./room-entry.js')>('./room-entry.js');
+            const loadRoomCode = vi.fn(async () => { throw new Error('not expected'); });
+            vi.mocked(createRoomEntry).mockImplementationOnce((deps) => actual.createRoomEntry({ ...deps, loadRoomCode }));
+            rememberRoom(INVITE);
+            history.replaceState(null, '', `/${INVITE_HASH}`);
+            bootstrap(root);
+            const { tryResumeRoom } = vi.mocked(runBootSequence).mock.calls[0][0];
+
+            expect(await tryResumeRoom!()).toBe(false);
+            expect(loadRoomCode).not.toHaveBeenCalled();
+        });
+
         it('closes the current room when another invite is opened', async () => {
             const first = await openRoom();
 

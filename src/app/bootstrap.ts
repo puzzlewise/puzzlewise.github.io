@@ -472,7 +472,7 @@ export function bootstrap(
     boot({
         tryOpenRoom: async () => bootInvite !== null && roomEntry.tryOpen(bootInvite),
         tryLoadShared: () => shareLinks.tryLoad(),
-        tryResumeRoom: () => roomEntry.resumeAtBoot(),
+        tryResumeRoom: async () => bootInvite === null && roomEntry.resumeAtBoot(),
     });
 
     window.addEventListener('hashchange', () => {
